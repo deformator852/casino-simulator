@@ -1,0 +1,77 @@
+keys,en,uk,ru
+ITEM_SLOT_CLASSIC,Classic Slot,Класичний слот,Классический слот
+ITEM_SLOT_CLASSIC_DESC,"A simple, reliable machine.",Простий надійний автомат.,Простой надёжный автомат.
+ITEM_SLOT_DELUXE,Deluxe Slot,Слот «Делюкс»,Слот «Делюкс»
+ITEM_SLOT_DELUXE_DESC,A flashy machine for bigger bets.,Яскравий автомат для більших ставок.,Яркий автомат для крупных ставок.
+ITEM_SLOT_AQUA,Aquarium Slot,Слот «Акваріум»,Слот «Аквариум»
+ITEM_SLOT_AQUA_DESC,Live fish inside!,Живі рибки всередині!,Живые рыбки внутри!
+ITEM_CARD_TABLE,Card Table,Картковий стіл,Карточный стол
+ITEM_CARD_TABLE_DESC,3 seats. Upkeep includes the dealer's salary.,3 місця. Утримання включає зарплату круп'є.,3 места. Содержание включает зарплату крупье.
+ITEM_PLANT,Palm Tree,Пальма,Пальма
+ITEM_PLANT_DESC,A bit of greenery for comfort.,Трохи зелені для затишку.,Немного зелени для уюта.
+ITEM_COUCH,Couch,Диван,Диван
+ITEM_COUCH_DESC,A soft couch for the lounge.,М'який диван для зони відпочинку.,Мягкий диван для зоны отдыха.
+ITEM_ARMCHAIR,Armchair,Крісло,Кресло
+ITEM_ARMCHAIR_DESC,An armchair for the lounge.,Крісло для зони відпочинку.,Кресло для зоны отдыха.
+ITEM_FRUIT_TABLE,Fruit Table,Столик з фруктами,Столик с фруктами
+ITEM_FRUIT_TABLE_DESC,Free fruit makes guests happy.,Безкоштовні фрукти тішать гостей.,Бесплатные фрукты радуют гостей.
+ITEM_GOLD_SAFE,Gold Safe,Сейф із золотом,Сейф с золотом
+ITEM_GOLD_SAFE_DESC,Shows off the casino's wealth.,Демонструє багатство закладу.,Демонстрирует богатство заведения.
+ITEM_SCREEN_COLUMN,Screen Column,Колона з екранами,Колонна с экранами
+ITEM_SCREEN_COLUMN_DESC,A central column with big screens.,Центральна колона з великими екранами.,Центральная колонна с большими экранами.
+ITEM_ROPE,Rope Barrier,Огородження,Ограждение
+ITEM_ROPE_DESC,Velvet rope on posts.,Оксамитовий канат на стовпчиках.,Бархатный канат на столбиках.
+ITEM_ATM,ATM,Банкомат,Банкомат
+ITEM_ATM_DESC,Guests who run out of money withdraw cash here. The casino earns a $10 fee.,Гості без грошей знімають тут готівку. Казино отримує комісію $10.,Гости без денег снимают здесь наличные. Казино получает комиссию $10.
+ITEM_CASHIER_DESK,Cashier Desk,Каса,Касса
+ITEM_CASHIER_DESK_DESC,Cashier (salary included in upkeep).,Касир (зарплата входить в утримання).,Кассир (зарплата входит в содержание).
+ITEM_SECURITY,Security Guard,Охоронець,Охранник
+ITEM_SECURITY_DESC,Keeps order.,Стежить за порядком.,Следит за порядком.
+DESC_BETS,"Bets $%d–%d, payout %d%%.","Ставки $%d–%d, віддача %d%%.","Ставки $%d–%d, отдача %d%%."
+CAT_GAME,Games,Ігри,Игры
+CAT_DECOR,Decor,Декор,Декор
+CAT_SERVICE,Service,Сервіс,Сервис
+HUD_DAY,Day %d   %s,День %d   %s,День %d   %s
+HUD_GUESTS,Guests: %d / %d,Гості: %d / %d,Гости: %d / %d
+HUD_REP,Reputation: %d   Appeal: %d,Репутація: %d   Привабливість: %d,Репутация: %d   Привлекательность: %d
+HUD_TODAY,Today: %s,Сьогодні: %s,Сегодня: %s
+HUD_HELP,WASD — camera   Q/E — rotate   Wheel — zoom   drag the floor or screen edges — pan   hold & drag an object — move it   LMB — select   double click — pick up   R — rotate   M — move   X — sell   Space — pause   Esc — menu   F11 — fullscreen,WASD — камера   Q/E — поворот   Коліщатко — зум   тягнути підлогу або краї екрана — рух камери   затиснути об'єкт і тягнути — перемістити   ЛКМ — вибрати   подвійний клік — взяти   R — повернути   M — перемістити   X — продаж   Пробіл — пауза   Esc — меню   F11 — повний екран,WASD — камера   Q/E — поворот   Колесо — зум   тянуть пол или края экрана — движение камеры   зажать объект и тянуть — переместить   ЛКМ — выбрать   двойной клик — взять   R — повернуть   M — переместить   X — продажа   Пробел — пауза   Esc — меню   F11 — полный экран
+HUD_SELL_FOR,Sell for %s,Продати за %s,Продать за %s
+HUD_PAUSE_TIP,Pause (Space),Пауза (Пробіл),Пауза (Пробел)
+HUD_SPEED_TIP,Speed x%d (keys 1–3),Швидкість x%d (клавіші 1–3),Скорость x%d (клавиши 1–3)
+HUD_APPEAL,Appeal: +%d,Привабливість: +%d,Привлекательность: +%d
+HUD_UPKEEP,Upkeep: $%d/day,Утримання: $%d/день,Содержание: $%d/день
+MODE_BUILD,Building: %s   ·   LMB — place   R/wheel — rotate   RMB/Esc — cancel,Будуємо: %s   ·   ЛКМ — поставити   R/коліщатко — повернути   ПКМ/Esc — скасувати,Строим: %s   ·   ЛКМ — поставить   R/колесо — повернуть   ПКМ/Esc — отмена
+MODE_SELL,Sell mode (50% refund)   ·   LMB — sell   RMB/Esc — cancel,Режим продажу (повернення 50%)   ·   ЛКМ — продати   ПКМ/Esc — скасувати,Режим продажи (возврат 50%)   ·   ЛКМ — продать   ПКМ/Esc — отмена
+INFO_PROFIT,Profit: %s,Прибуток: %s,Прибыль: %s
+INFO_ROUNDS,Rounds played: %d,Зіграно раундів: %d,Сыграно раундов: %d
+INFO_SEATS,Occupied: %d / %d,Зайнято: %d / %d,Занято: %d / %d
+MSG_WELCOME,Welcome to your casino! Place machines and decor to attract guests.,"Ласкаво просимо до вашого казино! Ставте автомати й декор, щоб приваблювати гостей.","Добро пожаловать в ваше казино! Ставьте автоматы и декор, чтобы привлечь гостей."
+MSG_CANT_SELL,This can't be sold.,Це не можна продати.,Это нельзя продать.
+MSG_NO_MONEY,Not enough money!,Недостатньо грошей!,Недостаточно денег!
+MSG_DAY_REPORT,"Day %d results: bets %s, guest winnings %s, expenses %s → %s","Підсумки дня %d: ставки %s, виграші гостей %s, витрати %s → %s","Итоги дня %d: ставки %s, выигрыши гостей %s, расходы %s → %s"
+MSG_DEBT,You're in debt! Sell something or wait for guests.,Ви в боргах! Продайте щось або дочекайтеся гостей.,Вы в долгах! Продайте что-нибудь или дождитесь гостей.
+MSG_JACKPOT,JACKPOT! A guest won %s,ДЖЕКПОТ! Гість виграв %s,ДЖЕКПОТ! Гость выиграл %s
+FLOAT_WIN,WIN %s,ВИГРАШ %s,ВЫИГРЫШ %s
+FLOAT_FEE,+$10 fee,+$10 комісія,+$10 комиссия
+FLOAT_WITHDRAW,withdrew %s,зняв %s,снял %s
+FLOAT_NO_SEATS,No free seats!,Немає місць!,Нет мест!
+HUD_MENU,Menu,Меню,Меню
+MENU_TITLE,Menu,Меню,Меню
+MENU_RESUME,Resume,Продовжити,Продолжить
+MENU_SETTINGS,Settings,Налаштування,Настройки
+MENU_QUIT,Quit game,Вийти з гри,Выйти из игры
+MENU_BACK,Back,Назад,Назад
+SETTINGS_LANGUAGE,Language,Мова,Язык
+MODE_DRAG,Moving: %s   ·   release the mouse button — place   R/wheel — rotate   Esc — put back,Переміщуємо: %s   ·   відпустіть кнопку миші — поставити   R/коліщатко — повернути   Esc — повернути на місце,Перемещаем: %s   ·   отпустите кнопку мыши — поставить   R/колесо — повернуть   Esc — вернуть на место
+SETTINGS_THEME,Interface,Інтерфейс,Интерфейс
+THEME_GRAPHITE,Graphite,Графіт,Графит
+THEME_EMERALD,Emerald,Смарагдовий,Изумрудный
+THEME_BURGUNDY,Burgundy,Бордо,Бордо
+THEME_NAVY,Navy,Темно-синій,Тёмно-синий
+THEME_BLACK,Black & Gold,Чорний із золотом,Чёрный с золотом
+THEME_NEON,Pink Neon,Рожевий неон,Розовый неон
+HUD_MOVE_OBJECT,Move,Перемістити,Переместить
+MODE_MOVE,Moving: %s   ·   LMB — place   R/wheel — rotate   RMB/Esc — put back,Переміщуємо: %s   ·   ЛКМ — поставити   R/коліщатко — повернути   ПКМ/Esc — повернути на місце,Перемещаем: %s   ·   ЛКМ — поставить   R/колесо — повернуть   ПКМ/Esc — вернуть на место
+MODE_MOVE_PICK,Move mode   ·   LMB — pick up an object   RMB/Esc — cancel,Режим переміщення   ·   ЛКМ — взяти об'єкт   ПКМ/Esc — скасувати,Режим перемещения   ·   ЛКМ — взять объект   ПКМ/Esc — отмена
+MSG_CANT_ROTATE,No room to turn it here.,"Тут немає місця, щоб повернути.","Здесь не хватает места, чтобы повернуть."

@@ -1,0 +1,167 @@
+class_name Placeable
+extends Node3D
+## An item placed on the casino grid: a slot machine, table, decoration, ATM...
+
+var main: Node
+var id := ""
+var def: Dictionary
+var anchor := Vector2i.ZERO
+var rot := 0
+var cells: Array[Vector2i] = []
+## Each seat: {pos, yaw, access, anim, occupant}
+var seats: Array[Dictionary] = []
+var removable := true
+var removed := false
+var profit := 0
+var rounds := 0
+## World-space box around all meshes, used for mouse picking.
+var bounds := AABB()
+
+var _reels: Array[StandardMaterial3D] = []
+var _fish: Node3D
+var _fish_y := 0.0
+var _t := 0.0
+
+
+static func rotated_size(d: Dictionary, r: int) -> Vector2i:
+	var s: Vector2i = d.size
+	return s if r % 2 == 0 else Vector2i(s.y, s.x)
+
+
+## Returns {center: Vector3, cells: Array[Vector2i], access: Array[Vector2i]}
+## for item `d` whose rotated footprint has its min corner at `a`.
+static func footprint(d: Dictionary, a: Vector2i, r: int) -> Dictionary:
+	var rs := rotated_size(d, r)
+	var center := Vector3(a.x + rs.x * 0.5, 0, a.y + rs.y * 0.5)
+	var b := Basis(Vector3.UP, r * PI * 0.5)
+	var s: Vector2i = d.size
+	var to_world := func(lc: Vector2i) -> Vector2i:
+		var w: Vector3 = center + b * Vector3(lc.x + 0.5 - s.x * 0.5, 0, lc.y + 0.5 - s.y * 0.5)
+		return Vector2i(floori(w.x), floori(w.z))
+	var fp_cells: Array[Vector2i] = []
+	for x in s.x:
+		for y in s.y:
+			fp_cells.append(to_world.call(Vector2i(x, y)))
+	var access: Array[Vector2i] = []
+	for seat in d.get("seats", []):
+		access.append(to_world.call(seat.access))
+	return {"center": center, "cells": fp_cells, "access": access}
+
+
+func build(item_id: String, ghost := false) -> void:
+	id = item_id
+	def = Catalog.ITEMS[id]
+	for part: Dictionary in def.parts:
+		var path: String = (Catalog.CHAR_DIR + part.npc) if part.has("npc") else (Catalog.ASSET_DIR + part.m)
+		var node := (load(path + ".glb") as PackedScene).instantiate() as Node3D
+		node.position = part.get("pos", Vector3.ZERO)
+		node.rotation.y = part.get("yaw", 0.0)
+		node.scale = part.get("scale", Vector3.ONE)
+		add_child(node)
+		if part.has("anim"):
+			CharUtil.play(CharUtil.get_player(node), part.anim, 0.0, true, true)
+		if ghost:
+			continue
+		if part.get("reels", false):
+			for mi: MeshInstance3D in node.find_children("Slot_0*", "MeshInstance3D", true, false):
+				var mat := mi.get_active_material(0)
+				if mat is StandardMaterial3D:
+					var reel := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+					reel.uv1_offset.y = randi_range(0, 11) / 12.0
+					mi.set_surface_override_material(0, reel)
+					_reels.append(reel)
+		var fish := node.find_child("Slot_Machine_Aquarium_Fish_01", true, false)
+		if fish:
+			_fish = fish
+			_fish_y = _fish.position.y
+
+
+func set_placement(a: Vector2i, r: int) -> void:
+	anchor = a
+	rot = r
+	var fp := footprint(def, a, r)
+	position = fp.center
+	rotation = Vector3(0, r * PI * 0.5, 0)
+	cells = fp.cells
+	seats.clear()
+	var seat_defs: Array = def.get("seats", [])
+	for i in seat_defs.size():
+		var sd: Dictionary = seat_defs[i]
+		seats.append({
+			"pos": transform * (sd.pos as Vector3),
+			"yaw": sd.yaw + r * PI * 0.5,
+			"access": fp.access[i],
+			"anim": sd.anim,
+			"occupant": null,
+		})
+
+
+func update_bounds() -> void:
+	var first := true
+	for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		var b := mi.global_transform * mi.get_aabb()
+		bounds = b if first else bounds.merge(b)
+		first = false
+
+
+func set_tint(mat: Material) -> void:
+	for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		mi.material_override = mat
+
+
+func occupied_seats() -> int:
+	var n := 0
+	for s in seats:
+		if s.occupant != null:
+			n += 1
+	return n
+
+
+## Plays one round with `bet` and returns the payout.
+func play_round(bet: int, visitor: Node) -> int:
+	var g: Dictionary = def.game
+	var payout := 0
+	match g.type:
+		"slot":
+			# Base pay table has 92% RTP; scaling the roll moves it to the machine's RTP.
+			var r := randf() * 0.92 / float(g.rtp)
+			if r < 0.002:
+				payout = bet * 50
+			elif r < 0.010:
+				payout = bet * 15
+			elif r < 0.05:
+				payout = bet * 5
+			elif r < 0.30:
+				payout = bet * 2
+			_spin_reels()
+		"cards":
+			if randf() < float(g.rtp) * 0.5:
+				payout = bet * 2
+	rounds += 1
+	profit += bet - payout
+	main.on_round(self, bet, payout, visitor)
+	return payout
+
+
+func kick_all() -> void:
+	for s in seats:
+		var v: Node = s.occupant
+		s.occupant = null
+		if v != null and is_instance_valid(v):
+			v.on_target_removed()
+
+
+func _spin_reels() -> void:
+	for i in _reels.size():
+		var reel := _reels[i]
+		var target := reel.uv1_offset.y + 2.0 + randi_range(0, 11) / 12.0
+		var tw := create_tween()
+		tw.tween_property(reel, "uv1_offset:y", target, 0.8 + 0.2 * i) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_callback(func() -> void: reel.uv1_offset.y = fposmod(reel.uv1_offset.y, 1.0))
+
+
+func _process(delta: float) -> void:
+	if _fish:
+		_t += delta
+		_fish.position.y = _fish_y + sin(_t * 1.7) * 0.025
