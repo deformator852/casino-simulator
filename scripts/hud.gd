@@ -208,7 +208,7 @@ func _retranslate() -> void:
 		b.tooltip_text = "%s\n%s\n%s" % [Catalog.describe(d), tr("HUD_APPEAL") % d.attract, tr("HUD_UPKEEP") % d.upkeep]
 	_menu_button.tooltip_text = tr("HUD_MENU") + " (Esc)"
 	for k: float in _speed_buttons:
-		(_speed_buttons[k] as Button).tooltip_text = tr("HUD_PAUSE_TIP") if k == 0.0 else tr("HUD_SPEED_TIP") % int(k)
+		(_speed_buttons[k] as Button).tooltip_text = tr("HUD_PAUSE_TIP") if k == 0.0 else tr("HUD_SPEED_TIP")
 	_info_move.text = tr("HUD_MOVE_OBJECT") + " (M)"
 	_info_sell.text = tr("HUD_SELL_FOR") % money_str(maxi(_info_sell_price, 0))
 	_menu_title.text = tr("MENU_TITLE") if _menu_main.visible else tr("MENU_SETTINGS")
@@ -268,7 +268,7 @@ func _build_top_bar(root: Control) -> void:
 
 	var buttons := HBoxContainer.new()
 	hb.add_child(buttons)
-	for pair in [[0.0, "||"], [1.0, ">"], [2.0, ">>"], [4.0, ">>>"]]:
+	for pair in [[0.0, "||"], [1.0, ">"]]:
 		var b := Button.new()
 		b.text = pair[1]
 		b.toggle_mode = true

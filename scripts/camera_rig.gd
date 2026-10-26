@@ -31,8 +31,10 @@ var _drag_px := 0.0
 var _was_drag := false
 
 
-func setup(center: Vector3, area: Rect2) -> void:
+func setup(center: Vector3, area: Rect2, distance := 20.0) -> void:
 	bounds = area
+	_dist = distance
+	_dist_goal = distance
 	_pos_goal = center
 	_clamp_goal()
 	position = _pos_goal

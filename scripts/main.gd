@@ -5,9 +5,11 @@ extends Node3D
 ## Rows 0..H-1 are the casino floor, row H is the front wall (with the door),
 ## row H+1 is the street where guests arrive and leave.
 
-const W := 24
-const H := 18
-const DOOR_X: Array[int] = [11, 12]
+## Room size in cells. Everything in the room (floor, walls, door, lights, starter
+## layout, camera) is placed relative to these.
+const W := 12
+const H := 12
+const DOOR_X: Array[int] = [W / 2 - 1, W / 2]
 const DAY_LENGTH := 240.0
 const RENT := 100
 const START_MONEY := 6000
@@ -74,7 +76,7 @@ func _ready() -> void:
 
 	_cam = CameraRig.new()
 	add_child(_cam)
-	_cam.setup(Vector3(W * 0.5, 0, H * 0.5 + 3), Rect2(0, 0, W, H))
+	_cam.setup(Vector3(W * 0.5, 0, H * 0.5 + 1), Rect2(0, 0, W, H), maxf(W, H) * 0.9 + 4.0)
 
 	_hud = Hud.new()
 	add_child(_hud)
@@ -112,22 +114,26 @@ func _setup_environment() -> void:
 	sun.shadow_enabled = true
 	add_child(sun)
 
-	for l in [[Vector3(6, 2.6, 1.2), Color(1.0, 0.3, 0.7)], [Vector3(18, 2.6, 1.2), Color(0.6, 0.3, 1.0)],
-			[Vector3(1.2, 2.6, 9), Color(0.2, 0.8, 1.0)], [Vector3(22.8, 2.6, 9), Color(1.0, 0.7, 0.25)],
-			[Vector3(4, 2.6, 16), Color(1.0, 0.85, 0.6)], [Vector3(18, 2.6, 16), Color(1.0, 0.5, 0.8)]]:
+	for l in [[Vector3(W * 0.25, 2.6, 1.2), Color(1.0, 0.3, 0.7)], [Vector3(W * 0.75, 2.6, 1.2), Color(0.6, 0.3, 1.0)],
+			[Vector3(1.2, 2.6, H * 0.5), Color(0.2, 0.8, 1.0)], [Vector3(W - 1.2, 2.6, H * 0.5), Color(1.0, 0.7, 0.25)],
+			[Vector3(W * 0.2, 2.6, H - 2.0), Color(1.0, 0.85, 0.6)], [Vector3(W * 0.8, 2.6, H - 2.0), Color(1.0, 0.5, 0.8)]]:
 		var omni := OmniLight3D.new()
 		omni.position = l[0]
 		omni.light_color = l[1]
-		omni.light_energy = 2.0
-		omni.omni_range = 9.0
+		omni.light_energy = 1.6
+		omni.omni_range = minf(9.0, maxf(W, H) * 0.6)
 		add_child(omni)
 
 
 func _setup_room() -> void:
-	# Carpet floor tiles (6x6 m each).
-	for i in 4:
-		for j in 3:
-			var tile := _spawn_asset("Floor_01", Vector3(3 + 6 * i, 0, 3 + 6 * j))
+	# Carpet floor tiles: 6x6 m each, stretched slightly if the room isn't a multiple of 6.
+	var nx := ceili(W / 6.0)
+	var nz := ceili(H / 6.0)
+	var tile_size := Vector2(float(W) / nx, float(H) / nz)
+	for i in nx:
+		for j in nz:
+			var tile := _spawn_asset("Floor_01", Vector3(tile_size.x * (i + 0.5), 0, tile_size.y * (j + 0.5)))
+			tile.scale = Vector3(tile_size.x / 6.0, 1, tile_size.y / 6.0)
 			tile.name = "Floor_%d_%d" % [i, j]
 
 	var street := MeshInstance3D.new()
@@ -139,11 +145,11 @@ func _setup_room() -> void:
 	add_child(street)
 
 	# Velvet ropes outside the entrance.
-	for x in [10.6, 13.4]:
-		for z in [18.6, 19.55, 20.5]:
-			_spawn_asset("Fence_07", Vector3(x, 0, z))
-		for z in [19.08, 20.03]:
-			_spawn_asset("Fence_08", Vector3(x, 0, z), PI * 0.5)
+	for x in [DOOR_X[0] - 0.4, DOOR_X[-1] + 1.4]:
+		for dz in [0.6, 1.55, 2.5]:
+			_spawn_asset("Fence_07", Vector3(x, 0, H + dz))
+		for dz in [1.08, 2.03]:
+			_spawn_asset("Fence_08", Vector3(x, 0, H + dz), PI * 0.5)
 
 	var wall_mat := StandardMaterial3D.new()
 	wall_mat.albedo_color = Color(0.16, 0.09, 0.2)
@@ -157,10 +163,10 @@ func _setup_room() -> void:
 	_add_wall(Vector3((door_l - t) * 0.5, 0, H + t * 0.5), Vector3(door_l + t, WALL_HEIGHT, t), Vector3(0, 0, 1), float(H), wall_mat)
 	_add_wall(Vector3((door_r + W + t) * 0.5, 0, H + t * 0.5), Vector3(W + t - door_r, WALL_HEIGHT, t), Vector3(0, 0, 1), float(H), wall_mat)
 
-	back.extras.append(_spawn_asset("Neon_Sign_01", Vector3(6, 1.7, 0.05)))
-	back.extras.append(_spawn_asset("Neon_Sign_01", Vector3(18, 1.7, 0.05)))
-	left.extras.append(_spawn_asset("Neon_Sign_01", Vector3(0.05, 1.7, 7), PI * 0.5))
-	right.extras.append(_spawn_asset("Neon_Sign_01", Vector3(W - 0.05, 1.7, 11), -PI * 0.5))
+	back.extras.append(_spawn_asset("Neon_Sign_01", Vector3(W * 0.25, 1.7, 0.05)))
+	back.extras.append(_spawn_asset("Neon_Sign_01", Vector3(W * 0.75, 1.7, 0.05)))
+	left.extras.append(_spawn_asset("Neon_Sign_01", Vector3(0.05, 1.7, H * 0.4), PI * 0.5))
+	right.extras.append(_spawn_asset("Neon_Sign_01", Vector3(W - 0.05, 1.7, H * 0.6), -PI * 0.5))
 
 
 func _add_wall(base: Vector3, size: Vector3, normal: Vector3, plane: float, mat: Material) -> Dictionary:
@@ -221,12 +227,11 @@ void fragment() {
 
 
 func _place_starter() -> void:
-	place_object("cashier_desk", Vector2i(1, 15), 2, false, false)
-	place_object("security", Vector2i(14, 17), 2, false, false)
-	place_object("slot_classic", Vector2i(9, 5), 0, false)
-	place_object("slot_classic", Vector2i(10, 5), 0, false)
-	place_object("slot_classic", Vector2i(11, 5), 0, false)
-	place_object("plant", Vector2i(20, 1), 0, false)
+	place_object("cashier_desk", Vector2i(1, H - 3), 2, false, false)
+	place_object("security", Vector2i(DOOR_X[-1] + 2, H - 1), 2, false, false)
+	for i in 3:
+		place_object("slot_classic", Vector2i(W / 2 - 2 + i, 2), 0, false)
+	place_object("plant", Vector2i(W - 3, 1), 0, false)
 
 
 # --- grid helpers ------------------------------------------------------------
@@ -586,10 +591,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				_set_speed(1.0 if Engine.time_scale == 0.0 else 0.0)
 			KEY_1:
 				_set_speed(1.0)
-			KEY_2:
-				_set_speed(2.0)
-			KEY_3:
-				_set_speed(4.0)
 			KEY_F11:
 				var fullscreen := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if fullscreen else DisplayServer.WINDOW_MODE_FULLSCREEN)

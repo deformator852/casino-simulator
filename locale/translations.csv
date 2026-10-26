@@ -38,7 +38,7 @@ HUD_TODAY,Today: %s,Сьогодні: %s,Сегодня: %s
 HUD_HELP,WASD — camera   Q/E — rotate   Wheel — zoom   drag the floor or screen edges — pan   hold & drag an object — move it   LMB — select   double click — pick up   R — rotate   M — move   X — sell   Space — pause   Esc — menu   F11 — fullscreen,WASD — камера   Q/E — поворот   Коліщатко — зум   тягнути підлогу або краї екрана — рух камери   затиснути об'єкт і тягнути — перемістити   ЛКМ — вибрати   подвійний клік — взяти   R — повернути   M — перемістити   X — продаж   Пробіл — пауза   Esc — меню   F11 — повний екран,WASD — камера   Q/E — поворот   Колесо — зум   тянуть пол или края экрана — движение камеры   зажать объект и тянуть — переместить   ЛКМ — выбрать   двойной клик — взять   R — повернуть   M — переместить   X — продажа   Пробел — пауза   Esc — меню   F11 — полный экран
 HUD_SELL_FOR,Sell for %s,Продати за %s,Продать за %s
 HUD_PAUSE_TIP,Pause (Space),Пауза (Пробіл),Пауза (Пробел)
-HUD_SPEED_TIP,Speed x%d (keys 1–3),Швидкість x%d (клавіші 1–3),Скорость x%d (клавиши 1–3)
+HUD_SPEED_TIP,Normal speed (key 1),Звичайна швидкість (клавіша 1),Обычная скорость (клавиша 1)
 HUD_APPEAL,Appeal: +%d,Привабливість: +%d,Привлекательность: +%d
 HUD_UPKEEP,Upkeep: $%d/day,Утримання: $%d/день,Содержание: $%d/день
 MODE_BUILD,Building: %s   ·   LMB — place   R/wheel — rotate   RMB/Esc — cancel,Будуємо: %s   ·   ЛКМ — поставити   R/коліщатко — повернути   ПКМ/Esc — скасувати,Строим: %s   ·   ЛКМ — поставить   R/колесо — повернуть   ПКМ/Esc — отмена
