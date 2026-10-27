@@ -1,3 +1,4 @@
+class_name Main
 extends Node3D
 ## Casino tycoon prototype: grid building, guests, economy and the day cycle.
 ##
@@ -11,11 +12,34 @@ const W := 12
 const H := 12
 ## Hall expansion: cells added per step, limits and prices.
 const EXPAND_STEP := 3
-const MAX_HALL_SIZE := Vector2i(24, 24)
-const MAX_HALLS := 3
+const MAX_HALL_SIZE := Vector2i(18, 18)
+const MAX_HALLS := 8
 const NEW_HALL_WIDTH := 10
 ## Rows of the doorway between neighbouring halls.
 const HALL_DOOR_ROWS: Array[int] = [H - 3, H - 4]
+## Rigging: the player sets each game's payout rate within these limits.
+## Below LEGAL_RTP it is illegal, and the inspector fines it.
+const RTP_MIN := 0.6
+const RTP_MAX := 0.98
+const RTP_STEP := 0.02
+const LEGAL_RTP := 0.8
+const INSPECTOR_FINE := 1500
+## Hall themes: price to redecorate and tagged items needed for the bonus.
+const THEME_PRICE := 3000
+const THEME_MIN_ITEMS := 3
+## VIP halls seat only guests with at least this much money.
+const VIP_MIN_WALLET := 1000
+## Wall color, floor tint and light colors of each hall theme.
+const THEME_STYLE := {
+	"": {"wall": Color(0.16, 0.09, 0.2), "floor": Color(1, 1, 1),
+		"lights": [Color(1.0, 0.3, 0.7), Color(0.6, 0.3, 1.0), Color(0.2, 0.8, 1.0), Color(1.0, 0.7, 0.25), Color(1.0, 0.85, 0.6), Color(1.0, 0.5, 0.8)]},
+	"vip": {"wall": Color(0.1, 0.08, 0.05), "floor": Color(1.15, 0.95, 0.55),
+		"lights": [Color(1.0, 0.8, 0.4), Color(1.0, 0.7, 0.35), Color(1.0, 0.85, 0.55), Color(1.0, 0.75, 0.4), Color(1.0, 0.9, 0.7), Color(1.0, 0.6, 0.4)]},
+	"retro": {"wall": Color(0.05, 0.06, 0.22), "floor": Color(0.75, 0.85, 1.25),
+		"lights": [Color(0.2, 1.0, 1.0), Color(1.0, 0.2, 0.8), Color(0.3, 0.5, 1.0), Color(1.0, 0.3, 0.6), Color(0.2, 1.0, 0.6), Color(0.8, 0.3, 1.0)]},
+	"oriental": {"wall": Color(0.32, 0.06, 0.04), "floor": Color(1.1, 0.78, 0.6),
+		"lights": [Color(1.0, 0.35, 0.2), Color(1.0, 0.6, 0.25), Color(1.0, 0.45, 0.3), Color(1.0, 0.75, 0.4), Color(1.0, 0.5, 0.25), Color(1.0, 0.3, 0.3)]},
+}
 const DOOR_X: Array[int] = [W / 2 - 1, W / 2]
 const DAY_LENGTH := 240.0
 ## Part of the day after which the doors close: no new guests, the others
@@ -26,6 +50,8 @@ const START_MONEY := 6000
 const WALL_HEIGHT := 3.0
 ## Temporary: logs object drags to the console/log while the controls are being tuned.
 const DEBUG_DRAG := true
+## Dev cheat (debug builds only): hold Ctrl, press M, then K.
+const CHEAT_MONEY := 1_000_000_000
 
 const COLOR_OK := Color(0.3, 1.0, 0.45, 0.45)
 const COLOR_BAD := Color(1.0, 0.25, 0.25, 0.45)
@@ -36,11 +62,14 @@ var money := START_MONEY
 var reputation := 50.0
 var day := 1
 var day_time := 0.0
-var today := {"bets": 0, "payouts": 0, "fees": 0, "lost": 0, "guests": 0}
+var today := {"bets": 0, "payouts": 0, "fees": 0, "lost": 0, "guests": 0,
+		"fines": 0, "confiscated": 0, "caught": 0, "cheat_loss": 0, "rig_noticed": 0}
 
 var objects: Array[Placeable] = []
 ## Halls from left to right; neighbours share a partition with a doorway.
 var halls: Array[Rect2i] = [Rect2i(0, 0, W, H)]
+## Theme id per hall (see Catalog.THEMES).
+var hall_themes: Array[String] = [""]
 var expansions := 0
 var visitors: Array[Visitor] = []
 
@@ -55,8 +84,21 @@ var _grid_mat: ShaderMaterial
 var _room_root: Node3D  # floor, walls, lights: rebuilt when the halls change
 var _floor := {}  # Vector2i -> hall index
 var _keep_clear := {}  # Vector2i cells next to doorways that can't be built on
+var _hall_labels: Node3D
+var _hall_highlight: MeshInstance3D
+## The hall the player clicked on (its panel replaces the shop), or -1.
+## halls.size() means the empty plot where the next hall can be built.
+var _selected_hall := -1
+## Hall expansion mode: "" | "expand" (strips around the selected hall).
+var _expand_mode := ""
+## Wall and partition meshes with their hall, for clicking walls: [{mi, hall}].
+var _wall_meshes: Array[Dictionary] = []
+var _plot: Node3D  # the "for sale" plot next to the casino
+var _expand_hover := ""  # upgrade id under the cursor in expansion mode
+var _expand_label: Label3D
 var _quads: Array[MeshInstance3D] = []
 var _quad_mats := {}
+var _quad_mats_xray := {}
 var _ghost: Placeable
 var _ghost_mat_ok: StandardMaterial3D
 var _ghost_mat_bad: StandardMaterial3D
@@ -87,7 +129,15 @@ var _spawn_timer := 2.0
 var _lost_unreported := 0
 var _lost_toast_ms := -100000
 var _lost_toast_queued := false
+## Today's inspector visit: day fraction when he comes (-1: no visit), and the
+## inspector himself while he is in the casino.
+var _inspector_at := -1.0
+var _inspector: Visitor
+var _inspector_fined := false
+## Halls whose theme bonus is active, to announce changes.
+var _theme_active: Array[bool] = [false]
 var _ui_timer := 0.0
+var _cheat_m_ms := -100000  # when Ctrl+M was pressed, for the Ctrl+M+K cheat
 
 
 func _ready() -> void:
@@ -115,10 +165,13 @@ func _ready() -> void:
 	_hud.move_selected_requested.connect(func() -> void: if _selected: start_move(_selected))
 	_hud.menu_toggled.connect(_on_menu_toggled)
 	_hud.next_day_requested.connect(_start_next_day)
-	_hud.expand_requested.connect(_on_expand_requested)
+	_hud.hall_theme_chosen.connect(func(theme: String) -> void: apply_upgrade("theme:%d:%s" % [_selected_hall, theme]))
+	_hud.hall_expand_pressed.connect(func() -> void: _start_expand_mode("expand"))
+	_hud.hall_new_pressed.connect(func() -> void: apply_upgrade("new_hall"))
+	_hud.hall_panel_closed.connect(func() -> void: _select_hall(-1))
+	_hud.rtp_change_requested.connect(func(delta: float) -> void: change_rtp(_selected, delta))
 
-	_cam.set_bounds(_floor_bounds())
-	_refresh_expansions()
+	_cam.set_bounds(_camera_bounds())
 	_place_starter()
 	_hud.toast(tr("MSG_WELCOME"))
 
@@ -174,6 +227,7 @@ func _build_halls() -> void:
 	_room_root = Node3D.new()
 	add_child(_room_root)
 	_walls.clear()
+	_wall_meshes.clear()
 	_floor.clear()
 	_keep_clear.clear()
 	for i in halls.size():
@@ -188,13 +242,14 @@ func _build_halls() -> void:
 			_keep_clear[Vector2i(x, z)] = true
 	for c in _grid_overlay.get_children():
 		c.free()
-	for r in halls:
-		_build_hall_floor(r)
+	for i in halls.size():
+		_build_hall_floor(halls[i], THEME_STYLE[hall_themes[i]])
 	_build_walls()
 	_build_grid()
+	_build_plot()
 
 
-func _build_hall_floor(r: Rect2i) -> void:
+func _build_hall_floor(r: Rect2i, style: Dictionary) -> void:
 	# Carpet tiles are 6x6 m, stretched slightly if the hall isn't a multiple of 6.
 	var nx := ceili(r.size.x / 6.0)
 	var nz := ceili(r.size.y / 6.0)
@@ -204,15 +259,20 @@ func _build_hall_floor(r: Rect2i) -> void:
 			var tile := _spawn_asset("Floor_01", Vector3(r.position.x + tile_size.x * (i + 0.5), 0,
 				r.position.y + tile_size.y * (j + 0.5)), 0.0, _room_root)
 			tile.scale = Vector3(tile_size.x / 6.0, 1, tile_size.y / 6.0)
+			if style.floor != Color(1, 1, 1):
+				for mi: MeshInstance3D in tile.find_children("*", "MeshInstance3D", true, false):
+					var m := mi.get_active_material(0)
+					if m is StandardMaterial3D:
+						var tinted := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
+						tinted.albedo_color *= style.floor
+						mi.material_override = tinted
 
-	var lights := [[Vector2(0.25, 0.1), Color(1.0, 0.3, 0.7)], [Vector2(0.75, 0.1), Color(0.6, 0.3, 1.0)],
-		[Vector2(0.1, 0.5), Color(0.2, 0.8, 1.0)], [Vector2(0.9, 0.5), Color(1.0, 0.7, 0.25)],
-		[Vector2(0.2, 0.83), Color(1.0, 0.85, 0.6)], [Vector2(0.8, 0.83), Color(1.0, 0.5, 0.8)]]
-	for l in lights:
-		var f: Vector2 = l[0]
+	var spots := [Vector2(0.25, 0.1), Vector2(0.75, 0.1), Vector2(0.1, 0.5), Vector2(0.9, 0.5), Vector2(0.2, 0.83), Vector2(0.8, 0.83)]
+	for i in spots.size():
+		var f: Vector2 = spots[i]
 		var omni := OmniLight3D.new()
 		omni.position = Vector3(r.position.x + r.size.x * f.x, 2.6, r.position.y + r.size.y * f.y)
-		omni.light_color = l[1]
+		omni.light_color = style.lights[i]
 		omni.light_energy = 1.6
 		omni.omni_range = minf(9.0, maxf(r.size.x, r.size.y) * 0.6)
 		_room_root.add_child(omni)
@@ -229,10 +289,13 @@ func _build_hall_floor(r: Rect2i) -> void:
 ## Outer walls go around the union of the halls (with the street door);
 ## halls are split by low partitions with a doorway.
 func _build_walls() -> void:
-	var wall_mat := StandardMaterial3D.new()
-	wall_mat.albedo_color = Color(0.16, 0.09, 0.2)
-	wall_mat.roughness = 0.8
-	# Edges keyed by [direction, line, partition]; values are cell offsets along the line.
+	var wall_mats: Array[StandardMaterial3D] = []
+	for theme in hall_themes:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = THEME_STYLE[theme].wall
+		m.roughness = 0.8
+		wall_mats.append(m)
+	# Edges keyed by [direction, line, partition, hall]; values are cell offsets along the line.
 	var edges := {}
 	var dirs: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
 	for c: Vector2i in _floor:
@@ -246,7 +309,7 @@ func _build_walls() -> void:
 			elif d == 2 and c.y == H - 1 and c.x in DOOR_X:
 				continue
 			var line := (c.x + 1 if d == 0 else c.x) if d < 2 else (c.y + 1 if d == 2 else c.y)
-			var key := [d, line, partition]
+			var key := [d, line, partition, _floor[c]]
 			if not edges.has(key):
 				edges[key] = []
 			edges[key].append(c.y if d < 2 else c.x)
@@ -255,6 +318,7 @@ func _build_walls() -> void:
 		var d: int = key[0]
 		var line: int = key[1]
 		var partition: bool = key[2]
+		var wall_mat := wall_mats[key[3]]
 		var along: Array = edges[key]
 		along.sort()
 		var runs: Array[Vector2i] = []  # [start, end)
@@ -268,15 +332,22 @@ func _build_walls() -> void:
 			var length := float(run.y - run.x)
 			var mid := (run.x + run.y) * 0.5
 			if partition:
-				_add_partition(Vector3(line, 0, mid), Vector3(0.15, 1.1, length), wall_mat)
+				_add_partition(Vector3(line, 0, mid), Vector3(0.15, 1.1, length), wall_mat, key[3])
 				continue
-			var size := Vector3(t, WALL_HEIGHT, length + 2 * t) if d < 2 else Vector3(length + 2 * t, WALL_HEIGHT, t)
+			# Walls overlap by their thickness only at outer corners; elsewhere (a wall
+			# meeting a neighbouring hall, the door, the next hall's wall in line) they
+			# stop flush so they don't poke through each other.
+			var ext_start := t if _is_outer_corner(d, line, run.x - 1) else 0.0
+			var ext_end := t if _is_outer_corner(d, line, run.y) else 0.0
+			length += ext_start + ext_end
+			mid += (ext_end - ext_start) * 0.5
+			var size := Vector3(t, WALL_HEIGHT, length) if d < 2 else Vector3(length, WALL_HEIGHT, t)
 			var base := (Vector3(line, 0, mid) if d < 2 else Vector3(mid, 0, line)) + normal * t * 0.5
-			var wall := _add_wall(base, size, normal, normal.dot(Vector3(line, 0, line)), wall_mat)
+			var wall := _add_wall(base, size, normal, normal.dot(Vector3(line, 0, line)), wall_mat, key[3])
 			_add_neon_signs(wall, d, line, run)
 
 
-func _add_wall(base: Vector3, size: Vector3, normal: Vector3, plane: float, mat: Material) -> Dictionary:
+func _add_wall(base: Vector3, size: Vector3, normal: Vector3, plane: float, mat: Material, hall: int) -> Dictionary:
 	var pivot := Node3D.new()
 	pivot.position = base
 	var mi := MeshInstance3D.new()
@@ -287,12 +358,23 @@ func _add_wall(base: Vector3, size: Vector3, normal: Vector3, plane: float, mat:
 	mi.material_override = mat
 	pivot.add_child(mi)
 	_room_root.add_child(pivot)
+	_wall_meshes.append({"mi": mi, "hall": hall})
 	var wall := {"node": pivot, "normal": normal, "plane": plane, "extras": []}
 	_walls.append(wall)
 	return wall
 
 
-func _add_partition(base: Vector3, size: Vector3, mat: Material) -> void:
+## Whether an outer wall along `line` (direction index `d`, see _build_walls) turns
+## a convex corner at offset `along` past its end: no floor beyond it on either side.
+func _is_outer_corner(d: int, line: int, along: int) -> bool:
+	var inside := line - 1 if d == 0 or d == 2 else line
+	var outside := line if d == 0 or d == 2 else line - 1
+	if d < 2:
+		return not _floor.has(Vector2i(inside, along)) and not _floor.has(Vector2i(outside, along))
+	return not _floor.has(Vector2i(along, inside)) and not _floor.has(Vector2i(along, outside))
+
+
+func _add_partition(base: Vector3, size: Vector3, mat: Material, hall: int) -> void:
 	var mi := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = size
@@ -300,6 +382,7 @@ func _add_partition(base: Vector3, size: Vector3, mat: Material) -> void:
 	mi.position = base + Vector3(0, size.y * 0.5, 0)
 	mi.material_override = mat
 	_room_root.add_child(mi)
+	_wall_meshes.append({"mi": mi, "hall": hall})
 
 
 ## Neon signs every 6 m along back walls and in the middle of long side walls.
@@ -332,6 +415,12 @@ func _build_grid() -> void:
 		_astar.set_point_solid(c, true)
 
 
+## Area the camera may look at: the halls plus the plot for the next one.
+func _camera_bounds() -> Rect2i:
+	var b := _floor_bounds()
+	return b.merge(_plot_rect()) if halls.size() < MAX_HALLS else b
+
+
 func _floor_bounds() -> Rect2i:
 	var b := halls[0]
 	for r in halls:
@@ -348,58 +437,372 @@ func rent() -> int:
 	return roundi(RENT * float(floor_area()) / (W * H))
 
 
-## Available hall upgrades for the HUD: [{id, name, price, ok}].
-func expansion_options() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var step_price := 2000 + 1500 * expansions
-	for i in halls.size():
-		out.append({"id": "back:%d" % i, "name": tr("EXPAND_BACK") % (i + 1), "price": step_price,
-			"ok": halls[i].size.y + EXPAND_STEP <= MAX_HALL_SIZE.y})
-	out.append({"id": "left", "name": tr("EXPAND_LEFT") % 1, "price": step_price,
-		"ok": halls[0].size.x + EXPAND_STEP <= MAX_HALL_SIZE.x})
-	out.append({"id": "right", "name": tr("EXPAND_RIGHT") % halls.size(), "price": step_price,
-		"ok": halls[-1].size.x + EXPAND_STEP <= MAX_HALL_SIZE.x})
-	out.append({"id": "new_hall", "name": tr("EXPAND_NEW_HALL") % (halls.size() + 1),
-		"price": 8000 * halls.size(), "ok": halls.size() < MAX_HALLS})
-	return out
+## Hall upgrades: "back:<hall>", "left", "right", "new_hall", "theme:<hall>:<theme>".
+func upgrade_price(id: String) -> int:
+	if id == "new_hall":
+		return 8000 * halls.size()
+	if id.begins_with("theme:"):
+		return THEME_PRICE
+	return 2000 + 1500 * expansions
 
 
-func _on_expand_requested(id: String) -> void:
-	var opt: Dictionary = {}
-	for o in expansion_options():
-		if o.id == id:
-			opt = o
-	if opt.is_empty() or not opt.ok:
-		return
-	if money < opt.price:
+func upgrade_allowed(id: String) -> bool:
+	if id == "new_hall":
+		return halls.size() < MAX_HALLS
+	if id.begins_with("theme:"):
+		return hall_themes[int(id.get_slice(":", 1))] != id.get_slice(":", 2)
+	var after: Rect2i = _expansion_change(id).after
+	return after.size.x <= MAX_HALL_SIZE.x and after.size.y <= MAX_HALL_SIZE.y
+
+
+## Buys and applies an upgrade; false if it isn't possible or affordable.
+func apply_upgrade(id: String) -> bool:
+	if not upgrade_allowed(id):
+		return false
+	var price := upgrade_price(id)
+	if money < price:
 		_hud.toast(tr("MSG_NO_MONEY"), Hud.RED)
-		return
-	_cancel_modes()
-	if id.begins_with("back:"):
-		var i := int(id.get_slice(":", 1))
-		halls[i] = halls[i].grow_side(SIDE_TOP, EXPAND_STEP)
-	elif id == "left":
-		halls[0] = halls[0].grow_side(SIDE_LEFT, EXPAND_STEP)
-	elif id == "right":
-		halls[-1] = halls[-1].grow_side(SIDE_RIGHT, EXPAND_STEP)
-	elif id == "new_hall":
-		halls.append(Rect2i(halls[-1].end.x, 0, NEW_HALL_WIDTH, H))
-	money -= opt.price
-	if id != "new_hall":
+		return false
+	var change := _expansion_change(id)
+	if change.hall == halls.size():
+		halls.append(change.after)
+		hall_themes.append("")
+		_theme_active.append(false)
+	else:
+		halls[change.hall] = change.after
+	if id.begins_with("theme:"):
+		hall_themes[change.hall] = id.get_slice(":", 2)
+	money -= price
+	if id.begins_with("back:") or id == "left" or id == "right":
 		expansions += 1
 	_build_halls()
-	_cam.set_bounds(_floor_bounds())
-	_refresh_expansions()
-	_hud.toast(tr("MSG_EXPANDED") % [floor_area(), Hud.money_str(rent())], Hud.GREEN)
+	_cam.set_bounds(_camera_bounds())
+	_check_themes()
+	if id.begins_with("theme:"):
+		_hud.toast(tr("MSG_THEME_SET") % THEME_MIN_ITEMS, Hud.GREEN, 6.0)
+	else:
+		_hud.toast(tr("MSG_EXPANDED") % [floor_area(), Hud.money_str(rent())], Hud.GREEN)
+	return true
 
 
-func _refresh_expansions() -> void:
-	_hud.set_expansions(expansion_options())
+## What an upgrade does: {hall: index (halls.size() for a new hall), before, after}.
+func _expansion_change(id: String) -> Dictionary:
+	if id == "new_hall":
+		var r := Rect2i(halls[-1].end.x, 0, NEW_HALL_WIDTH, H)
+		return {"hall": halls.size(), "before": Rect2i(), "after": r}
+	var i := 0
+	if id.begins_with("back:") or id.begins_with("theme:"):
+		i = int(id.get_slice(":", 1))
+	elif id == "right":
+		i = halls.size() - 1
+	var r := halls[i]
+	var after := r
+	if id.begins_with("back:"):
+		after = r.grow_side(SIDE_TOP, EXPAND_STEP)
+	elif id == "left":
+		after = r.grow_side(SIDE_LEFT, EXPAND_STEP)
+	elif id == "right":
+		after = r.grow_side(SIDE_RIGHT, EXPAND_STEP)
+	return {"hall": i, "before": r, "after": after}
+
+
+## The floor an upgrade adds: the part of `after` outside `before`.
+func _added_area(id: String) -> Rect2i:
+	var change := _expansion_change(id)
+	var before: Rect2i = change.before
+	var after: Rect2i = change.after
+	if not before.has_area():
+		return after
+	if after.position.x < before.position.x:
+		return Rect2i(after.position.x, after.position.y, before.position.x - after.position.x, after.size.y)
+	if after.end.x > before.end.x:
+		return Rect2i(before.end.x, after.position.y, after.end.x - before.end.x, after.size.y)
+	return Rect2i(after.position.x, after.position.y, after.size.x, before.position.y - after.position.y)
+
+
+## Sides hall `i` can grow to: back always, left/right only at the ends of the row.
+func _hall_expansions(i: int) -> Array[String]:
+	var ids: Array[String] = ["back:%d" % i]
+	if i == 0:
+		ids.append("left")
+	if i == halls.size() - 1:
+		ids.append("right")
+	return ids
+
+
+# --- hall selection and expansion mode ------------------------------------------
+
+func _select_hall(i: int) -> void:
+	_selected_hall = i
+	if i >= 0 and _selected:
+		_select(null)
+	_refresh_hall_panel()
+
+
+func _refresh_hall_panel() -> void:
+	if _selected_hall > halls.size() or (_selected_hall == halls.size() and halls.size() >= MAX_HALLS):
+		_selected_hall = -1
+	if _selected_hall < 0:
+		_hud.hide_hall_panel()
+	elif _selected_hall == halls.size():
+		var r := _plot_rect()
+		_hud.show_hall_panel({"plot": true, "title": tr("PLOT_TITLE") % [halls.size() + 1, MAX_HALLS], "size": r.size,
+			"max_size": MAX_HALL_SIZE,
+			"hall_number": halls.size() + 1, "price": upgrade_price("new_hall")})
+	else:
+		_hud.show_hall_panel(_hall_panel_data(_selected_hall))
+	_update_hall_highlight()
+	_update_hall_labels()
+
+
+func _hall_panel_data(i: int) -> Dictionary:
+	var themes: Array[Dictionary] = []
+	for t in Catalog.THEMES:
+		var theme: String = t[0]
+		themes.append({"id": theme, "name": tr(t[1]), "price": THEME_PRICE, "current": theme == hall_themes[i],
+			"desc": tr("THEME_BONUS_" + (theme if theme != "" else "none").to_upper())})
+	var can_expand := false
+	for id in _hall_expansions(i):
+		can_expand = can_expand or upgrade_allowed(id)
+	return {
+		"title": tr("HALL_N") % (i + 1), "size": halls[i].size, "max_size": MAX_HALL_SIZE, "theme": hall_themes[i],
+		"theme_name": tr(_theme_name(hall_themes[i])), "items": theme_items(i), "need": THEME_MIN_ITEMS,
+		"active": hall_bonus(i) != "", "themes": themes,
+		"expand_price": upgrade_price("back:%d" % i), "can_expand": can_expand,
+	}
+
+
+## The plot where the next hall can be built, right of the last hall.
+func _plot_rect() -> Rect2i:
+	return Rect2i(halls[-1].end.x, 0, NEW_HALL_WIDTH, H)
+
+
+## A "for sale" plot on the ground with a sign; clicking it offers the next hall.
+func _build_plot() -> void:
+	if _plot:
+		_plot.free()
+		_plot = null
+	if halls.size() >= MAX_HALLS:
+		return
+	_plot = Node3D.new()
+	_room_root.add_child(_plot)
+	var r := _plot_rect()
+	var center := Vector3(r.position.x + r.size.x * 0.5, 0, r.position.y + r.size.y * 0.5)
+	var ground := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(r.size)
+	ground.mesh = pm
+	ground.material_override = _flat_mat(Color(0.12, 0.13, 0.1))
+	ground.position = center + Vector3.UP * 0.005
+	_plot.add_child(ground)
+	# Dashed border.
+	var dash_mat := _flat_mat(Color(1.0, 0.85, 0.45))
+	for side in 4:
+		var horizontal := side < 2
+		var length: int = r.size.x if horizontal else r.size.y
+		for k in range(0, length, 2):
+			var dash := MeshInstance3D.new()
+			var box := BoxMesh.new()
+			box.size = Vector3(1.0, 0.02, 0.08) if horizontal else Vector3(0.08, 0.02, 1.0)
+			dash.mesh = box
+			dash.material_override = dash_mat
+			var along := k + 0.5
+			if horizontal:
+				dash.position = Vector3(r.position.x + along, 0.01, r.position.y if side == 0 else r.end.y)
+			else:
+				dash.position = Vector3(r.position.x if side == 2 else r.end.x, 0.01, r.position.y + along)
+			_plot.add_child(dash)
+	var label := Label3D.new()
+	label.text = tr("PLOT_SIGN") % [halls.size() + 1, Hud.money_str(upgrade_price("new_hall"))]
+	label.modulate = Color(1.0, 0.85, 0.45)
+	label.font_size = 64
+	label.outline_size = 14
+	label.pixel_size = 0.01
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.position = center + Vector3.UP * 1.0
+	_plot.add_child(label)
+
+
+## The hall under the cursor (its floor or one of its walls), halls.size() for
+## the plot of the next hall, or -1.
+func _hall_under_mouse() -> int:
+	var mp := get_viewport().get_mouse_position()
+	var from := _cam.camera.project_ray_origin(mp)
+	var dir := _cam.camera.project_ray_normal(mp)
+	var best := -1
+	var best_dist := INF
+	var p: Variant = _mouse_on_plane(0.0)
+	if p != null:
+		var c := world_to_cell(p)
+		if _floor.has(c):
+			best = _floor[c]
+		elif halls.size() < MAX_HALLS and _plot_rect().has_point(c):
+			best = halls.size()
+		if best >= 0:
+			best_dist = from.distance_to(p)
+	for w in _wall_meshes:
+		var mi: MeshInstance3D = w.mi
+		var hit: Variant = (mi.global_transform * mi.get_aabb()).intersects_ray(from, dir)
+		if hit != null and from.distance_to(hit) < best_dist:
+			best_dist = from.distance_to(hit)
+			best = w.hall
+	return best
+
+
+## Gold tint over the selected hall.
+func _update_hall_highlight() -> void:
+	if _hall_highlight == null:
+		_hall_highlight = MeshInstance3D.new()
+		_hall_highlight.mesh = PlaneMesh.new()
+		_hall_highlight.material_override = _flat_mat(Color(1.0, 0.8, 0.3, 0.16), true)
+		add_child(_hall_highlight)
+	_hall_highlight.visible = _selected_hall >= 0
+	if _selected_hall >= 0:
+		var r := halls[_selected_hall] if _selected_hall < halls.size() else _plot_rect()
+		(_hall_highlight.mesh as PlaneMesh).size = Vector2(r.size)
+		_hall_highlight.position = Vector3(r.position.x + r.size.x * 0.5, 0.025, r.position.y + r.size.y * 0.5)
+
+
+## Signs over each hall with its theme and progress, shown while a hall is selected.
+func _update_hall_labels() -> void:
+	if _hall_labels:
+		_hall_labels.queue_free()
+		_hall_labels = null
+	if _selected_hall < 0:
+		return
+	_hall_labels = Node3D.new()
+	add_child(_hall_labels)
+	for i in halls.size():
+		var r := halls[i]
+		var text := tr("HALL_N") % (i + 1)
+		var color := Color(0.85, 0.85, 0.9)
+		if hall_themes[i] != "":
+			var n := theme_items(i)
+			text += " · %s %d/%d" % [tr(_theme_name(hall_themes[i])), n, THEME_MIN_ITEMS]
+			color = Hud.GOLD if n >= THEME_MIN_ITEMS else Color(1, 0.6, 0.4)
+		var l := Label3D.new()
+		l.text = text
+		l.modulate = color
+		l.font_size = 72
+		l.outline_size = 16
+		l.pixel_size = 0.01
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.no_depth_test = true
+		l.position = Vector3(r.position.x + r.size.x * 0.5, 3.4, r.position.y + r.size.y * 0.5)
+		_hall_labels.add_child(l)
+
+
+## Classic tycoon expansion: strips of tiles follow the cursor around the hall;
+## clicking a green one buys it. The mode stays on until Esc or a right click.
+func _start_expand_mode(mode: String) -> void:
+	if _selected_hall < 0:
+		return
+	_cancel_modes()
+	_expand_mode = mode
+	_grid_overlay.visible = true
+	_hud.set_mode(mode, "")
+
+
+## The upgrades the expansion mode offers right now.
+func _expand_candidates() -> Array[String]:
+	return _hall_expansions(_selected_hall)
+
+
+## Cells to tint for the expansion mode: every offered strip faintly, the one
+## under the cursor green (or red when it can't be bought), plus a price sign.
+func _expand_cursor(c: Variant, shown: Array) -> void:
+	_expand_hover = ""
+	var hover_rect := Rect2i()
+	for id in _expand_candidates():
+		var area := _added_area(id)
+		if c != null and area.has_point(c) and not _floor.has(c):
+			_expand_hover = id
+			hover_rect = area
+	for id in _expand_candidates():
+		if id == _expand_hover:
+			continue
+		var area := _added_area(id)
+		for x in range(area.position.x, area.end.x):
+			for z in range(area.position.y, area.end.y):
+				if not _floor.has(Vector2i(x, z)):
+					shown.append([Vector2i(x, z), COLOR_SELECT, true])
+	if _expand_hover != "":
+		var ok := upgrade_allowed(_expand_hover) and money >= upgrade_price(_expand_hover)
+		for x in range(hover_rect.position.x, hover_rect.end.x):
+			for z in range(hover_rect.position.y, hover_rect.end.y):
+				shown.append([Vector2i(x, z), COLOR_OK if ok else COLOR_BAD, true])
+		var text := "+%d m²  %s" % [hover_rect.size.x * hover_rect.size.y, Hud.money_str(upgrade_price(_expand_hover))]
+		if not upgrade_allowed(_expand_hover):
+			text = tr("EXPAND_MAX")
+		_show_expand_label(hover_rect, text, Hud.GREEN if ok else Hud.RED)
+	else:
+		if c != null and not _floor.has(c):
+			shown.append([c, COLOR_ACCESS, true])  # the tile under the cursor
+		_show_expand_label(Rect2i(), "", Color.WHITE)
+
+
+func _show_expand_label(r: Rect2i, text: String, color: Color) -> void:
+	if _expand_label == null:
+		_expand_label = Label3D.new()
+		_expand_label.font_size = 64
+		_expand_label.outline_size = 14
+		_expand_label.pixel_size = 0.01
+		_expand_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_expand_label.no_depth_test = true
+		add_child(_expand_label)
+	_expand_label.visible = text != ""
+	_expand_label.text = text
+	_expand_label.modulate = color
+	_expand_label.position = Vector3(r.position.x + r.size.x * 0.5, 1.4, r.position.y + r.size.y * 0.5)
+
+
+## Hall index of an object (by its first cell), or -1.
+func hall_of(obj: Placeable) -> int:
+	return _floor.get(obj.cells[0], -1) if not obj.cells.is_empty() else -1
+
+
+## Number of items in hall `i` tagged with its theme.
+func theme_items(i: int) -> int:
+	var n := 0
+	for o in objects:
+		if hall_of(o) == i and hall_themes[i] in o.def.get("tags", []):
+			n += 1
+	return n
+
+
+## The theme whose bonus works in hall `i` ("" when the hall has too few themed items).
+func hall_bonus(i: int) -> String:
+	if i < 0 or hall_themes[i] == "" or theme_items(i) < THEME_MIN_ITEMS:
+		return ""
+	return hall_themes[i]
+
+
+func hall_bonus_of(obj: Placeable) -> String:
+	return hall_bonus(hall_of(obj))
+
+
+func bet_multiplier(obj: Placeable) -> int:
+	return 2 if obj != null and hall_bonus_of(obj) == "vip" else 1
+
+
+## Announces halls whose theme bonus just started or stopped working.
+func _check_themes() -> void:
+	for i in halls.size():
+		var on := hall_bonus(i) != ""
+		if on != _theme_active[i]:
+			_theme_active[i] = on
+			if on:
+				_hud.toast(tr("MSG_THEME_ON_" + hall_themes[i].to_upper()) % (i + 1), Hud.GOLD, 6.0)
+			else:
+				_hud.toast(tr("MSG_THEME_OFF") % (i + 1), Hud.RED)
+	if _hud:
+		_refresh_hall_panel()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and _hud:
-		_refresh_expansions()
+		_build_plot()
+		_refresh_hall_panel()
 
 
 func _setup_overlay() -> void:
@@ -425,6 +828,9 @@ void fragment() {
 
 	for c in [COLOR_OK, COLOR_BAD, COLOR_ACCESS, COLOR_SELECT]:
 		_quad_mats[c] = _flat_mat(c, true)
+		var xray := _flat_mat(c, true)
+		xray.no_depth_test = true
+		_quad_mats_xray[c] = xray
 	_ghost_mat_ok = _flat_mat(Color(0.4, 1.0, 0.5, 0.5), true)
 	_ghost_mat_bad = _flat_mat(Color(1.0, 0.3, 0.3, 0.5), true)
 
@@ -554,6 +960,7 @@ func place_object(item_id: String, a: Vector2i, r: int, pay := true, removable :
 		float_text(obj.position + Vector3.UP * 2.0, "-" + Hud.money_str(d.price), Hud.RED)
 	for v in visitors:
 		v.repath()
+	_check_themes()
 	return obj
 
 
@@ -582,6 +989,7 @@ func _detach(obj: Placeable) -> void:
 	if _selected == obj:
 		_select(null)
 	obj.queue_free()
+	_check_themes()
 
 
 ## Picks `obj` up and lets the player place it elsewhere (free of charge).
@@ -596,7 +1004,7 @@ func start_move(obj: Placeable, grab_point: Variant = null) -> void:
 		_grab_y = gp.y
 		_grab_offset = Vector3(obj.position.x - gp.x, 0, obj.position.z - gp.z)
 	_moving = {"id": obj.id, "anchor": obj.anchor, "rot": obj.rot, "removable": obj.removable,
-		"profit": obj.profit, "rounds": obj.rounds}
+		"profit": obj.profit, "rounds": obj.rounds, "rtp": obj.rtp}
 	_detach(obj)
 	_start_ghost(_moving.id)
 	_build_rot = _moving.rot
@@ -620,7 +1028,7 @@ func _rotate_selected(dir: int) -> void:
 	var a0: Vector2i = obj.cells[0] - Placeable.footprint(obj.def, Vector2i.ZERO, r).cells[0]
 	var old_cells := obj.cells.duplicate()
 	_moving = {"id": obj.id, "anchor": obj.anchor, "rot": obj.rot, "removable": obj.removable,
-		"profit": obj.profit, "rounds": obj.rounds}
+		"profit": obj.profit, "rounds": obj.rounds, "rtp": obj.rtp}
 	_detach(obj)
 	# Try the centered spot first, then the neighbouring ones.
 	# Guests sitting at it are getting up right now; they don't block the turn.
@@ -659,6 +1067,7 @@ func _finish_move(a: Vector2i, r: int) -> Placeable:
 	var obj := place_object(m.id, a, r, false, m.removable)
 	obj.profit = m.profit
 	obj.rounds = m.rounds
+	obj.rtp = m.rtp
 	return obj
 
 
@@ -707,6 +1116,9 @@ func _cancel_modes() -> void:
 	_build_id = ""
 	_sell_mode = false
 	_move_pick = false
+	_expand_mode = ""
+	_expand_hover = ""
+	_show_expand_label(Rect2i(), "", Color.WHITE)
 	_drag_move = false
 	_cam.zoom_blocked = false
 	_grab_offset = null
@@ -715,11 +1127,13 @@ func _cancel_modes() -> void:
 
 
 func _any_mode() -> bool:
-	return _build_id != "" or _sell_mode or _move_pick
+	return _build_id != "" or _sell_mode or _move_pick or _expand_mode != ""
 
 
 func _select(obj: Placeable) -> void:
 	_selected = obj
+	if obj != null and _selected_hall >= 0:
+		_select_hall(-1)
 	if obj == null:
 		_hud.hide_info()
 	else:
@@ -746,6 +1160,7 @@ func _start_next_day() -> void:
 		return
 	_day_break = false
 	_closing = false
+	_plan_inspection()
 	_spawn_timer = 1.0
 	Engine.time_scale = _speed_before_report
 	_hud.set_speed(Engine.time_scale)
@@ -800,6 +1215,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_hud.set_mode("drag", _build_id)
 			if DEBUG_DRAG:
 				print("[drag] start %s btn=%d cam=%s" % [obj.id, _drag_button, _cam.position])
+	elif event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).ctrl_pressed:
+		_on_ctrl_key(event as InputEventKey)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).physical_keycode:
 			KEY_R:
@@ -812,6 +1229,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					_cancel_modes()
 				elif _selected:
 					_select(null)
+				elif _selected_hall >= 0:
+					_select_hall(-1)
 				else:
 					_hud.open_menu()
 			KEY_X, KEY_DELETE:
@@ -830,6 +1249,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F11:
 				var fullscreen := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if fullscreen else DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
+## Ctrl shortcuts. In debug builds Ctrl+M then K (within a second) adds CHEAT_MONEY.
+func _on_ctrl_key(e: InputEventKey) -> void:
+	if not OS.is_debug_build():
+		return
+	match e.physical_keycode:
+		KEY_M:
+			_cheat_m_ms = Time.get_ticks_msec()
+		KEY_K:
+			if Time.get_ticks_msec() - _cheat_m_ms < 1000:
+				_cheat_m_ms = -100000
+				money += CHEAT_MONEY
+				_hud.toast(tr("MSG_CHEAT_MONEY") % Hud.money_str(CHEAT_MONEY), Hud.GOLD)
+				_refresh_stats()
 
 
 ## Pressing LMB or RMB on an object and moving the mouse drags it (see the motion
@@ -872,11 +1306,21 @@ func _on_button_up(mb: InputEventMouseButton) -> void:
 			_cancel_modes()
 		else:
 			_select(null)
+			_select_hall(-1)
+	# A plain click on a hall's floor or wall (no object, no camera drag) selects
+	# that hall; on the plot next to the casino it offers the next hall.
+	if mb.button_index == MOUSE_BUTTON_LEFT and not _cam.was_dragging() and not _any_mode() \
+			and _selected == null and get_viewport().gui_get_hovered_control() == null:
+		_select_hall(_hall_under_mouse())
 
 
 func _on_left_click() -> void:
 	var c: Variant = _mouse_cell()
 	if c == null:
+		return
+	if _expand_mode != "":
+		if _expand_hover != "":
+			apply_upgrade(_expand_hover)
 		return
 	if _build_id != "":
 		if not _moving.is_empty():
@@ -982,6 +1426,9 @@ func _end_day() -> void:
 	money -= upkeep
 	for v in visitors.duplicate():
 		v.leave_now()
+	if _inspector:
+		_inspector.leave_now()
+	_inspector_at = -1.0
 	# The game pauses until the player starts the next day (see _start_next_day).
 	_cancel_modes()
 	_day_break = true
@@ -991,20 +1438,27 @@ func _end_day() -> void:
 	_hud.show_day_report({
 		"day": day, "bets": today.bets, "payouts": today.payouts, "fees": today.fees,
 		"expenses": upkeep, "guests": today.guests, "lost": today.lost,
+		"fines": today.fines, "confiscated": today.confiscated, "caught": today.caught,
+		"cheat_loss": today.cheat_loss, "rig_noticed": today.rig_noticed,
 		"rep_delta": reputation - _rep_at_day_start,
 	})
 	_rep_at_day_start = reputation
 	day += 1
-	today = {"bets": 0, "payouts": 0, "fees": 0, "lost": 0, "guests": 0}
+	today = {"bets": 0, "payouts": 0, "fees": 0, "lost": 0, "guests": 0,
+		"fines": 0, "confiscated": 0, "caught": 0, "cheat_loss": 0, "rig_noticed": 0}
 
 
 func _update_spawning(delta: float) -> void:
+	if _inspector_at >= 0.0 and day_time >= DAY_LENGTH * _inspector_at and day_time < DAY_LENGTH * LAST_CALL:
+		_send_inspector()
 	if day_time >= DAY_LENGTH * LAST_CALL:
 		if not _closing:
 			_closing = true
 			_hud.toast(tr("MSG_LAST_CALL"), Hud.GOLD)
 			for v in visitors:
 				v.last_call()
+			if _inspector:
+				_inspector.last_call()
 		return
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0:
@@ -1017,13 +1471,41 @@ func _update_spawning(delta: float) -> void:
 		_spawn_visitor()
 
 
-func _spawn_visitor() -> void:
+func _spawn_visitor(kind := "") -> Visitor:
 	var v := Visitor.new()
 	var x: int = DOOR_X.pick_random()
 	add_child(v)
-	v.setup(self, Vector3(x + 0.5 + randf_range(-0.3, 0.3), 0, H + 7.5))
+	v.setup(self, Vector3(x + 0.5 + randf_range(-0.3, 0.3), 0, H + 7.5), kind if kind != "" else _roll_guest_kind())
 	v.enter(Vector2i(x, H + 1))
+	if v.kind == "inspector":
+		return v
 	visitors.append(v)
+	if v.kind == "high_roller":
+		_hud.toast(tr("MSG_HIGH_ROLLER") % Hud.money_str(v.wallet), Hud.GOLD)
+	return v
+
+
+## Who walks in next. High rollers come more often with reputation and VIP halls;
+## cheaters only from day 2.
+func _roll_guest_kind() -> String:
+	var vip_halls := 0
+	for i in halls.size():
+		if hall_bonus(i) == "vip":
+			vip_halls += 1
+	var weights := {
+		"tourist": 50.0, "student": 20.0, "regular": 20.0,
+		"high_roller": 2.0 + reputation / 25.0 + 6.0 * vip_halls,
+		"cheater": 6.0 if day >= 2 else 0.0,
+	}
+	var total := 0.0
+	for k: String in weights:
+		total += weights[k]
+	var r := randf() * total
+	for k: String in weights:
+		r -= weights[k]
+		if r <= 0.0:
+			return k
+	return "tourist"
 
 
 func _update_walls() -> void:
@@ -1068,6 +1550,8 @@ func _update_cursor() -> void:
 		if hovered_obj:
 			for oc in hovered_obj.cells:
 				shown.append([oc, COLOR_BAD if _sell_mode else COLOR_SELECT])
+	elif _expand_mode != "":
+		_expand_cursor(c, shown)
 	elif _selected:
 		for oc in _selected.cells:
 			shown.append([oc, COLOR_SELECT])
@@ -1090,7 +1574,9 @@ func _show_quads(list: Array) -> void:
 		q.visible = i < list.size()
 		if q.visible:
 			q.position = cell_center(list[i][0]) + Vector3.UP * 0.02
-			q.material_override = _quad_mats[list[i][1]]
+			# Entries with a third `true` draw through walls (new floor behind a wall).
+			var xray: bool = list[i].size() > 2 and list[i][2]
+			q.material_override = _quad_mats_xray[list[i][1]] if xray else _quad_mats[list[i][1]]
 
 
 # --- economy & guests --------------------------------------------------------
@@ -1130,9 +1616,13 @@ func pick_seat(v: Visitor, kind: String, avoid: Placeable) -> Dictionary:
 			continue
 		if g.has("bet") and int(g.bet[0]) > v.wallet:
 			continue
+		var bonus := hall_bonus_of(o)
+		if bonus == "vip" and v.wallet < VIP_MIN_WALLET:
+			continue
+		var pref := _seat_preference(v, o, bonus)
 		for i in o.seats.size():
 			if o.seats[i].occupant == null:
-				var w := 1.0 + float(o.def.attract)
+				var w := (1.0 + float(o.def.attract)) * pref
 				if o == avoid:
 					w *= 0.15
 				cands.append([o, i, w])
@@ -1143,6 +1633,33 @@ func pick_seat(v: Visitor, kind: String, avoid: Placeable) -> Dictionary:
 		if r <= 0.0:
 			return {"obj": cand[0], "idx": cand[1]}
 	return {}
+
+
+## How much a guest of this kind likes a game (multiplies its pick weight).
+func _seat_preference(v: Visitor, o: Placeable, bonus: String) -> float:
+	var g: Dictionary = o.def.game
+	if not g.has("bet"):
+		return 1.0
+	var w := 1.0
+	match v.kind:
+		"student":
+			if int(g.bet[0]) <= 15:
+				w *= 3.0
+			if bonus == "retro":
+				w *= 3.0
+		"regular":
+			if g.type == "slot":
+				w *= 3.0
+		"high_roller":
+			w *= maxf(1.0, int(g.bet[1]) / 30.0)
+			if bonus == "vip":
+				w *= 4.0
+		"cheater":
+			if g.type == "cards" or g.type == "table":
+				w *= 4.0
+	if bonus == "retro":
+		w *= 1.5
+	return w
 
 
 func on_round(obj: Placeable, bet: int, payout: int, _v: Visitor) -> void:
@@ -1170,6 +1687,91 @@ func on_atm(obj: Placeable, cash: int) -> void:
 
 func change_reputation(delta: float) -> void:
 	reputation = clampf(reputation + delta, 0.0, 100.0)
+
+
+## Guards spot cheaters: each guard adds 5% per round, up to 50%.
+## A caught cheater loses his winnings and is thrown out.
+func try_catch_cheater(v: Visitor, obj: Placeable) -> bool:
+	var guards := 0
+	for o in objects:
+		if o.id == "security":
+			guards += 1
+	if randf() >= minf(0.5, 0.05 * guards):
+		return false
+	var taken := maxi(0, v.won_total - v.spent_total)
+	money += taken
+	today.confiscated += taken
+	today.caught += 1
+	v.wallet -= mini(taken, v.wallet)
+	v.won_total = v.spent_total
+	change_reputation(1.0)
+	float_text(obj.position + Vector3.UP * 2.6, tr("FLOAT_CHEATER"), Hud.GOLD, 44)
+	_hud.toast(tr("MSG_CHEATER_CAUGHT") % Hud.money_str(taken), Hud.GOLD)
+	v.throw_out()
+	return true
+
+
+func on_rig_noticed(v: Visitor, obj: Placeable) -> void:
+	today.rig_noticed += 1
+	change_reputation(-0.5)
+	float_text(v.global_position + Vector3.UP * 2.1, tr("FLOAT_RIGGED"), Color(1, 0.55, 0.3))
+	if obj == _selected:
+		_refresh_info()
+
+
+func change_rtp(obj: Placeable, delta: float) -> void:
+	if obj == null or not obj.def.has("game") or not obj.def.game.has("rtp"):
+		return
+	obj.rtp = clampf(snappedf(obj.rtp + delta, 0.01), RTP_MIN, RTP_MAX)
+	_refresh_info()
+
+
+## Each day there is a chance the inspector comes; illegal machines make it likelier.
+func _plan_inspection() -> void:
+	var illegal := 0
+	for o in objects:
+		if o.rtp > 0.0 and o.rtp < LEGAL_RTP - 0.001:
+			illegal += 1
+	var chance := minf(0.9, 0.15 + 0.2 * illegal)
+	_inspector_at = randf_range(0.2, 0.7) if randf() < chance else -1.0
+
+
+func _send_inspector() -> void:
+	_inspector_at = -1.0
+	var games: Array[Placeable] = []
+	for o in objects:
+		if o.rtp > 0.0:
+			games.append(o)
+	if games.is_empty():
+		return
+	games.shuffle()
+	# He tends to look at illegal machines first.
+	var order: Array[Placeable] = []
+	for o in games:
+		if o.rtp < LEGAL_RTP - 0.001 and randf() < 0.6:
+			order.push_front(o)
+		else:
+			order.append(o)
+	_inspector_fined = false
+	_inspector = _spawn_visitor("inspector")
+	_inspector.start_inspection(order.slice(0, 3))
+	_hud.toast(tr("MSG_INSPECTOR_IN"), Color(0.55, 0.8, 1.0), 6.0)
+
+
+func inspector_check(_v: Visitor, obj: Placeable) -> void:
+	var pos := obj.position + Vector3.UP * 2.6
+	if obj.rtp >= LEGAL_RTP - 0.001:
+		float_text(pos, tr("FLOAT_INSPECT_OK"), Hud.GREEN)
+		return
+	_inspector_fined = true
+	money -= INSPECTOR_FINE
+	today.fines += INSPECTOR_FINE
+	obj.rtp = obj.def.game.rtp
+	change_reputation(-8.0)
+	float_text(pos, tr("FLOAT_FINE") % Hud.money_str(INSPECTOR_FINE), Hud.RED, 48)
+	_hud.toast(tr("MSG_INSPECTOR_FINE") % [tr(obj.def.name), Hud.money_str(INSPECTOR_FINE)], Hud.RED, 6.0)
+	if obj == _selected:
+		_refresh_info()
 
 
 ## A guest gave up waiting for a free seat. Toasts are merged so a crowd
@@ -1201,6 +1803,14 @@ func _report_lost() -> void:
 
 func visitor_left(v: Visitor) -> void:
 	visitors.erase(v)
+	if v.kind == "inspector":
+		_inspector = null
+		if not _inspector_fined:
+			change_reputation(2.0)
+			_hud.toast(tr("MSG_INSPECTOR_OK"), Hud.GREEN)
+		return
+	if v.kind == "cheater" and v.won_total > v.spent_total:
+		today.cheat_loss += v.won_total - v.spent_total
 	if v.spent_total == 0:
 		return
 	today.guests += 1
@@ -1237,7 +1847,7 @@ func _refresh_stats() -> void:
 		"capacity": capacity(),
 		"reputation": reputation,
 		"attraction": attraction(),
-		"today_net": today.bets - today.payouts + today.fees,
+		"today_net": today.bets - today.payouts + today.fees + today.confiscated - today.fines,
 	})
 
 
@@ -1256,7 +1866,25 @@ func _refresh_info() -> void:
 	lines.append(tr("HUD_APPEAL") % d.attract)
 	lines.append(tr("HUD_UPKEEP") % d.upkeep)
 	var sell_price: int = d.price / 2 if not carrying and _selected.removable else -1
-	_hud.show_info(tr(d.name), "\n".join(lines), sell_price, not carrying)
+	var rtp := -1.0
+	if not carrying and d.has("game") and d.game.has("rtp"):
+		rtp = _selected.rtp
+		if rtp < LEGAL_RTP - 0.001:
+			lines.append(tr("INFO_ILLEGAL") % roundi(LEGAL_RTP * 100))
+		elif _selected.rigging() > 0.0:
+			lines.append(tr("INFO_RIGGED"))
+	if not carrying:
+		var tags: Array = d.get("tags", [])
+		if not tags.is_empty():
+			lines.append(tr("INFO_THEME") % tr(_theme_name(tags[0])))
+	_hud.show_info(tr(d.name), "\n".join(lines), sell_price, not carrying, rtp, LEGAL_RTP)
+
+
+func _theme_name(theme: String) -> String:
+	for t in Catalog.THEMES:
+		if t[0] == theme:
+			return t[1]
+	return ""
 
 
 # --- utils -------------------------------------------------------------------

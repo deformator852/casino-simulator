@@ -2,11 +2,25 @@ class_name Visitor
 extends Node3D
 ## A casino guest: walks in, looks for a free machine, gambles until broke,
 ## bored or out of patience, maybe visits an ATM, then walks out.
+## Guests come in kinds (see KINDS); the inspector is a special guest who walks
+## from game to game checking payout rates instead of playing.
 
 enum State { WALK, SIT_IN, PLAY, SIT_OUT, IDLE }
 
 const SPEED := 1.35
 const MODELS := ["36", "75"]
+## kind -> wallet range, rounds range, models. Bets and seat choice depend on the
+## kind too (see Main.pick_seat and _bet()).
+const KINDS := {
+	"tourist": {"wallet": [80, 500], "rounds": [15, 60], "models": ["36", "75"]},
+	"student": {"wallet": [40, 120], "rounds": [10, 25], "models": ["36", "75"]},
+	"regular": {"wallet": [150, 400], "rounds": [30, 70], "models": ["36", "75"]},
+	"high_roller": {"wallet": [3000, 8000], "rounds": [20, 40], "models": ["75"]},
+	"cheater": {"wallet": [200, 600], "rounds": [15, 40], "models": ["36", "75"]},
+	"inspector": {"wallet": [0, 0], "rounds": [0, 0], "models": ["1_Cashier"]},
+}
+## Seconds the inspector spends at each game.
+const INSPECT_TIME := 3.0
 
 var main: Node
 var state := State.WALK
@@ -15,6 +29,7 @@ var spent_total := 0
 var won_total := 0
 var rounds_left := 0
 var leaving := false
+var kind := "tourist"
 
 var _ap: AnimationPlayer
 var _path := PackedVector3Array()
@@ -33,20 +48,45 @@ var _used_atm := false
 var _yaw_goal := 0.0
 var _jitter := Vector3.ZERO
 var _tween: Tween
+var _inspect_queue: Array[Placeable] = []
+var _oriental_bonus := false  # longer stay in an oriental hall is granted once
 
 
-func setup(m: Node, start: Vector3) -> void:
+func setup(m: Node, start: Vector3, guest_kind := "tourist") -> void:
 	main = m
 	position = start
-	var model := (load(Catalog.CHAR_DIR + MODELS.pick_random() + ".glb") as PackedScene).instantiate()
+	kind = guest_kind
+	var k: Dictionary = KINDS[kind]
+	var model := (load(Catalog.CHAR_DIR + (k.models as Array).pick_random() + ".glb") as PackedScene).instantiate()
 	add_child(model)
 	_ap = CharUtil.get_player(model)
 	_ap.animation_finished.connect(_on_anim_finished)
-	wallet = randi_range(80, 500)
-	if randf() < 0.15:
-		wallet *= 4  # high roller
-	rounds_left = randi_range(15, 60)
+	wallet = randi_range(k.wallet[0], k.wallet[1])
+	rounds_left = randi_range(k.rounds[0], k.rounds[1])
 	_jitter = Vector3(randf_range(-0.2, 0.2), 0, randf_range(-0.2, 0.2))
+	match kind:
+		"high_roller":
+			_add_tag("VIP", Hud.GOLD)
+		"inspector":
+			_add_tag(tr("TAG_INSPECTOR"), Color(0.55, 0.8, 1.0))
+
+
+## Floating label above the head (high rollers and the inspector).
+func _add_tag(text: String, color: Color) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.modulate = color
+	l.font_size = 30
+	l.outline_size = 8
+	l.pixel_size = 0.006
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.position = Vector3(0, 2.15, 0)
+	add_child(l)
+
+
+## The inspector checks these games one by one, then leaves.
+func start_inspection(targets: Array[Placeable]) -> void:
+	_inspect_queue = targets
 
 
 func enter(street_cell: Vector2i) -> void:
@@ -64,6 +104,9 @@ func _decide() -> void:
 	_target = null
 	_seat = -1
 	if leaving:
+		return
+	if kind == "inspector":
+		_inspect_next()
 		return
 	if rounds_left <= 0:
 		_go_home()
@@ -88,8 +131,31 @@ func _decide() -> void:
 	_walk_to(main.random_free_cell(), func() -> void: _idle(randf_range(2.0, 4.0), _decide))
 
 
-func _try_reserve(kind: String) -> bool:
-	var pick: Dictionary = main.pick_seat(self, kind, _last_target)
+func _inspect_next() -> void:
+	while not _inspect_queue.is_empty() and not is_instance_valid(_inspect_queue[0]):
+		_inspect_queue.pop_front()
+	if _inspect_queue.is_empty() or rounds_left < 0:
+		_go_home()
+		return
+	var obj: Placeable = _inspect_queue.pop_front()
+	var spot: Vector2i = obj.seats[0].access if obj.seats.size() > 0 else main.world_to_cell(obj.position)
+	_walk_to(spot, func() -> void:
+		if not is_instance_valid(obj) or obj.removed:
+			_inspect_next()
+			return
+		_yaw_goal = atan2(obj.position.x - position.x, obj.position.z - position.z)
+		rotation.y = _yaw_goal
+		state = State.IDLE
+		_timer = INSPECT_TIME
+		CharUtil.play(_ap, "_TalkGestureActive", 0.3, true)
+		_idle_cb = func() -> void:
+			if is_instance_valid(obj) and not obj.removed:
+				main.inspector_check(self, obj)
+			_inspect_next())
+
+
+func _try_reserve(seat_kind: String) -> bool:
+	var pick: Dictionary = main.pick_seat(self, seat_kind, _last_target)
 	if pick.is_empty():
 		return false
 	_target = pick.obj
@@ -120,7 +186,7 @@ func _despawn() -> void:
 
 ## Closing time: finish the current round, then head for the exit.
 func last_call() -> void:
-	rounds_left = 0
+	rounds_left = -1 if kind == "inspector" else 0
 
 
 ## The casino closed for the night: leave at once.
@@ -165,6 +231,9 @@ func _on_seated() -> void:
 		_timer = 3.0
 	else:
 		_timer = randf_range(0.5, 1.5)
+		if not _oriental_bonus and main.hall_bonus_of(_target) == "oriental":
+			_oriental_bonus = true
+			rounds_left = roundi(rounds_left * 1.5)
 
 
 func _play_tick() -> void:
@@ -181,7 +250,7 @@ func _play_tick() -> void:
 	if wallet < bet_min or rounds_left <= 0 or randf() < 0.03:
 		_stand_up(true)
 		return
-	var bet := mini(randi_range(bet_min, bet_max), wallet)
+	var bet := mini(_bet(bet_min, bet_max), wallet)
 	wallet -= bet
 	spent_total += bet
 	var payout := _target.play_round(bet, self)
@@ -189,6 +258,13 @@ func _play_tick() -> void:
 	won_total += payout
 	rounds_left -= 1
 	_timer = float(g.time) * randf_range(0.9, 1.25)
+	if kind == "cheater" and main.try_catch_cheater(self, _target):
+		return
+	# Guests may notice a rigged machine and walk away (regulars notice sooner).
+	var rig: float = _target.rigging()
+	if rig > 0.0 and randf() < rig * (3.0 if kind == "regular" else 1.5):
+		main.on_rig_noticed(self, _target)
+		rounds_left = 0
 	if payout >= bet * 5:
 		_lose_streak = 0
 		CharUtil.play(_ap, "_Slot_Win" if _seated() else "_Happy", 0.25, false)
@@ -199,6 +275,20 @@ func _play_tick() -> void:
 			CharUtil.play(_ap, "_Slot_Lose" if _seated() else "_Sad", 0.25, false)
 	else:
 		_lose_streak = 0
+
+
+## High rollers always bet the table maximum; VIP halls double every bet.
+func _bet(bet_min: int, bet_max: int) -> int:
+	var bet := bet_max if kind == "high_roller" else randi_range(bet_min, bet_max)
+	if kind == "student":
+		bet = bet_min
+	return bet * main.bet_multiplier(_target)
+
+
+## Caught cheaters are escorted out at once.
+func throw_out() -> void:
+	rounds_left = 0
+	_stand_up(true)
 
 
 ## Whether the current seat is a chair (some games are played standing).

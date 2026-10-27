@@ -6,3 +6,10 @@ pool_table.glb      "Pool Table" by Evol-Love         https://poly.pizza/m/7Gzmq
 dart_game.glb       "Dart Game" by Jarlan Perez       https://poly.pizza/m/2H7s0_GS5UD
 fortune_teller.glb  "ZOLTAR" by Don Carson            https://poly.pizza/m/bXfXFB8N7Ub
 arcade_machine.glb  "Arcade Machine" by J-Toastie     https://poly.pizza/m/GLDkMhiynM
+stone_lantern.glb   "Toro" by Matt Newell             https://poly.pizza/m/0SguM8o_PMc
+red_lantern.glb     "red lantern" by Sophie Kim       https://poly.pizza/m/7PZhxLFiGc2
+bamboo.glb          "Bamboo" by Poly by Google        https://poly.pizza/m/auVD_m-ugF0
+gong.glb            "Gong" by Poly by Google          https://poly.pizza/m/c3iMv3-DFuh
+torii.glb           "Torii Gate" by Hattie Stroud     https://poly.pizza/m/07__lYTDdEH
+vases.glb           "Vase" by Poly by Google          https://poly.pizza/m/7img3RnfCzZ
+record_player.glb   "Record player" by Poly by Google https://poly.pizza/m/4-d0cvpHjpS

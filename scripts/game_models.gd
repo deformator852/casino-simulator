@@ -34,6 +34,8 @@ static func build(model: String) -> Node3D:
 			_dice_table(root)
 		"money_wheel":
 			_money_wheel(root)
+		"lantern_post":
+			_lantern_post(root)
 		_:
 			push_error("Unknown game model: " + model)
 	return root
@@ -148,6 +150,14 @@ static func _money_wheel(root: Node3D) -> void:
 	var pointer := _add(root, _prism(Vector3(0.14, 0.2, 0.06)), RED, c + Vector3(0, 0.92, 0.06), Vector3(0, 0, PI))
 	pointer.name = "Pointer"
 	_add(root, _sphere(0.06), GOLD, c + Vector3(0, 1.03, 0.06))
+
+
+## Wooden post with an arm to hang a paper lantern from.
+static func _lantern_post(root: Node3D) -> void:
+	_add(root, _cyl(0.2, 0.24, 0.08), WOOD, Vector3(0, 0.04, 0))
+	_add(root, _cyl(0.04, 0.05, 1.9), WOOD, Vector3(-0.15, 0.95, 0))
+	_add(root, _box(Vector3(0.5, 0.05, 0.05)), WOOD, Vector3(0.07, 1.85, 0))
+	_add(root, _cyl(0.008, 0.008, 0.06), BLACK, Vector3(0.22, 1.82, 0))
 
 
 ## Two white pedestals like the pack's card table.

@@ -13,6 +13,9 @@ var seats: Array[Dictionary] = []
 var removable := true
 var removed := false
 var profit := 0
+## Current payout rate of a game. The player can rig it below the catalog value;
+## below Main.LEGAL_RTP it is illegal (see the inspector).
+var rtp := 0.0
 var rounds := 0
 ## World-space box around all meshes, used for mouse picking.
 var bounds := AABB()
@@ -25,6 +28,9 @@ var _wheel: Node3D
 var _ball: Node3D
 var _dice: Array[Node3D] = []
 var _t := 0.0
+
+## Payout rate a cheater gets at card and table games.
+const CHEAT_RTP := 1.3
 
 
 static func rotated_size(d: Dictionary, r: int) -> Vector2i:
@@ -55,6 +61,8 @@ static func footprint(d: Dictionary, a: Vector2i, r: int) -> Dictionary:
 func build(item_id: String, ghost := false) -> void:
 	id = item_id
 	def = Catalog.ITEMS[id]
+	if def.has("game") and def.game.has("rtp"):
+		rtp = def.game.rtp
 	for part: Dictionary in def.parts:
 		var node: Node3D
 		if part.has("g"):
@@ -64,9 +72,12 @@ func build(item_id: String, ghost := false) -> void:
 		else:
 			var path: String = (Catalog.CHAR_DIR + part.npc) if part.has("npc") else (Catalog.ASSET_DIR + part.m)
 			node = (load(path + ".glb") as PackedScene).instantiate() as Node3D
-		node.position = part.get("pos", Vector3.ZERO)
 		node.rotation.y = part.get("yaw", 0.0)
-		node.scale = part.get("scale", Vector3.ONE)
+		if part.has("fit"):
+			_fit(node, part.fit, part.get("pos", Vector3.ZERO))
+		else:
+			node.position = part.get("pos", Vector3.ZERO)
+			node.scale = part.get("scale", Vector3.ONE)
 		add_child(node)
 		if part.has("anim"):
 			CharUtil.play(CharUtil.get_player(node), part.anim, 0.0, true, true)
@@ -89,6 +100,31 @@ func build(item_id: String, ghost := false) -> void:
 			_ball = node.find_child("Ball", false, false) as Node3D
 			for d in node.find_children("Dice_*", "Node3D", false, false):
 				_dice.append(d as Node3D)
+
+
+## Scales a model to `height` and stands it on `pos`, centered. For downloaded
+## models whose units and origin are arbitrary.
+func _fit(node: Node3D, height: float, pos: Vector3) -> void:
+	var box := AABB()
+	var first := true
+	for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		var t := Transform3D.IDENTITY
+		var n: Node = mi
+		while n != node:
+			t = (n as Node3D).transform * t
+			n = n.get_parent()
+		var b := t * mi.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	var k := height / maxf(box.size.y, 0.0001)
+	node.scale = Vector3.ONE * k
+	var c := box.get_center()
+	node.position = pos - node.basis * Vector3(c.x, box.position.y, c.z)
+
+
+## How far the game is rigged below its catalog payout rate (0 if not).
+func rigging() -> float:
+	return maxf(0.0, float(def.game.rtp) - rtp) if def.has("game") and def.game.has("rtp") else 0.0
 
 
 func set_placement(a: Vector2i, r: int) -> void:
@@ -136,10 +172,14 @@ func occupied_seats() -> int:
 func play_round(bet: int, visitor: Node) -> int:
 	var g: Dictionary = def.game
 	var payout := 0
+	# A cheater beats card and table games; slots can't be cheated.
+	var rate := rtp
+	if visitor is Visitor and (visitor as Visitor).kind == "cheater" and g.type != "slot":
+		rate = CHEAT_RTP
 	match g.type:
 		"slot":
 			# Base pay table has 92% RTP; scaling the roll moves it to the machine's RTP.
-			var r := randf() * 0.92 / float(g.rtp)
+			var r := randf() * 0.92 / rate
 			if r < 0.002:
 				payout = bet * 50
 			elif r < 0.010:
@@ -150,10 +190,10 @@ func play_round(bet: int, visitor: Node) -> int:
 				payout = bet * 2
 			_spin_reels()
 		"cards":
-			if randf() < float(g.rtp) * 0.5:
+			if randf() < rate * 0.5:
 				payout = bet * 2
 		"table":
-			payout = bet * _roll_pays(g.pays, g.rtp)
+			payout = bet * _roll_pays(g.pays, rate)
 			_play_fx(g.get("fx", ""))
 	rounds += 1
 	profit += bet - payout

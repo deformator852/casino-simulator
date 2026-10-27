@@ -10,8 +10,11 @@ const CHAR_DIR := "res://assets/Casino_Free_glb/Casino_Free_Characters_glb/"
 ## Poly Pizza models recolored to the palette with tools/recolor_glb.py ("pp" parts).
 const PP_DIR := "res://assets/polypizza/"
 
-## "hall" lists hall expansions instead of items (see Hud.set_expansions).
-const CATEGORIES := [["game", "CAT_GAME"], ["decor", "CAT_DECOR"], ["service", "CAT_SERVICE"], ["hall", "CAT_HALL"]]
+## Hall themes: [id, name key]. A hall's theme pays off once it holds
+## Main.THEME_MIN_ITEMS items tagged with it (see "tags").
+const THEMES := [["", "THEME_NONE"], ["vip", "THEME_VIP"], ["retro", "THEME_RETRO"], ["oriental", "THEME_ORIENTAL"]]
+
+const CATEGORIES := [["game", "CAT_GAME"], ["decor", "CAT_DECOR"], ["service", "CAT_SERVICE"]]
 
 const ITEMS := {
 	"slot_classic": {
@@ -130,6 +133,7 @@ const ITEMS := {
 	},
 	# Standing games from Poly Pizza (CC BY 3.0, see assets/polypizza/CREDITS.txt).
 	"arcade_machine": {
+		"tags": ["retro"],
 		"name": "ITEM_ARCADE_MACHINE", "category": "game", "price": 800, "upkeep": 15, "attract": 3,
 		"desc": "ITEM_ARCADE_MACHINE_DESC",
 		"size": Vector2i(1, 2),
@@ -138,6 +142,7 @@ const ITEMS := {
 		"game": {"type": "table", "bet": [5, 25], "time": 6.0, "rtp": 0.87, "pays": [[0.30, 2], [0.04, 5]]},
 	},
 	"fortune_teller": {
+		"tags": ["retro"],
 		"name": "ITEM_FORTUNE_TELLER", "category": "game", "price": 1600, "upkeep": 20, "attract": 6,
 		"desc": "ITEM_FORTUNE_TELLER_DESC",
 		"size": Vector2i(1, 2),
@@ -146,6 +151,7 @@ const ITEMS := {
 		"game": {"type": "table", "bet": [10, 40], "time": 7.0, "rtp": 0.85, "pays": [[0.25, 2], [0.05, 6]], "reveal": 1.0},
 	},
 	"dart_game": {
+		"tags": ["retro"],
 		"name": "ITEM_DART_GAME", "category": "game", "price": 1200, "upkeep": 20, "attract": 4,
 		"desc": "ITEM_DART_GAME_DESC",
 		"size": Vector2i(2, 3),
@@ -157,6 +163,7 @@ const ITEMS := {
 		"game": {"type": "table", "bet": [10, 40], "time": 5.0, "rtp": 0.88, "pays": [[0.40, 2], [0.02, 10]]},
 	},
 	"pool_table": {
+		"tags": ["retro"],
 		"name": "ITEM_POOL_TABLE", "category": "game", "price": 2500, "upkeep": 30, "attract": 5,
 		"desc": "ITEM_POOL_TABLE_DESC",
 		"size": Vector2i(3, 2),
@@ -174,24 +181,28 @@ const ITEMS := {
 		"parts": [{"m": "Flower_03"}],
 	},
 	"couch": {
+		"tags": ["vip"],
 		"name": "ITEM_COUCH", "category": "decor", "price": 450, "upkeep": 0, "attract": 2,
 		"desc": "ITEM_COUCH_DESC",
 		"size": Vector2i(2, 1),
 		"parts": [{"m": "Couch_05"}],
 	},
 	"armchair": {
+		"tags": ["vip"],
 		"name": "ITEM_ARMCHAIR", "category": "decor", "price": 250, "upkeep": 0, "attract": 1,
 		"desc": "ITEM_ARMCHAIR_DESC",
 		"size": Vector2i(1, 1),
 		"parts": [{"m": "Armchair_02"}],
 	},
 	"fruit_table": {
+		"tags": ["vip"],
 		"name": "ITEM_FRUIT_TABLE", "category": "decor", "price": 300, "upkeep": 5, "attract": 2,
 		"desc": "ITEM_FRUIT_TABLE_DESC",
 		"size": Vector2i(1, 1),
 		"parts": [{"m": "Table_01"}, {"m": "Tablecloth_01"}, {"m": "Fruits_01", "pos": Vector3(0, 0.865, 0)}],
 	},
 	"gold_safe": {
+		"tags": ["vip"],
 		"name": "ITEM_GOLD_SAFE", "category": "decor", "price": 1500, "upkeep": 0, "attract": 5,
 		"desc": "ITEM_GOLD_SAFE_DESC",
 		"size": Vector2i(1, 1),
@@ -202,6 +213,7 @@ const ITEMS := {
 		],
 	},
 	"screen_column": {
+		"tags": ["vip"],
 		"name": "ITEM_SCREEN_COLUMN", "category": "decor", "price": 3500, "upkeep": 20, "attract": 10,
 		"desc": "ITEM_SCREEN_COLUMN_DESC",
 		"size": Vector2i(2, 2),
@@ -211,10 +223,61 @@ const ITEMS := {
 		],
 	},
 	"rope": {
+		"tags": ["vip"],
 		"name": "ITEM_ROPE", "category": "decor", "price": 60, "upkeep": 0, "attract": 0,
 		"desc": "ITEM_ROPE_DESC",
 		"size": Vector2i(1, 1),
 		"parts": [{"m": "Fence_07", "pos": Vector3(-0.47, 0, 0)}, {"m": "Fence_07", "pos": Vector3(0.47, 0, 0)}, {"m": "Fence_08"}],
+	},
+	# Themed decor from Poly Pizza (see assets/polypizza/CREDITS.txt), scaled by "fit".
+	"record_player": {
+		"tags": ["retro"],
+		"name": "ITEM_RECORD_PLAYER", "category": "decor", "price": 400, "upkeep": 0, "attract": 2,
+		"desc": "ITEM_RECORD_PLAYER_DESC",
+		"size": Vector2i(1, 1),
+		"parts": [{"m": "Table_01"}, {"pp": "record_player", "fit": 0.25, "pos": Vector3(0, 0.85, 0)}],
+	},
+	"stone_lantern": {
+		"tags": ["oriental"],
+		"name": "ITEM_STONE_LANTERN", "category": "decor", "price": 350, "upkeep": 0, "attract": 2,
+		"desc": "ITEM_STONE_LANTERN_DESC",
+		"size": Vector2i(1, 1),
+		"parts": [{"pp": "stone_lantern", "fit": 1.7}],
+	},
+	"red_lantern": {
+		"tags": ["oriental"],
+		"name": "ITEM_RED_LANTERN", "category": "decor", "price": 200, "upkeep": 0, "attract": 2,
+		"desc": "ITEM_RED_LANTERN_DESC",
+		"size": Vector2i(1, 1),
+		"parts": [{"g": "lantern_post"}, {"pp": "red_lantern", "fit": 0.55, "pos": Vector3(0.22, 1.25, 0)}],
+	},
+	"bamboo": {
+		"tags": ["oriental"],
+		"name": "ITEM_BAMBOO", "category": "decor", "price": 250, "upkeep": 0, "attract": 2,
+		"desc": "ITEM_BAMBOO_DESC",
+		"size": Vector2i(1, 1),
+		"parts": [{"pp": "bamboo", "fit": 2.3}],
+	},
+	"vases": {
+		"tags": ["oriental"],
+		"name": "ITEM_VASES", "category": "decor", "price": 300, "upkeep": 0, "attract": 2,
+		"desc": "ITEM_VASES_DESC",
+		"size": Vector2i(2, 1),
+		"parts": [{"pp": "vases", "fit": 0.8, "yaw": PI * 0.5}],
+	},
+	"gong": {
+		"tags": ["oriental"],
+		"name": "ITEM_GONG", "category": "decor", "price": 800, "upkeep": 0, "attract": 4,
+		"desc": "ITEM_GONG_DESC",
+		"size": Vector2i(2, 1),
+		"parts": [{"pp": "gong", "fit": 1.9}],
+	},
+	"torii": {
+		"tags": ["oriental"],
+		"name": "ITEM_TORII", "category": "decor", "price": 1500, "upkeep": 0, "attract": 6,
+		"desc": "ITEM_TORII_DESC",
+		"size": Vector2i(3, 1),
+		"parts": [{"pp": "torii", "fit": 2.8, "yaw": PI * 0.25}],
 	},
 	"atm": {
 		"name": "ITEM_ATM", "category": "service", "price": 900, "upkeep": 10, "attract": 0,
@@ -241,8 +304,9 @@ const ITEMS := {
 			{"m": "Gold_Ingot_02", "pos": Vector3(-0.95, 0.797, 0.8), "yaw": 0.3},
 		],
 	},
+	# Also sold in the shop: more guards catch cheaters sooner.
 	"security": {
-		"name": "ITEM_SECURITY", "category": "", "price": 0, "upkeep": 30, "attract": 1,
+		"name": "ITEM_SECURITY", "category": "service", "price": 1500, "upkeep": 30, "attract": 1,
 		"desc": "ITEM_SECURITY_DESC",
 		"size": Vector2i(1, 1),
 		"parts": [{"npc": "18_Security", "anim": "_Security_Idle_1"}],

@@ -10,7 +10,12 @@ signal move_selected_requested
 signal menu_toggled(open: bool)
 ## The player finished the day break (report or "start day" button).
 signal next_day_requested
-signal expand_requested(id: String)
+## Hall panel (shown instead of the shop when a hall is selected).
+signal hall_theme_chosen(theme: String)
+signal hall_expand_pressed
+signal hall_new_pressed
+signal hall_panel_closed
+signal rtp_change_requested(delta: float)
 
 const GOLD := Color(1.0, 0.8, 0.35)
 const TEXT := Color(0.95, 0.92, 0.86)
@@ -18,6 +23,14 @@ const GREEN := Color(0.45, 1.0, 0.55)
 const RED := Color(1.0, 0.42, 0.42)
 const HINT := Color(0.72, 0.73, 0.78)
 const THUMB_SIZE := Vector2i(96, 60)
+const THEME_THUMB_SIZE := Vector2i(130, 78)
+## Items shown in each theme's preview: [item id, position, yaw].
+const THEME_PREVIEW_ITEMS := {
+	"": [["slot_classic", Vector3(-0.4, 0, -0.5)], ["plant", Vector3(0.8, 0, -0.6)]],
+	"vip": [["couch", Vector3(-0.3, 0, -1.0)], ["gold_safe", Vector3(0.9, 0, -1.0)], ["armchair", Vector3(-1.0, 0, 0.3), PI * 0.5]],
+	"retro": [["arcade_machine", Vector3(-0.8, 0, -0.6)], ["record_player", Vector3(0.9, 0, -1.0)], ["fortune_teller", Vector3(0.2, 0, -0.8)]],
+	"oriental": [["stone_lantern", Vector3(-1.0, 0, -1.0)], ["bamboo", Vector3(0.9, 0, -1.0)], ["red_lantern", Vector3(-1.0, 0, 0.5), PI * 0.5], ["vases", Vector3(0, 0, -1.0)]],
+}
 ## Seconds before the day report closes by itself when "auto next day" is on.
 const AUTO_NEXT_DAY_DELAY := 5.0
 ## UI art: Wenrexa "UI Casual Free #5" (CC0, recolored to graphite/gold), fonts Rubik and Russo One (OFL).
@@ -42,8 +55,15 @@ var _items_row: HBoxContainer
 var _category_buttons := {}
 var _item_buttons := {}
 var _speed_buttons := {}
-var _expand_buttons: Array[Button] = []
-var _expansions: Array[Dictionary] = []
+var _shop_row: HBoxContainer
+var _hall_row: HBoxContainer
+var _hall_title: Label
+var _hall_status: Label
+var _hall_theme_buttons := {}  # theme id -> Button
+var _hall_expand: Button
+var _hall_new: Button
+var _hall_close: Button
+var _hall_data := {}
 var _menu_button: Button
 var _info: PanelContainer
 var _info_title: Label
@@ -51,6 +71,8 @@ var _info_body: Label
 var _info_sell: Button
 var _info_move: Button
 var _info_sell_price := 0
+var _info_rtp_row: HBoxContainer
+var _info_rtp: Label
 var _toasts: VBoxContainer
 var _menu: ColorRect
 var _menu_title: Label
@@ -144,31 +166,67 @@ func update_stats(s: Dictionary) -> void:
 	for item_id: String in _item_buttons:
 		var b: Button = _item_buttons[item_id]
 		b.disabled = Catalog.ITEMS[item_id].price > s.money and not (_mode == "build" and item_id == _mode_item)
-	for i in _expansions.size():
-		_expand_buttons[i].disabled = not _expansions[i].ok or _expansions[i].price > s.money
+	if not _hall_data.is_empty():
+		_update_hall_buttons()
 
 
-## Hall upgrades shown in the "hall" tab: [{id, name, price, ok}] (see Main.expansion_options).
-func set_expansions(options: Array[Dictionary]) -> void:
-	_expansions = options
-	for b in _expand_buttons:
-		b.free()
-	_expand_buttons.clear()
-	for o in options:
-		var b := Button.new()
-		b.theme_type_variation = "CardButton"
-		b.custom_minimum_size = Vector2(150, 104)
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.add_theme_font_size_override("font_size", 13)
-		b.text = "%s\n%s" % [o.name, money_str(o.price) if o.ok else tr("EXPAND_MAX")]
-		b.tooltip_text = tr("EXPAND_TIP")
-		var id: String = o.id
-		b.pressed.connect(func() -> void: expand_requested.emit(id))
-		b.visible = _category == "hall"
-		_items_row.add_child(b)
-		_expand_buttons.append(b)
-	if not _stats.is_empty():
-		update_stats(_stats)
+## Replaces the shop with the panel of a selected hall. data: see Main._hall_panel_data.
+func show_hall_panel(data: Dictionary) -> void:
+	_hall_data = data
+	_shop_row.visible = false
+	_hall_row.visible = true
+	_fill_hall_panel()
+
+
+func hide_hall_panel() -> void:
+	_hall_data = {}
+	_shop_row.visible = true
+	_hall_row.visible = false
+
+
+func _fill_hall_panel() -> void:
+	var d := _hall_data
+	_hall_title.text = "%s  ·  %d×%d m" % [d.title, d.size.x, d.size.y]
+	_hall_title.tooltip_text = tr("HALL_MAX_SIZE") % [d.max_size.x, d.max_size.y]
+	_hall_title.mouse_filter = Control.MOUSE_FILTER_PASS
+	_hall_close.text = tr("HUD_CLOSE")
+	# The plot of the next hall: only the buy button.
+	var plot: bool = d.get("plot", false)
+	for b: Button in _hall_theme_buttons.values():
+		b.visible = not plot
+	_hall_expand.visible = not plot
+	_hall_new.visible = plot
+	if plot:
+		_hall_status.text = tr("PLOT_STATUS") % d.hall_number + "\n" + tr("HALL_MAX_SIZE") % [d.max_size.x, d.max_size.y]
+		_hall_status.add_theme_color_override("font_color", HINT)
+		_hall_new.text = "%s\n%s" % [tr("PLOT_BUY"), money_str(d.price)]
+		_update_hall_buttons()
+		return
+	if d.theme == "":
+		_hall_status.text = tr("HALL_STATUS_NONE")
+		_hall_status.add_theme_color_override("font_color", HINT)
+	else:
+		_hall_status.text = tr("HALL_STATUS") % [d.theme_name, d.items, d.need] + "\n" \
+			+ tr("HALL_BONUS_ON" if d.active else "HALL_BONUS_OFF")
+		_hall_status.add_theme_color_override("font_color", GREEN if d.active else Color(1, 0.6, 0.4))
+	for t: Dictionary in d.themes:
+		var b: Button = _hall_theme_buttons[t.id]
+		b.set_pressed_no_signal(t.current)
+		b.text = "%s\n%s\n%s" % [t.name, t.desc, tr("THEME_CURRENT") if t.current else money_str(t.price)]
+	var expand_line: String = money_str(d.expand_price) if d.can_expand else tr("HALL_MAX_SIZE") % [d.max_size.x, d.max_size.y]
+	_hall_expand.text = "%s\n%s" % [tr("HALL_EXPAND"), expand_line]
+	_update_hall_buttons()
+
+
+func _update_hall_buttons() -> void:
+	var d := _hall_data
+	var cash: int = _stats.get("money", 0)
+	if d.get("plot", false):
+		_hall_new.disabled = d.price > cash
+		return
+	for t: Dictionary in d.themes:
+		(_hall_theme_buttons[t.id] as Button).disabled = not t.current and t.price > cash
+	_hall_expand.disabled = not d.can_expand or d.expand_price > cash
 
 
 ## mode: "" | "build" | "move" | "drag" | "move_pick" | "sell"
@@ -186,8 +244,13 @@ func set_speed(scale: float) -> void:
 
 
 ## sell_price < 0 hides the sell button; can_move=false hides the move button.
-func show_info(title: String, body: String, sell_price: int, can_move := true) -> void:
+## rtp < 0 hides the payout rate controls (items that aren't games).
+func show_info(title: String, body: String, sell_price: int, can_move := true, rtp := -1.0, legal_rtp := 0.0) -> void:
 	_info.visible = true
+	_info_rtp_row.visible = rtp >= 0.0
+	if rtp >= 0.0:
+		_info_rtp.text = tr("INFO_RTP") % roundi(rtp * 100)
+		_info_rtp.add_theme_color_override("font_color", RED if rtp < legal_rtp - 0.001 else GOLD)
 	_info_move.visible = can_move
 	_info_title.text = title
 	_info_body.text = body
@@ -283,7 +346,9 @@ func _retranslate() -> void:
 	for item_id: String in _item_buttons:
 		var d: Dictionary = Catalog.ITEMS[item_id]
 		var b: Button = _item_buttons[item_id]
-		b.text = "%s\n%s" % [tr(d.name), money_str(d.price)]
+		var tags: Array = d.get("tags", [])
+		var badge := "  · " + tr("THEME_SHORT_" + String(tags[0]).to_upper()) if not tags.is_empty() else ""
+		b.text = "%s\n%s%s" % [tr(d.name), money_str(d.price), badge]
 		b.tooltip_text = "%s\n%s\n%s" % [Catalog.describe(d), tr("HUD_APPEAL") % d.attract, tr("HUD_UPKEEP") % d.upkeep]
 	_menu_button.tooltip_text = tr("HUD_MENU") + " (Esc)"
 	for k: float in _speed_buttons:
@@ -301,6 +366,8 @@ func _retranslate() -> void:
 	for i in UI_THEMES.size():
 		_theme_option.set_item_text(i, tr(UI_THEMES[i][1]))
 	_report_auto.text = tr("REPORT_AUTO")
+	if not _hall_data.is_empty():
+		_fill_hall_panel()
 	_report_stay.text = tr("REPORT_STAY")
 	_start_day_button.text = tr("HUD_START_DAY") % _next_day
 	_start_day_button.tooltip_text = tr("HUD_START_DAY_TIP")
@@ -324,6 +391,8 @@ func _update_hint() -> void:
 			_hint.text = tr("MODE_MOVE_PICK")
 		"sell":
 			_hint.text = tr("MODE_SELL")
+		"expand":
+			_hint.text = tr("MODE_EXPAND")
 		_:
 			_hint.text = tr("HUD_HELP")
 	_hint.add_theme_color_override("font_color", HINT if _mode == "" else GOLD)
@@ -396,6 +465,8 @@ func _build_bottom_bar(root: Control) -> void:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
 	vb.add_child(hb)
+	_shop_row = hb
+	_build_hall_row(vb)
 
 	var cats := VBoxContainer.new()
 	cats.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -439,6 +510,57 @@ func _build_bottom_bar(root: Control) -> void:
 
 
 
+## Bottom panel of a selected hall: status, themes with previews, expansion.
+func _build_hall_row(parent: Control) -> void:
+	_hall_row = HBoxContainer.new()
+	_hall_row.add_theme_constant_override("separation", 10)
+	_hall_row.visible = false
+	parent.add_child(_hall_row)
+	var info := VBoxContainer.new()
+	info.custom_minimum_size = Vector2(230, 0)
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
+	_hall_row.add_child(info)
+	_hall_title = _label(info, 20, Color.WHITE)
+	_hall_title.add_theme_font_override("font", _title_font)
+	_hall_status = _label(info, 14, HINT)
+	_hall_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hall_row.add_child(VSeparator.new())
+	for t in Catalog.THEMES:
+		var theme: String = t[0]
+		var b := Button.new()
+		b.theme_type_variation = "CardButton"
+		b.toggle_mode = true
+		b.custom_minimum_size = Vector2(150, 0)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.add_theme_font_size_override("font_size", 12)
+		b.tooltip_text = tr("THEME_TIP") % Main.THEME_MIN_ITEMS
+		b.pressed.connect(func() -> void:
+			b.set_pressed_no_signal(_hall_data.get("theme", "") == theme)
+			if _hall_data.get("theme", "") != theme:
+				hall_theme_chosen.emit(theme))
+		_hall_row.add_child(b)
+		_hall_theme_buttons[theme] = b
+	_hall_row.add_child(VSeparator.new())
+	_hall_expand = _hall_action(func() -> void: hall_expand_pressed.emit())
+	_hall_new = _hall_action(func() -> void: hall_new_pressed.emit())
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hall_row.add_child(spacer)
+	_hall_close = _hall_action(func() -> void: hall_panel_closed.emit())
+	_hall_close.custom_minimum_size = Vector2(110, 0)
+
+
+func _hall_action(cb: Callable) -> Button:
+	var b := Button.new()
+	b.theme_type_variation = "CardButton"
+	b.custom_minimum_size = Vector2(150, 0)
+	b.add_theme_font_size_override("font_size", 14)
+	b.pressed.connect(cb)
+	_hall_row.add_child(b)
+	return b
+
+
 func _build_info_panel(root: Control) -> void:
 	_info = PanelContainer.new()
 	_info.custom_minimum_size = Vector2(280, 0)
@@ -456,6 +578,24 @@ func _build_info_panel(root: Control) -> void:
 	_info_body = _label(vb, 16, TEXT)
 	_info_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_info_body.custom_minimum_size = Vector2(260, 0)
+	_info_rtp_row = HBoxContainer.new()
+	_info_rtp_row.add_theme_constant_override("separation", 8)
+	vb.add_child(_info_rtp_row)
+	var minus := Button.new()
+	minus.text = "-"
+	minus.theme_type_variation = "SquareButton"
+	minus.custom_minimum_size = Vector2(40, 40)
+	minus.pressed.connect(func() -> void: rtp_change_requested.emit(-Main.RTP_STEP))
+	_info_rtp_row.add_child(minus)
+	_info_rtp = _label(_info_rtp_row, 17, GOLD)
+	_info_rtp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_info_rtp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var plus := Button.new()
+	plus.text = "+"
+	plus.theme_type_variation = "SquareButton"
+	plus.custom_minimum_size = Vector2(40, 40)
+	plus.pressed.connect(func() -> void: rtp_change_requested.emit(Main.RTP_STEP))
+	_info_rtp_row.add_child(plus)
 	_info_move = Button.new()
 	_info_move.pressed.connect(func() -> void: move_selected_requested.emit())
 	vb.add_child(_info_move)
@@ -564,18 +704,29 @@ func _fill_day_report() -> void:
 	_report_title.text = tr("REPORT_TITLE") % d.day
 	for c in _report_rows.get_children():
 		c.free()
-	var net: int = d.bets - d.payouts + d.fees - d.expenses
+	var net: int = d.bets - d.payouts + d.fees + d.confiscated - d.fines - d.expenses
 	var rep: float = d.rep_delta
 	var rows := [
 		["REPORT_BETS", money_str(d.bets), TEXT],
 		["REPORT_PAYOUTS", "-" + money_str(d.payouts), TEXT],
 		["REPORT_FEES", "+" + money_str(d.fees), TEXT],
 		["REPORT_EXPENSES", "-" + money_str(d.expenses), TEXT],
+	]
+	# Rows that only matter on days when they happened.
+	if d.fines > 0:
+		rows.append(["REPORT_FINES", "-" + money_str(d.fines), RED])
+	if d.confiscated > 0 or d.caught > 0:
+		rows.append(["REPORT_CAUGHT", "%d (+%s)" % [d.caught, money_str(d.confiscated)], GREEN])
+	if d.cheat_loss > 0:
+		rows.append(["REPORT_CHEAT_LOSS", "-" + money_str(d.cheat_loss), RED])
+	rows += [
 		["REPORT_NET", ("+" if net >= 0 else "") + money_str(net), GREEN if net >= 0 else RED],
 		["REPORT_GUESTS", str(d.guests), TEXT],
 		["REPORT_LOST", str(d.lost), RED if d.lost > 0 else TEXT],
 		["REPORT_REP", "%+.1f" % rep, GREEN if rep >= 0 else RED],
 	]
+	if d.rig_noticed > 0:
+		rows.append(["REPORT_RIG", str(d.rig_noticed), RED])
 	for r in rows:
 		var name_label := _label(_report_rows, 17, HINT)
 		name_label.text = tr(r[0])
@@ -650,8 +801,7 @@ func _select_category(cat: String) -> void:
 		(_category_buttons[k] as Button).set_pressed_no_signal(k == cat)
 	for item_id: String in _item_buttons:
 		(_item_buttons[item_id] as Button).visible = Catalog.ITEMS[item_id].category == cat
-	for b in _expand_buttons:
-		b.visible = cat == "hall"
+
 
 
 ## Title that sits inside the header band of a "HeaderPanel".
@@ -715,7 +865,59 @@ func _render_thumbnails() -> void:
 		await RenderingServer.frame_post_draw
 		(_item_buttons[item_id] as Button).icon = ImageTexture.create_from_image(vp.get_texture().get_image())
 		model.free()
+
+	# Theme previews: a corner of a hall in each style with its typical items.
+	vp.size = THEME_THUMB_SIZE
+	for t in Catalog.THEMES:
+		var room := _theme_room(t[0])
+		vp.add_child(room)
+		var center := Vector3(0, 0.7, 0)
+		cam.position = center + Vector3(0.9, 0.75, 1.0).normalized() * 6.2
+		cam.look_at(center)
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		(_hall_theme_buttons[t[0]] as Button).icon = ImageTexture.create_from_image(vp.get_texture().get_image())
+		room.free()
 	vp.queue_free()
+
+
+## A 3x3 m hall corner: tinted floor, two walls, colored lights and themed items.
+func _theme_room(theme: String) -> Node3D:
+	var style: Dictionary = Main.THEME_STYLE[theme]
+	var room := Node3D.new()
+	var floor_tile := (load(Catalog.ASSET_DIR + "Floor_01.glb") as PackedScene).instantiate() as Node3D
+	floor_tile.scale = Vector3(0.5, 1, 0.5)
+	room.add_child(floor_tile)
+	for mi: MeshInstance3D in floor_tile.find_children("*", "MeshInstance3D", true, false):
+		var m := mi.get_active_material(0)
+		if m is StandardMaterial3D:
+			var tinted := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
+			tinted.albedo_color *= style.floor
+			mi.material_override = tinted
+	var wall_mat := StandardMaterial3D.new()
+	wall_mat.albedo_color = style.wall
+	for w in [[Vector3(0, 1.0, -1.6), Vector3(3.2, 2.0, 0.2)], [Vector3(-1.6, 1.0, 0), Vector3(0.2, 2.0, 3.2)]]:
+		var mi := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = w[1]
+		mi.mesh = box
+		mi.position = w[0]
+		mi.material_override = wall_mat
+		room.add_child(mi)
+	for i in 2:
+		var omni := OmniLight3D.new()
+		omni.position = Vector3(-0.8 + 1.6 * i, 1.8, -0.6)
+		omni.light_color = style.lights[i]
+		omni.light_energy = 1.5
+		omni.omni_range = 3.5
+		room.add_child(omni)
+	for it in THEME_PREVIEW_ITEMS[theme]:
+		var p := Placeable.new()
+		room.add_child(p)
+		p.build(it[0], true)
+		p.position = it[1]
+		p.rotation.y = it[2] if it.size() > 2 else 0.0
+	return room
 
 
 func _bounds(node: Node3D) -> AABB:
