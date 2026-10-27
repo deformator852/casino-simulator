@@ -5,12 +5,22 @@ extends Node3D
 ## Rows 0..H-1 are the casino floor, row H is the front wall (with the door),
 ## row H+1 is the street where guests arrive and leave.
 
-## Room size in cells. Everything in the room (floor, walls, door, lights, starter
-## layout, camera) is placed relative to these.
+## Size of the first hall in cells. The front wall with the door is always at
+## row H; halls grow backwards (negative z) and sideways, see "halls" below.
 const W := 12
 const H := 12
+## Hall expansion: cells added per step, limits and prices.
+const EXPAND_STEP := 3
+const MAX_HALL_SIZE := Vector2i(24, 24)
+const MAX_HALLS := 3
+const NEW_HALL_WIDTH := 10
+## Rows of the doorway between neighbouring halls.
+const HALL_DOOR_ROWS: Array[int] = [H - 3, H - 4]
 const DOOR_X: Array[int] = [W / 2 - 1, W / 2]
 const DAY_LENGTH := 240.0
+## Part of the day after which the doors close: no new guests, the others
+## finish their round and leave; whoever is left goes home at the end of the day.
+const LAST_CALL := 0.94
 const RENT := 100
 const START_MONEY := 6000
 const WALL_HEIGHT := 3.0
@@ -26,9 +36,12 @@ var money := START_MONEY
 var reputation := 50.0
 var day := 1
 var day_time := 0.0
-var today := {"bets": 0, "payouts": 0, "fees": 0}
+var today := {"bets": 0, "payouts": 0, "fees": 0, "lost": 0, "guests": 0}
 
 var objects: Array[Placeable] = []
+## Halls from left to right; neighbours share a partition with a doorway.
+var halls: Array[Rect2i] = [Rect2i(0, 0, W, H)]
+var expansions := 0
 var visitors: Array[Visitor] = []
 
 var _astar := AStarGrid2D.new()
@@ -37,7 +50,11 @@ var _reserved := {}  # Vector2i -> int, seat access cells that must stay walkabl
 var _cam: CameraRig
 var _hud: Hud
 var _walls: Array[Dictionary] = []
-var _grid_overlay: MeshInstance3D
+var _grid_overlay: Node3D
+var _grid_mat: ShaderMaterial
+var _room_root: Node3D  # floor, walls, lights: rebuilt when the halls change
+var _floor := {}  # Vector2i -> hall index
+var _keep_clear := {}  # Vector2i cells next to doorways that can't be built on
 var _quads: Array[MeshInstance3D] = []
 var _quad_mats := {}
 var _ghost: Placeable
@@ -58,8 +75,18 @@ var _press_pos := Vector2.ZERO
 var _press_point := Vector3.ZERO  # point of the object under the cursor at the press
 var _drag_button := MOUSE_BUTTON_NONE  # button held while dragging an object
 var _speed_before_menu := 1.0
+var _speed_before_pause := 1.0
+var _speed_before_report := 1.0
+## Between days: the game is paused until the player starts the next day.
+var _day_break := false
+var _closing := false
+var _rep_at_day_start := 50.0
 var _selected: Placeable
 var _spawn_timer := 2.0
+## Guests who left for lack of seats since the last "no seats" toast, see visitor_turned_away().
+var _lost_unreported := 0
+var _lost_toast_ms := -100000
+var _lost_toast_queued := false
 var _ui_timer := 0.0
 
 
@@ -70,9 +97,11 @@ func _ready() -> void:
 	# letting the panels cover the casino floor.
 	get_window().content_scale_size = Vector2i(1600, 900)
 	_setup_environment()
-	_setup_room()
-	_setup_grid()
 	_setup_overlay()
+	_setup_entrance()
+	_astar.cell_size = Vector2.ONE
+	_astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_build_halls()
 
 	_cam = CameraRig.new()
 	add_child(_cam)
@@ -85,7 +114,11 @@ func _ready() -> void:
 	_hud.sell_selected_requested.connect(func() -> void: if _selected: sell_object(_selected))
 	_hud.move_selected_requested.connect(func() -> void: if _selected: start_move(_selected))
 	_hud.menu_toggled.connect(_on_menu_toggled)
+	_hud.next_day_requested.connect(_start_next_day)
+	_hud.expand_requested.connect(_on_expand_requested)
 
+	_cam.set_bounds(_floor_bounds())
+	_refresh_expansions()
 	_place_starter()
 	_hud.toast(tr("MSG_WELCOME"))
 
@@ -114,59 +147,133 @@ func _setup_environment() -> void:
 	sun.shadow_enabled = true
 	add_child(sun)
 
-	for l in [[Vector3(W * 0.25, 2.6, 1.2), Color(1.0, 0.3, 0.7)], [Vector3(W * 0.75, 2.6, 1.2), Color(0.6, 0.3, 1.0)],
-			[Vector3(1.2, 2.6, H * 0.5), Color(0.2, 0.8, 1.0)], [Vector3(W - 1.2, 2.6, H * 0.5), Color(1.0, 0.7, 0.25)],
-			[Vector3(W * 0.2, 2.6, H - 2.0), Color(1.0, 0.85, 0.6)], [Vector3(W * 0.8, 2.6, H - 2.0), Color(1.0, 0.5, 0.8)]]:
-		var omni := OmniLight3D.new()
-		omni.position = l[0]
-		omni.light_color = l[1]
-		omni.light_energy = 1.6
-		omni.omni_range = minf(9.0, maxf(W, H) * 0.6)
-		add_child(omni)
 
 
-func _setup_room() -> void:
-	# Carpet floor tiles: 6x6 m each, stretched slightly if the room isn't a multiple of 6.
-	var nx := ceili(W / 6.0)
-	var nz := ceili(H / 6.0)
-	var tile_size := Vector2(float(W) / nx, float(H) / nz)
-	for i in nx:
-		for j in nz:
-			var tile := _spawn_asset("Floor_01", Vector3(tile_size.x * (i + 0.5), 0, tile_size.y * (j + 0.5)))
-			tile.scale = Vector3(tile_size.x / 6.0, 1, tile_size.y / 6.0)
-			tile.name = "Floor_%d_%d" % [i, j]
-
+## Street and velvet ropes in front of the door; they never change.
+func _setup_entrance() -> void:
 	var street := MeshInstance3D.new()
 	var street_mesh := PlaneMesh.new()
-	street_mesh.size = Vector2(44, 14)
+	street_mesh.size = Vector2(120, 14)
 	street.mesh = street_mesh
 	street.position = Vector3(W * 0.5, -0.01, H + 7)
 	street.material_override = _flat_mat(Color(0.09, 0.09, 0.1))
 	add_child(street)
-
-	# Velvet ropes outside the entrance.
 	for x in [DOOR_X[0] - 0.4, DOOR_X[-1] + 1.4]:
 		for dz in [0.6, 1.55, 2.5]:
 			_spawn_asset("Fence_07", Vector3(x, 0, H + dz))
 		for dz in [1.08, 2.03]:
 			_spawn_asset("Fence_08", Vector3(x, 0, H + dz), PI * 0.5)
 
+
+# --- halls -------------------------------------------------------------------
+
+## Rebuilds floor, walls, lights, the build grid and pathfinding from `halls`.
+func _build_halls() -> void:
+	if _room_root:
+		_room_root.free()
+	_room_root = Node3D.new()
+	add_child(_room_root)
+	_walls.clear()
+	_floor.clear()
+	_keep_clear.clear()
+	for i in halls.size():
+		var r := halls[i]
+		for x in range(r.position.x, r.end.x):
+			for z in range(r.position.y, r.end.y):
+				_floor[Vector2i(x, z)] = i
+	for i in range(1, halls.size()):
+		var x := halls[i].position.x
+		for z in HALL_DOOR_ROWS:
+			_keep_clear[Vector2i(x - 1, z)] = true
+			_keep_clear[Vector2i(x, z)] = true
+	for c in _grid_overlay.get_children():
+		c.free()
+	for r in halls:
+		_build_hall_floor(r)
+	_build_walls()
+	_build_grid()
+
+
+func _build_hall_floor(r: Rect2i) -> void:
+	# Carpet tiles are 6x6 m, stretched slightly if the hall isn't a multiple of 6.
+	var nx := ceili(r.size.x / 6.0)
+	var nz := ceili(r.size.y / 6.0)
+	var tile_size := Vector2(float(r.size.x) / nx, float(r.size.y) / nz)
+	for i in nx:
+		for j in nz:
+			var tile := _spawn_asset("Floor_01", Vector3(r.position.x + tile_size.x * (i + 0.5), 0,
+				r.position.y + tile_size.y * (j + 0.5)), 0.0, _room_root)
+			tile.scale = Vector3(tile_size.x / 6.0, 1, tile_size.y / 6.0)
+
+	var lights := [[Vector2(0.25, 0.1), Color(1.0, 0.3, 0.7)], [Vector2(0.75, 0.1), Color(0.6, 0.3, 1.0)],
+		[Vector2(0.1, 0.5), Color(0.2, 0.8, 1.0)], [Vector2(0.9, 0.5), Color(1.0, 0.7, 0.25)],
+		[Vector2(0.2, 0.83), Color(1.0, 0.85, 0.6)], [Vector2(0.8, 0.83), Color(1.0, 0.5, 0.8)]]
+	for l in lights:
+		var f: Vector2 = l[0]
+		var omni := OmniLight3D.new()
+		omni.position = Vector3(r.position.x + r.size.x * f.x, 2.6, r.position.y + r.size.y * f.y)
+		omni.light_color = l[1]
+		omni.light_energy = 1.6
+		omni.omni_range = minf(9.0, maxf(r.size.x, r.size.y) * 0.6)
+		_room_root.add_child(omni)
+
+	var plane := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(r.size)
+	plane.mesh = pm
+	plane.material_override = _grid_mat
+	plane.position = Vector3(r.position.x + r.size.x * 0.5, 0.015, r.position.y + r.size.y * 0.5)
+	_grid_overlay.add_child(plane)
+
+
+## Outer walls go around the union of the halls (with the street door);
+## halls are split by low partitions with a doorway.
+func _build_walls() -> void:
 	var wall_mat := StandardMaterial3D.new()
 	wall_mat.albedo_color = Color(0.16, 0.09, 0.2)
 	wall_mat.roughness = 0.8
+	# Edges keyed by [direction, line, partition]; values are cell offsets along the line.
+	var edges := {}
+	var dirs: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
+	for c: Vector2i in _floor:
+		for d in 4:
+			var n: Vector2i = c + dirs[d]
+			var partition := false
+			if _floor.has(n):
+				if _floor[n] == _floor[c] or d != 0 or c.y in HALL_DOOR_ROWS:
+					continue
+				partition = true
+			elif d == 2 and c.y == H - 1 and c.x in DOOR_X:
+				continue
+			var line := (c.x + 1 if d == 0 else c.x) if d < 2 else (c.y + 1 if d == 2 else c.y)
+			var key := [d, line, partition]
+			if not edges.has(key):
+				edges[key] = []
+			edges[key].append(c.y if d < 2 else c.x)
 	var t := 0.3
-	var back := _add_wall(Vector3(W * 0.5, 0, -t * 0.5), Vector3(W + 2 * t, WALL_HEIGHT, t), Vector3(0, 0, -1), 0.0, wall_mat)
-	var left := _add_wall(Vector3(-t * 0.5, 0, H * 0.5), Vector3(t, WALL_HEIGHT, H), Vector3(-1, 0, 0), 0.0, wall_mat)
-	var right := _add_wall(Vector3(W + t * 0.5, 0, H * 0.5), Vector3(t, WALL_HEIGHT, H), Vector3(1, 0, 0), float(W), wall_mat)
-	var door_l: float = DOOR_X[0]
-	var door_r: float = DOOR_X[-1] + 1
-	_add_wall(Vector3((door_l - t) * 0.5, 0, H + t * 0.5), Vector3(door_l + t, WALL_HEIGHT, t), Vector3(0, 0, 1), float(H), wall_mat)
-	_add_wall(Vector3((door_r + W + t) * 0.5, 0, H + t * 0.5), Vector3(W + t - door_r, WALL_HEIGHT, t), Vector3(0, 0, 1), float(H), wall_mat)
-
-	back.extras.append(_spawn_asset("Neon_Sign_01", Vector3(W * 0.25, 1.7, 0.05)))
-	back.extras.append(_spawn_asset("Neon_Sign_01", Vector3(W * 0.75, 1.7, 0.05)))
-	left.extras.append(_spawn_asset("Neon_Sign_01", Vector3(0.05, 1.7, H * 0.4), PI * 0.5))
-	right.extras.append(_spawn_asset("Neon_Sign_01", Vector3(W - 0.05, 1.7, H * 0.6), -PI * 0.5))
+	for key: Array in edges:
+		var d: int = key[0]
+		var line: int = key[1]
+		var partition: bool = key[2]
+		var along: Array = edges[key]
+		along.sort()
+		var runs: Array[Vector2i] = []  # [start, end)
+		for v: int in along:
+			if not runs.is_empty() and runs[-1].y == v:
+				runs[-1].y = v + 1
+			else:
+				runs.append(Vector2i(v, v + 1))
+		var normal := Vector3(dirs[d].x, 0, dirs[d].y)
+		for run in runs:
+			var length := float(run.y - run.x)
+			var mid := (run.x + run.y) * 0.5
+			if partition:
+				_add_partition(Vector3(line, 0, mid), Vector3(0.15, 1.1, length), wall_mat)
+				continue
+			var size := Vector3(t, WALL_HEIGHT, length + 2 * t) if d < 2 else Vector3(length + 2 * t, WALL_HEIGHT, t)
+			var base := (Vector3(line, 0, mid) if d < 2 else Vector3(mid, 0, line)) + normal * t * 0.5
+			var wall := _add_wall(base, size, normal, normal.dot(Vector3(line, 0, line)), wall_mat)
+			_add_neon_signs(wall, d, line, run)
 
 
 func _add_wall(base: Vector3, size: Vector3, normal: Vector3, plane: float, mat: Material) -> Dictionary:
@@ -179,20 +286,120 @@ func _add_wall(base: Vector3, size: Vector3, normal: Vector3, plane: float, mat:
 	mi.position.y = size.y * 0.5
 	mi.material_override = mat
 	pivot.add_child(mi)
-	add_child(pivot)
+	_room_root.add_child(pivot)
 	var wall := {"node": pivot, "normal": normal, "plane": plane, "extras": []}
 	_walls.append(wall)
 	return wall
 
 
-func _setup_grid() -> void:
-	_astar.region = Rect2i(0, 0, W, H + 2)
-	_astar.cell_size = Vector2.ONE
-	_astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+func _add_partition(base: Vector3, size: Vector3, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mi.mesh = box
+	mi.position = base + Vector3(0, size.y * 0.5, 0)
+	mi.material_override = mat
+	_room_root.add_child(mi)
+
+
+## Neon signs every 6 m along back walls and in the middle of long side walls.
+func _add_neon_signs(wall: Dictionary, d: int, line: int, run: Vector2i) -> void:
+	var length := run.y - run.x
+	match d:
+		3:  # back wall
+			var n := maxi(1, length / 6)
+			for i in n:
+				var x := run.x + length * (i + 0.5) / n
+				wall.extras.append(_spawn_asset("Neon_Sign_01", Vector3(x, 1.7, line + 0.05), 0.0, _room_root))
+		0, 1:
+			if length >= 6:
+				var x := line + 0.05 if d == 1 else line - 0.05
+				var yaw := PI * 0.5 if d == 1 else -PI * 0.5
+				wall.extras.append(_spawn_asset("Neon_Sign_01", Vector3(x, 1.7, (run.x + run.y) * 0.5), yaw, _room_root))
+
+
+## Pathfinding covers the halls, the door row and the street in front of it.
+func _build_grid() -> void:
+	var b := _floor_bounds()
+	_astar.region = Rect2i(b.position.x, b.position.y, b.size.x, H + 2 - b.position.y)
 	_astar.update()
-	for x in W:
-		if x not in DOOR_X:
-			_astar.set_point_solid(Vector2i(x, H), true)
+	for x in range(b.position.x, b.end.x):
+		for z in range(b.position.y, H + 2):
+			var c := Vector2i(x, z)
+			var open := _floor.has(c) or z == H + 1 or (z == H and x in DOOR_X)
+			_astar.set_point_solid(c, not open)
+	for c: Vector2i in _occupied:
+		_astar.set_point_solid(c, true)
+
+
+func _floor_bounds() -> Rect2i:
+	var b := halls[0]
+	for r in halls:
+		b = b.merge(r)
+	return b
+
+
+func floor_area() -> int:
+	return _floor.size()
+
+
+## Rent grows with the floor area.
+func rent() -> int:
+	return roundi(RENT * float(floor_area()) / (W * H))
+
+
+## Available hall upgrades for the HUD: [{id, name, price, ok}].
+func expansion_options() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var step_price := 2000 + 1500 * expansions
+	for i in halls.size():
+		out.append({"id": "back:%d" % i, "name": tr("EXPAND_BACK") % (i + 1), "price": step_price,
+			"ok": halls[i].size.y + EXPAND_STEP <= MAX_HALL_SIZE.y})
+	out.append({"id": "left", "name": tr("EXPAND_LEFT") % 1, "price": step_price,
+		"ok": halls[0].size.x + EXPAND_STEP <= MAX_HALL_SIZE.x})
+	out.append({"id": "right", "name": tr("EXPAND_RIGHT") % halls.size(), "price": step_price,
+		"ok": halls[-1].size.x + EXPAND_STEP <= MAX_HALL_SIZE.x})
+	out.append({"id": "new_hall", "name": tr("EXPAND_NEW_HALL") % (halls.size() + 1),
+		"price": 8000 * halls.size(), "ok": halls.size() < MAX_HALLS})
+	return out
+
+
+func _on_expand_requested(id: String) -> void:
+	var opt: Dictionary = {}
+	for o in expansion_options():
+		if o.id == id:
+			opt = o
+	if opt.is_empty() or not opt.ok:
+		return
+	if money < opt.price:
+		_hud.toast(tr("MSG_NO_MONEY"), Hud.RED)
+		return
+	_cancel_modes()
+	if id.begins_with("back:"):
+		var i := int(id.get_slice(":", 1))
+		halls[i] = halls[i].grow_side(SIDE_TOP, EXPAND_STEP)
+	elif id == "left":
+		halls[0] = halls[0].grow_side(SIDE_LEFT, EXPAND_STEP)
+	elif id == "right":
+		halls[-1] = halls[-1].grow_side(SIDE_RIGHT, EXPAND_STEP)
+	elif id == "new_hall":
+		halls.append(Rect2i(halls[-1].end.x, 0, NEW_HALL_WIDTH, H))
+	money -= opt.price
+	if id != "new_hall":
+		expansions += 1
+	_build_halls()
+	_cam.set_bounds(_floor_bounds())
+	_refresh_expansions()
+	_hud.toast(tr("MSG_EXPANDED") % [floor_area(), Hud.money_str(rent())], Hud.GREEN)
+
+
+func _refresh_expansions() -> void:
+	_hud.set_expansions(expansion_options())
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _hud:
+		_refresh_expansions()
 
 
 func _setup_overlay() -> void:
@@ -209,14 +416,10 @@ void fragment() {
 	ALPHA = line * 0.4;
 }
 """
-	var mat := ShaderMaterial.new()
-	mat.shader = shader
-	_grid_overlay = MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(W, H)
-	_grid_overlay.mesh = plane
-	_grid_overlay.material_override = mat
-	_grid_overlay.position = Vector3(W * 0.5, 0.015, H * 0.5)
+	_grid_mat = ShaderMaterial.new()
+	_grid_mat.shader = shader
+	# One plane per hall, added by _build_hall_floor().
+	_grid_overlay = Node3D.new()
 	_grid_overlay.visible = false
 	add_child(_grid_overlay)
 
@@ -245,7 +448,7 @@ func world_to_cell(p: Vector3) -> Vector2i:
 
 
 func _is_buildable(c: Vector2i) -> bool:
-	if c.x < 0 or c.y < 0 or c.x >= W or c.y >= H:
+	if not _floor.has(c) or _keep_clear.has(c):
 		return false
 	# Keep the entrance clear.
 	return not (c.x in DOOR_X and c.y >= H - 2)
@@ -260,7 +463,8 @@ func exit_cell() -> Vector2i:
 
 
 func find_path(from: Vector3, to_cell: Vector2i) -> PackedVector3Array:
-	var fc := world_to_cell(from).clamp(Vector2i.ZERO, Vector2i(W - 1, H + 1))
+	var region := _astar.region
+	var fc := world_to_cell(from).clamp(region.position, region.end - Vector2i.ONE)
 	if _astar.is_point_solid(fc):
 		fc = _nearest_open(fc)
 	var pts := PackedVector3Array()
@@ -286,7 +490,7 @@ func _nearest_open(c: Vector2i) -> Vector2i:
 
 func random_free_cell() -> Vector2i:
 	for i in 60:
-		var c := Vector2i(randi_range(0, W - 1), randi_range(0, H - 1))
+		var c: Vector2i = _floor.keys().pick_random()
 		if not _astar.is_point_solid(c) and not _reserved.has(c):
 			return c
 	return _door_inside()
@@ -523,8 +727,30 @@ func _select(obj: Placeable) -> void:
 
 
 func _set_speed(scale: float) -> void:
+	# Between days the speed buttons and keys start the next day.
+	if _day_break:
+		if scale == 0.0:
+			_hud.set_speed(0.0)
+			return
+		_speed_before_report = scale
+		_hud.start_next_day()
+		return
+	if scale == 0.0 and Engine.time_scale > 0.0:
+		_speed_before_pause = Engine.time_scale
 	Engine.time_scale = scale
 	_hud.set_speed(scale)
+
+
+func _start_next_day() -> void:
+	if not _day_break:
+		return
+	_day_break = false
+	_closing = false
+	_spawn_timer = 1.0
+	Engine.time_scale = _speed_before_report
+	_hud.set_speed(Engine.time_scale)
+	if money < 0:
+		_hud.toast(tr("MSG_DEBT"), Hud.RED, 6.0)
 
 
 func _on_menu_toggled(open: bool) -> void:
@@ -540,6 +766,14 @@ func _on_menu_toggled(open: bool) -> void:
 # --- input -------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _hud.is_day_report_open():
+		if event is InputEventKey and event.pressed and not event.echo:
+			match (event as InputEventKey).physical_keycode:
+				KEY_ESCAPE:
+					_hud.close_day_report()
+				KEY_ENTER, KEY_SPACE:
+					_hud.start_next_day()
+		return
 	if _hud.is_menu_open():
 		if event is InputEventKey and event.pressed and not event.echo \
 				and (event as InputEventKey).physical_keycode == KEY_ESCAPE:
@@ -588,9 +822,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					_toggle_move_mode()
 			KEY_SPACE:
-				_set_speed(1.0 if Engine.time_scale == 0.0 else 0.0)
+				_set_speed(_speed_before_pause if Engine.time_scale == 0.0 else 0.0)
 			KEY_1:
 				_set_speed(1.0)
+			KEY_2:
+				_set_speed(2.0)
 			KEY_F11:
 				var fullscreen := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if fullscreen else DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -740,28 +976,44 @@ func _update_day(delta: float) -> void:
 
 
 func _end_day() -> void:
-	var upkeep := RENT
+	var upkeep := rent()
 	for o in objects:
 		upkeep += int(o.def.upkeep)
 	money -= upkeep
-	var net: int = today.bets - today.payouts + today.fees - upkeep
-	_hud.toast(tr("MSG_DAY_REPORT") % [day, Hud.money_str(today.bets), Hud.money_str(today.payouts),
-		Hud.money_str(upkeep), ("+" if net >= 0 else "") + Hud.money_str(net)],
-		Hud.GREEN if net >= 0 else Hud.RED, 8.0)
-	if money < 0:
-		_hud.toast(tr("MSG_DEBT"), Hud.RED, 6.0)
+	for v in visitors.duplicate():
+		v.leave_now()
+	# The game pauses until the player starts the next day (see _start_next_day).
+	_cancel_modes()
+	_day_break = true
+	_speed_before_report = maxf(Engine.time_scale, _speed_before_pause)
+	Engine.time_scale = 0.0
+	_hud.set_speed(0.0)
+	_hud.show_day_report({
+		"day": day, "bets": today.bets, "payouts": today.payouts, "fees": today.fees,
+		"expenses": upkeep, "guests": today.guests, "lost": today.lost,
+		"rep_delta": reputation - _rep_at_day_start,
+	})
+	_rep_at_day_start = reputation
 	day += 1
-	today = {"bets": 0, "payouts": 0, "fees": 0}
+	today = {"bets": 0, "payouts": 0, "fees": 0, "lost": 0, "guests": 0}
 
 
 func _update_spawning(delta: float) -> void:
+	if day_time >= DAY_LENGTH * LAST_CALL:
+		if not _closing:
+			_closing = true
+			_hud.toast(tr("MSG_LAST_CALL"), Hud.GOLD)
+			for v in visitors:
+				v.last_call()
+		return
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0:
 		return
 	# Busier around midnight.
 	var rush := 0.5 + sin(PI * day_time / DAY_LENGTH)
 	_spawn_timer = clampf(9.0 / ((0.4 + attraction() / 25.0) * rush), 1.2, 20.0)
-	if visitors.size() < capacity():
+	# Guests keep coming when every seat is taken; they wait a bit and leave.
+	if visitors.size() < capacity() + 2 + capacity() / 3:
 		_spawn_visitor()
 
 
@@ -898,7 +1150,7 @@ func on_round(obj: Placeable, bet: int, payout: int, _v: Visitor) -> void:
 	today.bets += bet
 	today.payouts += payout
 	var pos := obj.position + Vector3.UP * 2.4
-	var delay := 1.4 if obj.def.game.type == "slot" else 0.2
+	var delay: float = obj.def.game.get("reveal", 1.4 if obj.def.game.type == "slot" else 0.2)
 	get_tree().create_timer(delay).timeout.connect(func() -> void:
 		if payout > 0:
 			float_text(pos, tr("FLOAT_WIN") % Hud.money_str(payout), Hud.RED if payout >= bet * 5 else Color(1, 0.7, 0.5), 56 if payout >= bet * 5 else 40)
@@ -920,10 +1172,38 @@ func change_reputation(delta: float) -> void:
 	reputation = clampf(reputation + delta, 0.0, 100.0)
 
 
+## A guest gave up waiting for a free seat. Toasts are merged so a crowd
+## leaving at once shows one message.
+func visitor_turned_away(v: Visitor) -> void:
+	today.lost += 1
+	change_reputation(-0.5)
+	float_text(v.global_position + Vector3.UP * 2.1, tr("FLOAT_NO_SEATS"), Color(1, 0.4, 0.4))
+	_lost_unreported += 1
+	var now := Time.get_ticks_msec()
+	if now - _lost_toast_ms >= 3000:
+		_report_lost()
+	elif not _lost_toast_queued:
+		_lost_toast_queued = true
+		get_tree().create_timer(3.0, true, false, true).timeout.connect(_report_lost)
+
+
+func _report_lost() -> void:
+	_lost_toast_queued = false
+	if _lost_unreported == 0:
+		return
+	if _lost_unreported == 1:
+		_hud.toast(tr("MSG_GUEST_NO_SEAT"), Hud.RED)
+	else:
+		_hud.toast(tr("MSG_GUESTS_NO_SEAT") % _lost_unreported, Hud.RED)
+	_lost_unreported = 0
+	_lost_toast_ms = Time.get_ticks_msec()
+
+
 func visitor_left(v: Visitor) -> void:
 	visitors.erase(v)
 	if v.spent_total == 0:
 		return
+	today.guests += 1
 	if v.won_total >= v.spent_total:
 		change_reputation(1.0)
 	else:
@@ -981,11 +1261,11 @@ func _refresh_info() -> void:
 
 # --- utils -------------------------------------------------------------------
 
-func _spawn_asset(asset: String, pos: Vector3, yaw := 0.0) -> Node3D:
+func _spawn_asset(asset: String, pos: Vector3, yaw := 0.0, parent: Node = self) -> Node3D:
 	var n := (load(Catalog.ASSET_DIR + asset + ".glb") as PackedScene).instantiate() as Node3D
 	n.position = pos
 	n.rotation.y = yaw
-	add_child(n)
+	parent.add_child(n)
 	return n
 
 

@@ -8,6 +8,9 @@ signal speed_requested(scale: float)
 signal sell_selected_requested
 signal move_selected_requested
 signal menu_toggled(open: bool)
+## The player finished the day break (report or "start day" button).
+signal next_day_requested
+signal expand_requested(id: String)
 
 const GOLD := Color(1.0, 0.8, 0.35)
 const TEXT := Color(0.95, 0.92, 0.86)
@@ -15,6 +18,8 @@ const GREEN := Color(0.45, 1.0, 0.55)
 const RED := Color(1.0, 0.42, 0.42)
 const HINT := Color(0.72, 0.73, 0.78)
 const THUMB_SIZE := Vector2i(96, 60)
+## Seconds before the day report closes by itself when "auto next day" is on.
+const AUTO_NEXT_DAY_DELAY := 5.0
 ## UI art: Wenrexa "UI Casual Free #5" (CC0, recolored to graphite/gold), fonts Rubik and Russo One (OFL).
 const UI_DIR := "res://assets/ui/"
 ## Interface themes: [id, name key, tint]. The graphite textures are multiplied by the tint.
@@ -37,6 +42,8 @@ var _items_row: HBoxContainer
 var _category_buttons := {}
 var _item_buttons := {}
 var _speed_buttons := {}
+var _expand_buttons: Array[Button] = []
+var _expansions: Array[Dictionary] = []
 var _menu_button: Button
 var _info: PanelContainer
 var _info_title: Label
@@ -57,6 +64,17 @@ var _language_label: Label
 var _language_option: OptionButton
 var _theme_label: Label
 var _theme_option: OptionButton
+var _report: ColorRect
+var _report_title: Label
+var _report_rows: GridContainer
+var _report_tip: Label
+var _report_next: Button
+var _report_stay: Button
+var _start_day_button: Button
+var _next_day := 0
+var _report_auto: CheckBox
+var _report_data := {}
+var _report_deadline_ms := 0  # 0 when the report waits for the player
 var _root: Control
 var _tint := Color.WHITE
 var _category := "game"
@@ -98,6 +116,7 @@ func _ready() -> void:
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_toasts)
 
+	_build_day_report(root)
 	_build_menu(root)
 	_select_category("game")
 	set_speed(1.0)
@@ -125,6 +144,31 @@ func update_stats(s: Dictionary) -> void:
 	for item_id: String in _item_buttons:
 		var b: Button = _item_buttons[item_id]
 		b.disabled = Catalog.ITEMS[item_id].price > s.money and not (_mode == "build" and item_id == _mode_item)
+	for i in _expansions.size():
+		_expand_buttons[i].disabled = not _expansions[i].ok or _expansions[i].price > s.money
+
+
+## Hall upgrades shown in the "hall" tab: [{id, name, price, ok}] (see Main.expansion_options).
+func set_expansions(options: Array[Dictionary]) -> void:
+	_expansions = options
+	for b in _expand_buttons:
+		b.free()
+	_expand_buttons.clear()
+	for o in options:
+		var b := Button.new()
+		b.theme_type_variation = "CardButton"
+		b.custom_minimum_size = Vector2(150, 104)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.add_theme_font_size_override("font_size", 13)
+		b.text = "%s\n%s" % [o.name, money_str(o.price) if o.ok else tr("EXPAND_MAX")]
+		b.tooltip_text = tr("EXPAND_TIP")
+		var id: String = o.id
+		b.pressed.connect(func() -> void: expand_requested.emit(id))
+		b.visible = _category == "hall"
+		_items_row.add_child(b)
+		_expand_buttons.append(b)
+	if not _stats.is_empty():
+		update_stats(_stats)
 
 
 ## mode: "" | "build" | "move" | "drag" | "move_pick" | "sell"
@@ -173,6 +217,41 @@ func toast(text: String, color := GOLD, duration := 4.0) -> void:
 		_toasts.get_child(0).queue_free()
 
 
+## Shows the end-of-day summary. data: day, bets, payouts, fees, expenses,
+## guests, lost, rep_delta. The player either starts the next day right away
+## (next_day_requested) or stays to rearrange the casino and starts it later
+## with the button in the top bar.
+func show_day_report(data: Dictionary) -> void:
+	_next_day = data.day + 1
+	_report_data = data
+	_report_auto.set_pressed_no_signal(Settings.get_value("auto_next_day", false))
+	_restart_countdown()
+	_fill_day_report()
+	_report.visible = true
+	_report_next.grab_focus()
+
+
+func is_day_report_open() -> bool:
+	return _report.visible
+
+
+## Closes the report and stays in the paused casino between days.
+func close_day_report() -> void:
+	if not _report.visible:
+		return
+	_report.visible = false
+	_report_deadline_ms = 0
+	_start_day_button.visible = true
+	_retranslate()
+
+
+func start_next_day() -> void:
+	_report.visible = false
+	_report_deadline_ms = 0
+	_start_day_button.visible = false
+	next_day_requested.emit()
+
+
 func is_menu_open() -> bool:
 	return _menu.visible
 
@@ -208,7 +287,8 @@ func _retranslate() -> void:
 		b.tooltip_text = "%s\n%s\n%s" % [Catalog.describe(d), tr("HUD_APPEAL") % d.attract, tr("HUD_UPKEEP") % d.upkeep]
 	_menu_button.tooltip_text = tr("HUD_MENU") + " (Esc)"
 	for k: float in _speed_buttons:
-		(_speed_buttons[k] as Button).tooltip_text = tr("HUD_PAUSE_TIP") if k == 0.0 else tr("HUD_SPEED_TIP")
+		var tip := tr("HUD_PAUSE_TIP") if k == 0.0 else tr("HUD_SPEED_TIP") if k == 1.0 else tr("HUD_FAST_TIP") % [k, k]
+		(_speed_buttons[k] as Button).tooltip_text = tip
 	_info_move.text = tr("HUD_MOVE_OBJECT") + " (M)"
 	_info_sell.text = tr("HUD_SELL_FOR") % money_str(maxi(_info_sell_price, 0))
 	_menu_title.text = tr("MENU_TITLE") if _menu_main.visible else tr("MENU_SETTINGS")
@@ -220,6 +300,12 @@ func _retranslate() -> void:
 	_theme_label.text = tr("SETTINGS_THEME")
 	for i in UI_THEMES.size():
 		_theme_option.set_item_text(i, tr(UI_THEMES[i][1]))
+	_report_auto.text = tr("REPORT_AUTO")
+	_report_stay.text = tr("REPORT_STAY")
+	_start_day_button.text = tr("HUD_START_DAY") % _next_day
+	_start_day_button.tooltip_text = tr("HUD_START_DAY_TIP")
+	if _report.visible:
+		_fill_day_report()
 	_update_hint()
 	if not _stats.is_empty():
 		update_stats(_stats)
@@ -268,7 +354,14 @@ func _build_top_bar(root: Control) -> void:
 
 	var buttons := HBoxContainer.new()
 	hb.add_child(buttons)
-	for pair in [[0.0, "||"], [1.0, ">"]]:
+	_start_day_button = Button.new()
+	_start_day_button.custom_minimum_size = Vector2(0, 44)
+	_start_day_button.add_theme_font_size_override("font_size", 17)
+	_start_day_button.add_theme_color_override("font_color", GOLD)
+	_start_day_button.visible = false
+	_start_day_button.pressed.connect(start_next_day)
+	buttons.add_child(_start_day_button)
+	for pair in [[0.0, "||"], [1.0, ">"], [2.0, ">>"]]:
 		var b := Button.new()
 		b.text = pair[1]
 		b.toggle_mode = true
@@ -428,6 +521,95 @@ func _build_menu(root: Control) -> void:
 	_back_button = _menu_entry(_menu_settings, func() -> void: _show_menu_page(_menu_main))
 
 
+func _build_day_report(root: Control) -> void:
+	_report = ColorRect.new()
+	_report.color = Color(0, 0, 0, 0.6)
+	_report.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_report.mouse_filter = Control.MOUSE_FILTER_STOP
+	_report.visible = false
+	root.add_child(_report)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_report.add_child(center)
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = "HeaderPanel"
+	panel.custom_minimum_size = Vector2(440, 0)
+	center.add_child(panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	panel.add_child(vb)
+	_report_title = _header_label(vb, 26)
+	_report_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_report_rows = GridContainer.new()
+	_report_rows.columns = 2
+	_report_rows.add_theme_constant_override("h_separation", 24)
+	_report_rows.add_theme_constant_override("v_separation", 6)
+	vb.add_child(_report_rows)
+	_report_tip = _label(vb, 15, RED)
+	_report_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_report_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_report_next = _menu_entry(vb, start_next_day)
+	_report_stay = _menu_entry(vb, close_day_report)
+	_report_auto = CheckBox.new()
+	_report_auto.add_theme_font_size_override("font_size", 15)
+	_report_auto.toggled.connect(func(on: bool) -> void:
+		Settings.set_value("auto_next_day", on)
+		_restart_countdown()
+		_update_report_button())
+	vb.add_child(_report_auto)
+
+
+func _fill_day_report() -> void:
+	var d := _report_data
+	_report_title.text = tr("REPORT_TITLE") % d.day
+	for c in _report_rows.get_children():
+		c.free()
+	var net: int = d.bets - d.payouts + d.fees - d.expenses
+	var rep: float = d.rep_delta
+	var rows := [
+		["REPORT_BETS", money_str(d.bets), TEXT],
+		["REPORT_PAYOUTS", "-" + money_str(d.payouts), TEXT],
+		["REPORT_FEES", "+" + money_str(d.fees), TEXT],
+		["REPORT_EXPENSES", "-" + money_str(d.expenses), TEXT],
+		["REPORT_NET", ("+" if net >= 0 else "") + money_str(net), GREEN if net >= 0 else RED],
+		["REPORT_GUESTS", str(d.guests), TEXT],
+		["REPORT_LOST", str(d.lost), RED if d.lost > 0 else TEXT],
+		["REPORT_REP", "%+.1f" % rep, GREEN if rep >= 0 else RED],
+	]
+	for r in rows:
+		var name_label := _label(_report_rows, 17, HINT)
+		name_label.text = tr(r[0])
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var value := _label(_report_rows, 17, r[2])
+		value.text = r[1]
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_report_tip.text = tr("REPORT_LOST_TIP") if d.lost > 0 else ""
+	_report_tip.visible = d.lost > 0
+	_update_report_button()
+
+
+## Counts down in real time, since the game is paused while the report is open.
+func _restart_countdown() -> void:
+	_report_deadline_ms = Time.get_ticks_msec() + int(AUTO_NEXT_DAY_DELAY * 1000) if _report_auto.button_pressed else 0
+
+
+func _update_report_button() -> void:
+	if _report_deadline_ms > 0:
+		var left := ceili((_report_deadline_ms - Time.get_ticks_msec()) / 1000.0)
+		_report_next.text = tr("REPORT_NEXT_IN") % maxi(left, 1)
+	else:
+		_report_next.text = tr("REPORT_NEXT")
+
+
+func _process(_delta: float) -> void:
+	if not _report.visible or _report_deadline_ms == 0:
+		return
+	if Time.get_ticks_msec() >= _report_deadline_ms:
+		start_next_day()
+	else:
+		_update_report_button()
+
+
 func _on_theme_selected(i: int) -> void:
 	Settings.set_value("ui_theme", UI_THEMES[i][0])
 	_tint = UI_THEMES[i][2]
@@ -468,6 +650,8 @@ func _select_category(cat: String) -> void:
 		(_category_buttons[k] as Button).set_pressed_no_signal(k == cat)
 	for item_id: String in _item_buttons:
 		(_item_buttons[item_id] as Button).visible = Catalog.ITEMS[item_id].category == cat
+	for b in _expand_buttons:
+		b.visible = cat == "hall"
 
 
 ## Title that sits inside the header band of a "HeaderPanel".

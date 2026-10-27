@@ -80,10 +80,11 @@ func _decide() -> void:
 		return
 	_no_seat_tries += 1
 	if _no_seat_tries > 4:
-		main.float_text(global_position + Vector3.UP * 2.1, tr("FLOAT_NO_SEATS"), Color(1, 0.4, 0.4))
-		main.change_reputation(-0.5)
+		main.visitor_turned_away(self)
 		_go_home()
 		return
+	if _no_seat_tries == 1:
+		main.float_text(global_position + Vector3.UP * 2.1, tr("FLOAT_WAITING"), Color(1, 0.85, 0.5), 32)
 	_walk_to(main.random_free_cell(), func() -> void: _idle(randf_range(2.0, 4.0), _decide))
 
 
@@ -115,6 +116,18 @@ func _go_home() -> void:
 func _despawn() -> void:
 	main.visitor_left(self)
 	queue_free()
+
+
+## Closing time: finish the current round, then head for the exit.
+func last_call() -> void:
+	rounds_left = 0
+
+
+## The casino closed for the night: leave at once.
+func leave_now() -> void:
+	_release_seat()
+	_target = null
+	_despawn()
 
 
 ## Called by the target when it is sold while reserved or in use.
@@ -178,14 +191,19 @@ func _play_tick() -> void:
 	_timer = float(g.time) * randf_range(0.9, 1.25)
 	if payout >= bet * 5:
 		_lose_streak = 0
-		CharUtil.play(_ap, "_Slot_Win", 0.25, false)
+		CharUtil.play(_ap, "_Slot_Win" if _seated() else "_Happy", 0.25, false)
 	elif payout == 0:
 		_lose_streak += 1
 		if _lose_streak >= 4 and randf() < 0.4:
 			_lose_streak = 0
-			CharUtil.play(_ap, "_Slot_Lose", 0.25, false)
+			CharUtil.play(_ap, "_Slot_Lose" if _seated() else "_Sad", 0.25, false)
 	else:
 		_lose_streak = 0
+
+
+## Whether the current seat is a chair (some games are played standing).
+func _seated() -> bool:
+	return _target.seats[_seat].anim == "_Slot_Sitting"
 
 
 func _stand_up(release: bool) -> void:

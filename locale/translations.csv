@@ -7,6 +7,20 @@ ITEM_SLOT_AQUA,Aquarium Slot,Слот «Акваріум»,Слот «Аквар
 ITEM_SLOT_AQUA_DESC,Live fish inside!,Живі рибки всередині!,Живые рыбки внутри!
 ITEM_CARD_TABLE,Card Table,Картковий стіл,Карточный стол
 ITEM_CARD_TABLE_DESC,3 seats. Upkeep includes the dealer's salary.,3 місця. Утримання включає зарплату круп'є.,3 места. Содержание включает зарплату крупье.
+ITEM_MONEY_WHEEL,Money Wheel,Колесо грошей,Денежное колесо
+ITEM_MONEY_WHEEL_DESC,2 seats. Spin to win up to 40x!,2 місця. Крути й вигравай до x40!,2 места. Крути и выигрывай до x40!
+ITEM_DICE_TABLE,Dice Table,Стіл для костей,Стол для костей
+ITEM_DICE_TABLE_DESC,3 seats. Roll the dice for 2x or 8x.,3 місця. Кидай кості на x2 або x8.,3 места. Бросай кости на x2 или x8.
+ITEM_ROULETTE,Roulette,Рулетка,Рулетка
+ITEM_ROULETTE_DESC,"3 seats. Red or black for 2x, a single number for 36x.","3 місця. Червоне чи чорне — x2, одне число — x36.","3 места. Красное или чёрное — x2, одно число — x36."
+ITEM_ARCADE_MACHINE,Arcade Machine,Ігровий автомат,Игровой автомат
+ITEM_ARCADE_MACHINE_DESC,Guests bet on beating the high score.,Гості ставлять на побиття рекорду.,"Гости ставят на то, что побьют рекорд."
+ITEM_FORTUNE_TELLER,Fortune Teller,Ворожбит,Предсказатель
+ITEM_FORTUNE_TELLER_DESC,A lucky prophecy pays up to 6x.,Щасливе пророцтво платить до x6.,Счастливое предсказание платит до x6.
+ITEM_DART_GAME,Darts,Дартс,Дартс
+ITEM_DART_GAME_DESC,2 players. Hit the bullseye for 10x!,2 гравці. Влучи в яблучко — x10!,2 игрока. Попади в яблочко — x10!
+ITEM_POOL_TABLE,Pool Table,Більярд,Бильярд
+ITEM_POOL_TABLE_DESC,2 players. Guests bet on beating the house.,2 гравці. Гості б'ються об заклад проти казино.,2 игрока. Гости спорят на победу против казино.
 ITEM_PLANT,Palm Tree,Пальма,Пальма
 ITEM_PLANT_DESC,A bit of greenery for comfort.,Трохи зелені для затишку.,Немного зелени для уюта.
 ITEM_COUCH,Couch,Диван,Диван
@@ -30,15 +44,24 @@ ITEM_SECURITY_DESC,Keeps order.,Стежить за порядком.,Следи
 DESC_BETS,"Bets $%d–%d, payout %d%%.","Ставки $%d–%d, віддача %d%%.","Ставки $%d–%d, отдача %d%%."
 CAT_GAME,Games,Ігри,Игры
 CAT_DECOR,Decor,Декор,Декор
+CAT_HALL,Hall,Зал,Зал
+EXPAND_BACK,Extend hall %d back (+3 m),Розширити зал %d назад (+3 м),Расширить зал %d назад (+3 м)
+EXPAND_LEFT,Extend hall %d left (+3 m),Розширити зал %d вліво (+3 м),Расширить зал %d влево (+3 м)
+EXPAND_RIGHT,Extend hall %d right (+3 m),Розширити зал %d вправо (+3 м),Расширить зал %d вправо (+3 м)
+EXPAND_NEW_HALL,Open hall %d,Відкрити зал %d,Открыть зал %d
+EXPAND_MAX,Maximum,Максимум,Максимум
+EXPAND_TIP,More floor space fits more games. Rent grows with the area.,Більше площі — більше ігор. Оренда зростає з площею.,Больше площади — больше игр. Аренда растёт с площадью.
+MSG_EXPANDED,"The casino now has %d m². Rent: %s per day","Тепер площа казино %d м². Оренда: %s на день","Теперь площадь казино %d м². Аренда: %s в день"
 CAT_SERVICE,Service,Сервіс,Сервис
 HUD_DAY,Day %d   %s,День %d   %s,День %d   %s
 HUD_GUESTS,Guests: %d / %d,Гості: %d / %d,Гости: %d / %d
 HUD_REP,Reputation: %d   Appeal: %d,Репутація: %d   Привабливість: %d,Репутация: %d   Привлекательность: %d
 HUD_TODAY,Today: %s,Сьогодні: %s,Сегодня: %s
-HUD_HELP,WASD — camera   Q/E — rotate   Wheel — zoom   drag the floor or screen edges — pan   hold & drag an object — move it   LMB — select   double click — pick up   R — rotate   M — move   X — sell   Space — pause   Esc — menu   F11 — fullscreen,WASD — камера   Q/E — поворот   Коліщатко — зум   тягнути підлогу або краї екрана — рух камери   затиснути об'єкт і тягнути — перемістити   ЛКМ — вибрати   подвійний клік — взяти   R — повернути   M — перемістити   X — продаж   Пробіл — пауза   Esc — меню   F11 — повний екран,WASD — камера   Q/E — поворот   Колесо — зум   тянуть пол или края экрана — движение камеры   зажать объект и тянуть — переместить   ЛКМ — выбрать   двойной клик — взять   R — повернуть   M — переместить   X — продажа   Пробел — пауза   Esc — меню   F11 — полный экран
+HUD_HELP,WASD — camera   Q/E — rotate   Wheel — zoom   drag the floor or screen edges — pan   hold & drag an object — move it   LMB — select   double click — pick up   R — rotate   M — move   X — sell   Space — pause   1/2 — speed   Esc — menu   F11 — fullscreen,WASD — камера   Q/E — поворот   Коліщатко — зум   тягнути підлогу або краї екрана — рух камери   затиснути об'єкт і тягнути — перемістити   ЛКМ — вибрати   подвійний клік — взяти   R — повернути   M — перемістити   X — продаж   Пробіл — пауза   1/2 — швидкість   Esc — меню   F11 — повний екран,WASD — камера   Q/E — поворот   Колесо — зум   тянуть пол или края экрана — движение камеры   зажать объект и тянуть — переместить   ЛКМ — выбрать   двойной клик — взять   R — повернуть   M — переместить   X — продажа   Пробел — пауза   1/2 — скорость   Esc — меню   F11 — полный экран
 HUD_SELL_FOR,Sell for %s,Продати за %s,Продать за %s
 HUD_PAUSE_TIP,Pause (Space),Пауза (Пробіл),Пауза (Пробел)
 HUD_SPEED_TIP,Normal speed (key 1),Звичайна швидкість (клавіша 1),Обычная скорость (клавиша 1)
+HUD_FAST_TIP,Speed x%d (key %d),Швидкість x%d (клавіша %d),Скорость x%d (клавиша %d)
 HUD_APPEAL,Appeal: +%d,Привабливість: +%d,Привлекательность: +%d
 HUD_UPKEEP,Upkeep: $%d/day,Утримання: $%d/день,Содержание: $%d/день
 MODE_BUILD,Building: %s   ·   LMB — place   R/wheel — rotate   RMB/Esc — cancel,Будуємо: %s   ·   ЛКМ — поставити   R/коліщатко — повернути   ПКМ/Esc — скасувати,Строим: %s   ·   ЛКМ — поставить   R/колесо — повернуть   ПКМ/Esc — отмена
@@ -49,12 +72,31 @@ INFO_SEATS,Occupied: %d / %d,Зайнято: %d / %d,Занято: %d / %d
 MSG_WELCOME,Welcome to your casino! Place machines and decor to attract guests.,"Ласкаво просимо до вашого казино! Ставте автомати й декор, щоб приваблювати гостей.","Добро пожаловать в ваше казино! Ставьте автоматы и декор, чтобы привлечь гостей."
 MSG_CANT_SELL,This can't be sold.,Це не можна продати.,Это нельзя продать.
 MSG_NO_MONEY,Not enough money!,Недостатньо грошей!,Недостаточно денег!
-MSG_DAY_REPORT,"Day %d results: bets %s, guest winnings %s, expenses %s → %s","Підсумки дня %d: ставки %s, виграші гостей %s, витрати %s → %s","Итоги дня %d: ставки %s, выигрыши гостей %s, расходы %s → %s"
 MSG_DEBT,You're in debt! Sell something or wait for guests.,Ви в боргах! Продайте щось або дочекайтеся гостей.,Вы в долгах! Продайте что-нибудь или дождитесь гостей.
 MSG_JACKPOT,JACKPOT! A guest won %s,ДЖЕКПОТ! Гість виграв %s,ДЖЕКПОТ! Гость выиграл %s
 FLOAT_WIN,WIN %s,ВИГРАШ %s,ВЫИГРЫШ %s
 FLOAT_FEE,+$10 fee,+$10 комісія,+$10 комиссия
 FLOAT_WITHDRAW,withdrew %s,зняв %s,снял %s
+REPORT_TITLE,Day %d results,Підсумки дня %d,Итоги дня %d
+REPORT_BETS,Bets,Ставки,Ставки
+REPORT_PAYOUTS,Guest winnings,Виграші гостей,Выигрыши гостей
+REPORT_FEES,ATM fees,Комісія банкоматів,Комиссия банкоматов
+REPORT_EXPENSES,Rent and upkeep,Оренда та утримання,Аренда и содержание
+REPORT_NET,Profit for the day,Прибуток за день,Прибыль за день
+REPORT_GUESTS,Guests who played,Гостей зіграло,Гостей сыграло
+REPORT_LOST,Left without a seat,Пішли без місця,Ушли без места
+REPORT_REP,Reputation,Репутація,Репутация
+REPORT_LOST_TIP,Some guests found no free seat. Add more games!,Деяким гостям не вистачило місць. Додайте ігор!,Некоторым гостям не хватило мест. Добавьте игр!
+REPORT_NEXT,Start the next day,Почати наступний день,Начать следующий день
+REPORT_STAY,Stay in the casino,Залишитися в казино,Остаться в казино
+HUD_START_DAY,Start day %d,Почати день %d,Начать день %d
+HUD_START_DAY_TIP,"The casino is closed between days: rearrange it, then start the next day (Space)","Між днями казино зачинене: облаштуйте його й почніть наступний день (Пробіл)","Между днями казино закрыто: обустройте его и начните следующий день (Пробел)"
+REPORT_NEXT_IN,Start the next day (%d),Почати наступний день (%d),Начать следующий день (%d)
+REPORT_AUTO,Go to the next day automatically,Переходити до наступного дня автоматично,Переходить к следующему дню автоматически
+MSG_LAST_CALL,Last call! The casino is closing: no new guests tonight,Останній захід! Казино зачиняється: нових гостей сьогодні не буде,Последний заход! Казино закрывается: новых гостей сегодня не будет
+FLOAT_WAITING,Waiting for a seat…,Чекаю на місце…,Жду место…
+MSG_GUEST_NO_SEAT,A guest couldn't find a free seat and left,Гість не знайшов вільного місця і пішов,"Гостю не нашлось места, и он ушёл"
+MSG_GUESTS_NO_SEAT,%d guests couldn't find a free seat and left,Гості пішли без вільного місця: %d,Гости ушли без свободного места: %d
 FLOAT_NO_SEATS,No free seats!,Немає місць!,Нет мест!
 HUD_MENU,Menu,Меню,Меню
 MENU_TITLE,Menu,Меню,Меню

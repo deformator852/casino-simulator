@@ -40,6 +40,12 @@ func setup(center: Vector3, area: Rect2, distance := 20.0) -> void:
 	position = _pos_goal
 
 
+## Updates the area the camera may look at, e.g. after the casino grew.
+func set_bounds(area: Rect2) -> void:
+	bounds = area
+	_clamp_goal()
+
+
 ## True if the last mouse button press turned into a camera drag
 ## (so its release should not count as a click).
 func was_dragging() -> bool:

@@ -1,0 +1,8 @@
+Models from Poly Pizza (https://poly.pizza), licensed CC BY 3.0
+(https://creativecommons.org/licenses/by/3.0/). Colors were changed to the
+Casino Free palette with tools/recolor_glb.py.
+
+pool_table.glb      "Pool Table" by Evol-Love         https://poly.pizza/m/7GzmqI1M0fC
+dart_game.glb       "Dart Game" by Jarlan Perez       https://poly.pizza/m/2H7s0_GS5UD
+fortune_teller.glb  "ZOLTAR" by Don Carson            https://poly.pizza/m/bXfXFB8N7Ub
+arcade_machine.glb  "Arcade Machine" by J-Toastie     https://poly.pizza/m/GLDkMhiynM

@@ -20,6 +20,10 @@ var bounds := AABB()
 var _reels: Array[StandardMaterial3D] = []
 var _fish: Node3D
 var _fish_y := 0.0
+## Moving bits of table games, see "fx" in Catalog.
+var _wheel: Node3D
+var _ball: Node3D
+var _dice: Array[Node3D] = []
 var _t := 0.0
 
 
@@ -52,8 +56,14 @@ func build(item_id: String, ghost := false) -> void:
 	id = item_id
 	def = Catalog.ITEMS[id]
 	for part: Dictionary in def.parts:
-		var path: String = (Catalog.CHAR_DIR + part.npc) if part.has("npc") else (Catalog.ASSET_DIR + part.m)
-		var node := (load(path + ".glb") as PackedScene).instantiate() as Node3D
+		var node: Node3D
+		if part.has("g"):
+			node = GameModels.build(part.g)
+		elif part.has("pp"):
+			node = (load(Catalog.PP_DIR + part.pp + ".glb") as PackedScene).instantiate() as Node3D
+		else:
+			var path: String = (Catalog.CHAR_DIR + part.npc) if part.has("npc") else (Catalog.ASSET_DIR + part.m)
+			node = (load(path + ".glb") as PackedScene).instantiate() as Node3D
 		node.position = part.get("pos", Vector3.ZERO)
 		node.rotation.y = part.get("yaw", 0.0)
 		node.scale = part.get("scale", Vector3.ONE)
@@ -74,6 +84,11 @@ func build(item_id: String, ghost := false) -> void:
 		if fish:
 			_fish = fish
 			_fish_y = _fish.position.y
+		if part.has("g"):
+			_wheel = node.find_child("Wheel", false, false) as Node3D
+			_ball = node.find_child("Ball", false, false) as Node3D
+			for d in node.find_children("Dice_*", "Node3D", false, false):
+				_dice.append(d as Node3D)
 
 
 func set_placement(a: Vector2i, r: int) -> void:
@@ -137,6 +152,9 @@ func play_round(bet: int, visitor: Node) -> int:
 		"cards":
 			if randf() < float(g.rtp) * 0.5:
 				payout = bet * 2
+		"table":
+			payout = bet * _roll_pays(g.pays, g.rtp)
+			_play_fx(g.get("fx", ""))
 	rounds += 1
 	profit += bet - payout
 	main.on_round(self, bet, payout, visitor)
@@ -149,6 +167,40 @@ func kick_all() -> void:
 		s.occupant = null
 		if v != null and is_instance_valid(v):
 			v.on_target_removed()
+
+
+## Picks a multiplier from [[chance, mult], ...], rescaled to return `rtp`.
+func _roll_pays(pays: Array, rtp: float) -> int:
+	var ev := 0.0
+	for p: Array in pays:
+		ev += float(p[0]) * float(p[1])
+	var r := randf() * ev / rtp
+	for p: Array in pays:
+		r -= float(p[0])
+		if r < 0.0:
+			return int(p[1])
+	return 0
+
+
+func _play_fx(fx: String) -> void:
+	match fx:
+		"roulette":
+			if _wheel and _ball:
+				var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+				tw.tween_property(_wheel, "rotation:y", _wheel.rotation.y + TAU * randf_range(2.0, 3.0), 2.0)
+				tw.tween_property(_ball, "rotation:y", _ball.rotation.y - TAU * randf_range(4.0, 5.0), 2.0)
+		"wheel_z":
+			if _wheel:
+				create_tween().tween_property(_wheel, "rotation:z", _wheel.rotation.z - TAU * randf_range(2.0, 3.0), 2.4) \
+					.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		"dice":
+			for d in _dice:
+				var start := d.position
+				var tw := create_tween()
+				tw.set_parallel()
+				tw.tween_property(d, "position:y", start.y + 0.35, 0.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+				tw.tween_property(d, "rotation", Vector3(PI * 0.5 * randi_range(2, 5), randf() * TAU, PI * 0.5 * randi_range(2, 5)), 0.8)
+				tw.chain().tween_property(d, "position:y", start.y, 0.3).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 
 
 func _spin_reels() -> void:
