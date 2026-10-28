@@ -176,8 +176,7 @@ func _ready() -> void:
 
 	_cam.set_bounds(_camera_bounds())
 	_place_starter()
-	_hud.toast(tr("MSG_WELCOME"))
-	_hud.toast(tr("MSG_HELP_WHERE"), Hud.HINT, 4.0)
+	_hud.notify("welcome", Hud.GOLD, "hall", tr("EVT_WELCOME_TITLE"), tr("EVT_WELCOME"), tr("MSG_HELP_WHERE"), 6.0)
 	_announce_day()
 
 
@@ -466,7 +465,7 @@ func apply_upgrade(id: String) -> bool:
 		return false
 	var price := upgrade_price(id)
 	if money < price:
-		_hud.toast(tr("MSG_NO_MONEY"), Hud.RED)
+		_notify_no_money("coin", price)
 		return false
 	var change := _expansion_change(id)
 	var added := _added_area(id)
@@ -485,7 +484,8 @@ func apply_upgrade(id: String) -> bool:
 	_cam.set_bounds(_camera_bounds())
 	_check_themes()
 	if id.begins_with("theme:"):
-		_hud.toast(tr("MSG_THEME_SET") % THEME_MIN_ITEMS, Hud.GREEN, 4.0)
+		_hud.notify("theme_set", Hud.GREEN, "theme:" + id.get_slice(":", 2), tr("EVT_THEME_SET_TITLE") % (int(id.get_slice(":", 1)) + 1),
+			tr("EVT_THEME_SET") % THEME_MIN_ITEMS, "", 4.0)
 		return true
 	var r := halls[change.hall]
 	if id == "new_hall":
@@ -803,10 +803,13 @@ func _check_themes() -> void:
 		var on := hall_bonus(i) != ""
 		if on != _theme_active[i]:
 			_theme_active[i] = on
+			var picture := "theme:" + hall_themes[i]
 			if on:
-				_hud.toast(tr("MSG_THEME_ON_" + hall_themes[i].to_upper()) % (i + 1), Hud.GOLD, 4.0)
+				_hud.notify("theme_on:%d" % i, Hud.GOLD, picture, tr("EVT_THEME_ON_TITLE") % (i + 1),
+					tr("EVT_THEME_ON_" + hall_themes[i].to_upper()), "", 4.0)
 			else:
-				_hud.toast(tr("MSG_THEME_OFF") % (i + 1), Hud.RED)
+				_hud.notify("theme_off:%d" % i, Hud.RED, picture, tr("EVT_THEME_OFF_TITLE") % (i + 1),
+					tr("EVT_THEME_OFF") % THEME_MIN_ITEMS)
 	if _hud:
 		_refresh_hall_panel()
 
@@ -978,7 +981,7 @@ func place_object(item_id: String, a: Vector2i, r: int, pay := true, removable :
 
 func sell_object(obj: Placeable) -> void:
 	if not obj.removable:
-		_hud.toast(tr("MSG_CANT_SELL"), Hud.RED)
+		_hud.notify("cant_sell", Hud.RED, "item:" + obj.id, tr("EVT_CANT_SELL_TITLE"), tr(obj.def.name), "", 2.5)
 		return
 	var refund: int = obj.def.price / 2
 	money += refund
@@ -1055,7 +1058,7 @@ func _rotate_selected(dir: int) -> void:
 	if not ok:
 		a = _moving.anchor
 		r = _moving.rot
-		_hud.toast(tr("MSG_CANT_ROTATE"), Hud.RED)
+		_hud.notify("cant_rotate", Hud.RED, "item:" + _moving.id, tr("EVT_CANT_ROTATE_TITLE"), tr("MSG_CANT_ROTATE"), "", 2.5)
 	_select(_finish_move(a, r))
 
 
@@ -1182,8 +1185,13 @@ func _begin_day() -> void:
 	_plan_inspection()
 	_spawn_timer = 1.0
 	if money < 0:
-		_hud.toast(tr("MSG_DEBT"), Hud.RED, 4.0)
+		_hud.notify("debt", Hud.RED, "coin", tr("EVT_DEBT_TITLE"), tr("EVT_DEBT") % Hud.money_str(money), "", 4.0)
 	_announce_day()
+
+
+func _notify_no_money(picture: String, price: int) -> void:
+	_hud.notify("no_money", Hud.RED, picture, tr("EVT_NO_MONEY_TITLE"),
+		tr("EVT_NO_MONEY") % [Hud.money_str(price), Hud.money_str(money)], "", 2.5)
 
 
 ## Today's event ("" on an ordinary day).
@@ -1290,7 +1298,7 @@ func _on_ctrl_key(e: InputEventKey) -> void:
 			if Time.get_ticks_msec() - _cheat_m_ms < 1000:
 				_cheat_m_ms = -100000
 				money += CHEAT_MONEY
-				_hud.toast(tr("MSG_CHEAT_MONEY") % Hud.money_str(CHEAT_MONEY), Hud.GOLD)
+				_hud.notify("cheat", Hud.GOLD, "coin", tr("EVT_CHEAT_TITLE"), "+" + Hud.money_str(CHEAT_MONEY))
 				_refresh_stats()
 
 
@@ -1358,7 +1366,7 @@ func _on_left_click() -> void:
 			return
 		var d: Dictionary = Catalog.ITEMS[_build_id]
 		if money < d.price:
-			_hud.toast(tr("MSG_NO_MONEY"), Hud.RED)
+			_notify_no_money("item:" + _build_id, d.price)
 		elif _ghost_valid:
 			place_object(_build_id, _ghost.anchor, _build_rot)
 		return
@@ -1461,12 +1469,15 @@ func _end_day() -> void:
 		week[k] += today[k]
 	week.expenses += upkeep
 	var net := _net(today) - upkeep
-	var last_of_week := day % WEEK_DAYS == 0
+	var guests: int = today.guests
+	var weekday := (day - 1) % WEEK_DAYS + 1
+	var last_of_week := weekday == WEEK_DAYS
 	day += 1
 	today = _empty_stats()
 	if not last_of_week:
-		_hud.toast(tr("MSG_DAY_DONE") % [day - 1, ("+" if net >= 0 else "") + Hud.money_str(net)],
-			Hud.GREEN if net >= 0 else Hud.RED)
+		_hud.notify("day_done", Hud.GREEN if net >= 0 else Hud.RED, "day:%d" % weekday,
+			tr("EVT_DAY_DONE_TITLE") % tr("WEEKDAY_FULL_%d" % weekday),
+			tr("EVT_DAY_PROFIT") % (("+" if net >= 0 else "") + Hud.money_str(net)), tr("EVT_DAY_GUESTS") % guests)
 		_begin_day()
 		return
 	# The game pauses until the player starts the next week (see _start_next_day).
@@ -1501,7 +1512,7 @@ func _update_spawning(delta: float) -> void:
 	if day_time >= DAY_LENGTH * LAST_CALL:
 		if not _closing:
 			_closing = true
-			_hud.toast(tr("MSG_LAST_CALL"), Hud.GOLD)
+			_hud.notify("last_call", Hud.GOLD, "clock", tr("EVT_LAST_CALL_TITLE"), tr("EVT_LAST_CALL"))
 			for v in visitors:
 				v.last_call()
 			if _inspector:
@@ -1513,7 +1524,7 @@ func _update_spawning(delta: float) -> void:
 	# Busier around midnight.
 	var rush := 0.5 + sin(PI * day_time / DAY_LENGTH)
 	var flow := DayEvents.spawn_multiplier(day_event())
-	_spawn_timer = clampf(9.0 / ((0.4 + attraction() / 25.0) * rush * flow), 1.2 / flow, 20.0)
+	_spawn_timer = clampf(10.23 / ((0.4 + attraction() / 25.0) * rush * flow), 1.37 / flow, 20.0)
 	# Guests keep coming when every seat is taken; they wait a bit and leave.
 	if visitors.size() < capacity() + 2 + capacity() / 3:
 		_spawn_visitor()
@@ -1529,7 +1540,8 @@ func _spawn_visitor(kind := "") -> Visitor:
 		return v
 	visitors.append(v)
 	if v.kind == "high_roller":
-		_hud.toast(tr("MSG_HIGH_ROLLER") % Hud.money_str(v.wallet), Hud.GOLD)
+		_hud.notify("high_roller", Hud.GOLD, "guest:75:happy", tr("EVT_HIGH_ROLLER_TITLE"), tr("EVT_HIGH_ROLLER") % Hud.money_str(v.wallet),
+			tr("EVT_HIGH_ROLLER_HINT"))
 	return v
 
 
@@ -1724,7 +1736,8 @@ func on_round(obj: Placeable, bet: int, payout: int, _v: Visitor) -> void:
 		else:
 			float_text(pos, "+" + Hud.money_str(bet), Hud.GREEN, 36)
 		if payout >= bet * 50:
-			_hud.toast(tr("MSG_JACKPOT") % Hud.money_str(payout), Hud.GOLD, 3.5)
+			_hud.notify("jackpot", Hud.GOLD, "item:" + obj.id, tr("EVT_JACKPOT_TITLE"), tr("EVT_JACKPOT") % Hud.money_str(payout),
+				tr(obj.def.name), 3.5)
 	)
 
 
@@ -1756,7 +1769,8 @@ func try_catch_cheater(v: Visitor, obj: Placeable) -> bool:
 	v.won_total = v.spent_total
 	change_reputation(1.0)
 	float_text(obj.position + Vector3.UP * 2.6, tr("FLOAT_CHEATER"), Hud.GOLD, 44)
-	_hud.toast(tr("MSG_CHEATER_CAUGHT") % Hud.money_str(taken), Hud.GOLD)
+	_hud.notify("cheater", Hud.GOLD, "guest:security", tr("EVT_CHEATER_TITLE"), tr("EVT_CHEATER") % Hud.money_str(taken),
+		tr("EVT_REP_UP") % "1")
 	v.throw_out()
 	return true
 
@@ -1805,7 +1819,8 @@ func _send_inspector() -> void:
 	_inspector_fined = false
 	_inspector = _spawn_visitor("inspector")
 	_inspector.start_inspection(order.slice(0, 3))
-	_hud.toast(tr("MSG_INSPECTOR_IN"), Color(0.55, 0.8, 1.0), 4.0)
+	_hud.notify("inspector", Color(0.55, 0.8, 1.0), "guest:inspector", tr("EVT_INSPECTOR_TITLE"), tr("EVT_INSPECTOR"),
+		tr("EVT_INSPECTOR_HINT") % roundi(LEGAL_RTP * 100), 4.0)
 
 
 func inspector_check(_v: Visitor, obj: Placeable) -> void:
@@ -1819,7 +1834,8 @@ func inspector_check(_v: Visitor, obj: Placeable) -> void:
 	obj.rtp = obj.def.game.rtp
 	change_reputation(-8.0)
 	float_text(pos, tr("FLOAT_FINE") % Hud.money_str(INSPECTOR_FINE), Hud.RED, 48)
-	_hud.toast(tr("MSG_INSPECTOR_FINE") % [tr(obj.def.name), Hud.money_str(INSPECTOR_FINE)], Hud.RED, 4.0)
+	_hud.notify("fine", Hud.RED, "item:" + obj.id, tr("EVT_FINE_TITLE") % Hud.money_str(INSPECTOR_FINE),
+		tr("EVT_FINE") % tr(obj.def.name), tr("EVT_REP_DOWN") % "8", 4.0)
 	if obj == _selected:
 		_refresh_info()
 
@@ -1839,7 +1855,8 @@ func visitor_left(v: Visitor) -> void:
 		_inspector = null
 		if not _inspector_fined:
 			change_reputation(2.0)
-			_hud.toast(tr("MSG_INSPECTOR_OK"), Hud.GREEN)
+			_hud.notify("inspector_ok", Hud.GREEN, "guest:inspector:happy", tr("EVT_INSPECTOR_OK_TITLE"), tr("EVT_INSPECTOR_OK"),
+				tr("EVT_REP_UP") % "2")
 		return
 	if v.kind == "cheater" and v.won_total > v.spent_total:
 		today.cheat_loss += v.won_total - v.spent_total

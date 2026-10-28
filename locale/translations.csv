@@ -53,7 +53,7 @@ THEME_SHORT_VIP,VIP,VIP,VIP
 THEME_SHORT_RETRO,Retro,Ретро,Ретро
 THEME_SHORT_ORIENTAL,Oriental,Схід,Восток
 EXPAND_MAX,Maximum,Максимум,Максимум
-MSG_EXPANDED,"The casino now has %d m². Rent: %s per day","Тепер площа казино %d м². Оренда: %s на день","Теперь площадь казино %d м². Аренда: %s в день"
+MSG_EXPANDED,The casino now has %d m². Rent: %s per day,Тепер площа казино %d м². Оренда: %s на день,Теперь площадь казино %d м². Аренда: %s в день
 CAT_SERVICE,Service,Сервіс,Сервис
 HUD_DAY,Week %d · %s   %s,Тиждень %d · %s   %s,Неделя %d · %s   %s
 HUD_GUESTS,Guests: %d / %d,Гості: %d / %d,Гости: %d / %d
@@ -70,12 +70,6 @@ MODE_SELL,Sell mode (50% refund)   ·   LMB — sell   RMB/Esc — cancel,Реж
 INFO_PROFIT,Profit: %s,Прибуток: %s,Прибыль: %s
 INFO_ROUNDS,Rounds played: %d,Зіграно раундів: %d,Сыграно раундов: %d
 INFO_SEATS,Occupied: %d / %d,Зайнято: %d / %d,Занято: %d / %d
-MSG_CHEAT_MONEY,Dev mode: +%s,Режим розробника: +%s,Режим разработчика: +%s
-MSG_WELCOME,Welcome to your casino! Place machines and decor to attract guests.,"Ласкаво просимо до вашого казино! Ставте автомати й декор, щоб приваблювати гостей.","Добро пожаловать в ваше казино! Ставьте автоматы и декор, чтобы привлечь гостей."
-MSG_CANT_SELL,This can't be sold.,Це не можна продати.,Это нельзя продать.
-MSG_NO_MONEY,Not enough money!,Недостатньо грошей!,Недостаточно денег!
-MSG_DEBT,You're in debt! Sell something or wait for guests.,Ви в боргах! Продайте щось або дочекайтеся гостей.,Вы в долгах! Продайте что-нибудь или дождитесь гостей.
-MSG_JACKPOT,JACKPOT! A guest won %s,ДЖЕКПОТ! Гість виграв %s,ДЖЕКПОТ! Гость выиграл %s
 FLOAT_WIN,WIN %s,ВИГРАШ %s,ВЫИГРЫШ %s
 FLOAT_FEE,+$10 fee,+$10 комісія,+$10 комиссия
 FLOAT_WITHDRAW,withdrew %s,зняв %s,снял %s
@@ -92,11 +86,9 @@ REPORT_LOST_TIP,Some guests found no free seat. Add more games!,Деяким г�
 REPORT_NEXT,Start the next week,Почати наступний тиждень,Начать следующую неделю
 REPORT_STAY,Stay in the casino,Залишитися в казино,Остаться в казино
 HUD_START_WEEK,Start week %d,Почати тиждень %d,Начать неделю %d
-HUD_START_WEEK_TIP,"The casino is closed between weeks: rearrange it, then start the next week (Space)","Між тижнями казино зачинене: облаштуйте його й почніть наступний тиждень (Пробіл)","Между неделями казино закрыто: обустройте его и начните следующую неделю (Пробел)"
-MSG_DAY_DONE,Day %d is over · profit %s,День %d завершено · прибуток %s,День %d закрыт · прибыль %s
+HUD_START_WEEK_TIP,"The casino is closed between weeks: rearrange it, then start the next week (Space)",Між тижнями казино зачинене: облаштуйте його й почніть наступний тиждень (Пробіл),Между неделями казино закрыто: обустройте его и начните следующую неделю (Пробел)
 REPORT_NEXT_IN,Start the next week (%d),Почати наступний тиждень (%d),Начать следующую неделю (%d)
 REPORT_AUTO,Go to the next week automatically,Переходити до наступного тижня автоматично,Переходить к следующей неделе автоматически
-MSG_LAST_CALL,Last call! The casino is closing: no new guests tonight,Останній захід! Казино зачиняється: нових гостей сьогодні не буде,Последний заход! Казино закрывается: новых гостей сегодня не будет
 ITEM_RECORD_PLAYER,Record Player,Програвач,Проигрыватель
 ITEM_RECORD_PLAYER_DESC,Vinyl hits for a retro hall.,Вінілові хіти для ретро-залу.,Виниловые хиты для ретро-зала.
 ITEM_STONE_LANTERN,Stone Lantern,Кам'яний ліхтар,Каменный фонарь
@@ -116,7 +108,7 @@ THEME_VIP,VIP,VIP,VIP
 THEME_RETRO,Retro,Ретро,Ретро
 THEME_ORIENTAL,Oriental,Східний,Восточный
 THEME_CURRENT,current,зараз,сейчас
-HALL_STATUS_NONE,"Pick a theme for a bonus.","Оберіть тему, щоб отримати бонус.","Выберите тему, чтобы получить бонус."
+HALL_STATUS_NONE,Pick a theme for a bonus.,"Оберіть тему, щоб отримати бонус.","Выберите тему, чтобы получить бонус."
 HALL_STATUS,Theme: %s · items %d/%d,Тема: %s · предметів %d/%d,Тема: %s · предметов %d/%d
 HALL_BONUS_ON,The bonus works!,Бонус працює!,Бонус работает!
 HALL_BONUS_OFF,Place more themed items for the bonus.,Поставте ще предмети теми для бонусу.,Поставьте ещё предметы темы для бонуса.
@@ -130,27 +122,17 @@ PLOT_SIGN,"For sale: hall %d
 %s","Продаётся: зал %d
 %s"
 HUD_CLOSE,Close,Закрити,Закрыть
-MODE_EXPAND,"Expanding: point at a highlighted strip by the hall and click to buy it. Esc or right click to finish.","Розширення: наведіть на підсвічену смугу біля залу й клацніть, щоб купити. Esc або правий клік — завершити.","Расширение: наведите на подсвеченную полосу у зала и кликните, чтобы купить. Esc или правый клик — завершить."
+MODE_EXPAND,Expanding: point at a highlighted strip by the hall and click to buy it. Esc or right click to finish.,"Розширення: наведіть на підсвічену смугу біля залу й клацніть, щоб купити. Esc або правий клік — завершити.","Расширение: наведите на подсвеченную полосу у зала и кликните, чтобы купить. Esc или правый клик — завершить."
 THEME_TIP,"The theme pays off with %d themed items in the hall. VIP: bets x2, only rich guests. Retro: draws students. Oriental: guests stay 50%% longer.","Тема працює, коли в залі %d предмети теми. VIP: ставки x2, лише заможні гості. Ретро: приваблює студентів. Східний: гості грають на 50%% довше.","Тема работает, когда в зале %d предмета темы. VIP: ставки x2, только состоятельные гости. Ретро: привлекает студентов. Восточный: гости играют на 50%% дольше."
-MSG_THEME_SET,New look! Place %d themed items in the hall to unlock its bonus.,Новий вигляд! Поставте в зал %d предмети теми — і бонус запрацює.,Новый облик! Поставьте в зал %d предмета темы — и бонус заработает.
-MSG_THEME_ON_VIP,Hall %d is now a VIP hall: bets x2 and only rich guests!,Зал %d тепер VIP: ставки x2 і лише заможні гості!,Зал %d теперь VIP: ставки x2 и только состоятельные гости!
-MSG_THEME_ON_RETRO,Hall %d is now a retro hall: students love it!,Зал %d тепер ретро: студенти в захваті!,Зал %d теперь ретро: студенты в восторге!
-MSG_THEME_ON_ORIENTAL,Hall %d is now an oriental hall: guests stay longer!,Зал %d тепер східний: гості грають довше!,Зал %d теперь восточный: гости играют дольше!
-MSG_THEME_OFF,Hall %d lost its theme bonus: not enough themed items.,Зал %d втратив бонус теми: замало предметів.,Зал %d потерял бонус темы: не хватает предметов.
 INFO_THEME,Theme: %s,Тема: %s,Тема: %s
 INFO_RTP,Payout %d%%,Віддача %d%%,Отдача %d%%
 INFO_RIGGED,"Rigged: more profit, but guests may notice.","Підкручено: більше прибутку, але гості можуть помітити.","Подкручено: больше прибыли, но гости могут заметить."
 INFO_ILLEGAL,Illegal! Below %d%% the inspector will fine you.,Незаконно! Нижче %d%% інспектор оштрафує.,Незаконно! Ниже %d%% инспектор оштрафует.
 TAG_INSPECTOR,INSPECTOR,ІНСПЕКТОР,ИНСПЕКТОР
-MSG_INSPECTOR_IN,The gaming inspector came in! He will check a few games.,Прийшов інспектор! Він перевірить кілька ігор.,Пришёл инспектор! Он проверит несколько игр.
-MSG_INSPECTOR_FINE,"Inspector: %s pays too little. Fine %s, payout reset.","Інспектор: %s віддає замало. Штраф %s, віддачу скинуто.","Инспектор: %s отдаёт слишком мало. Штраф %s, отдача сброшена."
-MSG_INSPECTOR_OK,The inspector left satisfied. Reputation up!,Інспектор пішов задоволеним. Репутація зросла!,Инспектор ушёл довольным. Репутация выросла!
 FLOAT_INSPECT_OK,Checked ✓,Перевірено ✓,Проверено ✓
 FLOAT_FINE,Fine %s,Штраф %s,Штраф %s
 FLOAT_RIGGED,Rigged!,Підкручено!,Подкручено!
 FLOAT_CHEATER,Cheater caught!,Шахрая спіймано!,Шулер пойман!
-MSG_CHEATER_CAUGHT,Security caught a cheater and took back %s.,Охорона спіймала шахрая й забрала %s.,Охрана поймала шулера и забрала %s.
-MSG_HIGH_ROLLER,A high roller walked in with %s!,Прийшов хайролер із %s!,Пришёл хайроллер с %s!
 REPORT_FINES,Inspector fines,Штрафи інспектора,Штрафы инспектора
 REPORT_CAUGHT,Cheaters caught,Спіймано шахраїв,Поймано шулеров
 REPORT_CHEAT_LOSS,Cheaters got away with,Шахраї винесли,Шулеры унесли
@@ -165,6 +147,44 @@ EVT_HALL_OPENED,Hall %d is open!,Зал %d відкрито!,Зал %d откр�
 EVT_HALL_STATS,%d m² · rent is now %s per day,%d м² · оренда тепер %s на день,%d м² · аренда теперь %s в день
 EVT_HALL_OPENED_HINT,Click the hall to choose its theme,"Натисніть на зал, щоб обрати оформлення","Нажмите на зал, чтобы выбрать оформление"
 EVT_HALL_EXPANDED,Hall %d expanded,Зал %d розширено,Зал %d расширен
+EVT_WELCOME_TITLE,Welcome to your casino!,Ласкаво просимо до казино!,Добро пожаловать в казино!
+EVT_WELCOME,Place machines and decor to attract guests.,"Ставте автомати й декор, щоб приваблювати гостей.","Ставьте автоматы и декор, чтобы привлечь гостей."
+EVT_NO_MONEY_TITLE,Not enough money,Недостатньо грошей,Недостаточно денег
+EVT_NO_MONEY,"It costs %s, you have %s","Коштує %s, у вас %s","Стоит %s, у вас %s"
+EVT_DEBT_TITLE,You're in debt,Ви в боргах,Вы в долгах
+EVT_DEBT,Balance %s. Sell something or wait for guests.,Баланс %s. Продайте щось або дочекайтеся гостей.,Баланс %s. Продайте что-нибудь или дождитесь гостей.
+EVT_CHEAT_TITLE,Dev mode,Режим розробника,Режим разработчика
+EVT_THEME_SET_TITLE,Hall %d: new look,Зал %d: новий вигляд,Зал %d: новый облик
+EVT_THEME_SET,Place %d themed items in the hall to unlock its bonus,"Поставте в зал %d предмети теми, щоб увімкнути бонус","Поставьте в зал %d предмета темы, чтобы включить бонус"
+EVT_THEME_ON_TITLE,Hall %d: theme bonus is on,Зал %d: бонус теми діє,Зал %d: бонус темы работает
+EVT_THEME_ON_VIP,VIP hall: bets x2 and only rich guests,VIP-зал: ставки x2 і лише заможні гості,VIP-зал: ставки x2 и только состоятельные гости
+EVT_THEME_ON_RETRO,Retro hall: students love it,Ретро-зал: студенти в захваті,Ретро-зал: студенты в восторге
+EVT_THEME_ON_ORIENTAL,Oriental hall: guests stay longer,Східний зал: гості грають довше,Восточный зал: гости играют дольше
+EVT_THEME_OFF_TITLE,Hall %d: theme bonus is off,Зал %d: бонус теми зник,Зал %d: бонус темы пропал
+EVT_THEME_OFF,"Not enough themed items, %d needed","Замало предметів теми, потрібно %d","Не хватает предметов темы, нужно %d"
+EVT_CANT_SELL_TITLE,Can't be sold,Не можна продати,Нельзя продать
+EVT_CANT_ROTATE_TITLE,Can't turn it,Не повернути,Не повернуть
+EVT_DAY_DONE_TITLE,%s is over,%s: день завершено,%s: день закрыт
+EVT_DAY_PROFIT,Profit %s,Прибуток %s,Прибыль %s
+EVT_DAY_GUESTS,Guests: %d,Гостей: %d,Гостей: %d
+EVT_LAST_CALL_TITLE,Last call!,Останній захід!,Последний заход!
+EVT_LAST_CALL,The casino is closing: no new guests tonight,Казино зачиняється: нових гостей сьогодні не буде,Казино закрывается: новых гостей сегодня не будет
+EVT_HIGH_ROLLER_TITLE,A high roller walked in,Прийшов хайролер,Пришёл хайроллер
+EVT_HIGH_ROLLER,Wallet: %s,У гаманці %s,В кошельке %s
+EVT_HIGH_ROLLER_HINT,Plays big and looks for a free seat,Ставить по-крупному й шукає вільне місце,Ставит по-крупному и ищет свободное место
+EVT_JACKPOT_TITLE,JACKPOT!,ДЖЕКПОТ!,ДЖЕКПОТ!
+EVT_JACKPOT,A guest won %s,Гість виграв %s,Гость выиграл %s
+EVT_CHEATER_TITLE,Cheater caught,Шахрая спіймано,Шулер пойман
+EVT_CHEATER,Security took back %s,Охорона забрала %s,Охрана забрала %s
+EVT_REP_UP,Reputation +%s,Репутація +%s,Репутация +%s
+EVT_REP_DOWN,Reputation -%s,Репутація -%s,Репутация -%s
+EVT_INSPECTOR_TITLE,The inspector came in,Прийшов інспектор,Пришёл инспектор
+EVT_INSPECTOR,Will check a few games,Перевірить кілька ігор,Проверит несколько игр
+EVT_INSPECTOR_HINT,Payout below %d%% means a fine,Віддача нижче %d%% — штраф,Отдача ниже %d%% — штраф
+EVT_FINE_TITLE,Fine %s,Штраф %s,Штраф %s
+EVT_FINE,"%s pays too little, payout reset","%s віддає замало, віддачу скинуто","%s отдаёт слишком мало, отдача сброшена"
+EVT_INSPECTOR_OK_TITLE,Inspection passed,Перевірку пройдено,Проверка пройдена
+EVT_INSPECTOR_OK,The inspector left satisfied,Інспектор пішов задоволеним,Инспектор ушёл довольным
 FLOAT_NO_SEATS,No free seats!,Немає місць!,Нет мест!
 HUD_MENU,Menu,Меню,Меню
 MENU_TITLE,Menu,Меню,Меню
@@ -183,7 +203,7 @@ HELP_KEY_LMB,LMB,ЛКМ,ЛКМ
 HELP_KEY_HOLD,Hold LMB and drag,Затиснути ЛКМ і тягнути,Зажать ЛКМ и тянуть
 HELP_KEY_DOUBLE,Double click,Подвійний клік,Двойной клик
 HELP_KEY_CLICK_HALL,Click floor or wall,Клік по підлозі чи стіні,Клик по полу или стене
-HELP_KEY_CLICK_PLOT,"Click the ""For sale"" plot","Клік по ділянці «Продається»","Клик по участку «Продаётся»"
+HELP_KEY_CLICK_PLOT,"Click the ""For sale"" plot",Клік по ділянці «Продається»,Клик по участку «Продаётся»
 HELP_KEY_SPACE,Space,Пробіл,Пробел
 HELP_CAM_MOVE,move,рух,движение
 HELP_CAM_ROTATE,rotate,поворот,поворот
@@ -194,7 +214,7 @@ HELP_OBJ_DRAG,move an object,перемістити об'єкт,перемест
 HELP_OBJ_PICK,pick up to move,взяти для переміщення,взять для перемещения
 HELP_OBJ_ROTATE,rotate,повернути,повернуть
 HELP_OBJ_MOVE,move the selected one,перемістити вибраний,переместить выбранный
-HELP_OBJ_SELL,sell (50% back),"продати (повернення 50%)","продать (возврат 50%)"
+HELP_OBJ_SELL,sell (50% back),продати (повернення 50%),продать (возврат 50%)
 HELP_HALL_PANEL,"hall menu: theme, expansion","меню залу: оформлення, розширення","меню зала: оформление, расширение"
 HELP_HALL_BUY,buy a new hall,купити новий зал,купить новый зал
 HELP_GAME_PAUSE,pause,пауза,пауза

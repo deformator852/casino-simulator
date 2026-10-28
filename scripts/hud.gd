@@ -1,7 +1,7 @@
 class_name Hud
 extends CanvasLayer
 ## All 2D UI, built in code: stats bar, build menu with model previews,
-## info panel, toasts and the pause/settings menu. Texts are translation keys.
+## info panel, notification cards and the pause/settings menu. Texts are translation keys.
 
 signal build_requested(item_id: String)
 signal speed_requested(scale: float)
@@ -33,11 +33,15 @@ const THEME_PREVIEW_ITEMS := {
 }
 ## Event cards (left column) and the hall opening banner.
 const EVENT_WIDTH := 340.0
-const EVENT_MAX := 4
+const EVENT_MAX := 5
 const PORTRAIT_SIZE := Vector2i(96, 96)
 const HALL_PICTURE_SIZE := Vector2i(320, 180)
 const BANNER_TIME := 2.0
 const PANEL_DARK := Color(0.07, 0.06, 0.09, 0.94)
+## Portraits for cards ("guest:<key>"): key, character model, animation pose.
+const PORTRAITS := [["36", "36", "_Sad"], ["75", "75", "_Sad"], ["75:happy", "75", "_Happy"],
+	["inspector", "1_Cashier", "_TalkGestureActive"], ["inspector:happy", "1_Cashier", "_Clap"],
+	["security", "18_Security", "_Security_Call"]]
 ## "How to play" page of the menu: columns of [section title, [[keys, action], ...]].
 ## All texts are translation keys; plain key names like "WASD" translate to themselves.
 const HELP := [
@@ -98,10 +102,10 @@ var _info_move: Button
 var _info_sell_price := 0
 var _info_rtp_row: HBoxContainer
 var _info_rtp: Label
-var _toasts: VBoxContainer
 var _events: VBoxContainer
+## Notification key -> its card (see notify()).
+var _cards := {}
 ## The "no free seats" card while it is shown: {slot, card, count, ...}, see notify_guest_lost().
-var _lost_card := {}
 var _banner: Control
 var _banner_tween: Tween
 ## Rendered guest faces by character model id, and the hall picture for hall events.
@@ -167,16 +171,6 @@ func _ready() -> void:
 	_build_top_bar(root)
 	_build_bottom_bar(root)
 	_build_info_panel(root)
-
-	_toasts = VBoxContainer.new()
-	_toasts.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_toasts.offset_top = 64
-	# Leave room for the info panel on the right.
-	_toasts.offset_left = 310
-	_toasts.offset_right = -310
-	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toasts.add_theme_constant_override("separation", 6)
-	root.add_child(_toasts)
 
 	_events = VBoxContainer.new()
 	_events.position = Vector2(12, 68)
@@ -326,57 +320,38 @@ func hide_info() -> void:
 	_info.visible = false
 
 
-## Short message in a pill at the top of the screen; `color` marks its kind.
-func toast(text: String, color := GOLD, duration := 2.5) -> void:
-	var pill := PanelContainer.new()
-	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(PANEL_DARK, 0.88)
-	sb.border_color = Color(color, 0.85)
-	sb.border_width_bottom = 2
-	sb.set_corner_radius_all(16)
-	sb.content_margin_left = 14
-	sb.content_margin_right = 18
-	sb.content_margin_top = 5
-	sb.content_margin_bottom = 6
-	pill.add_theme_stylebox_override("panel", sb)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	pill.add_child(row)
-	row.add_child(_dot(color, 10))
-	var l := _label(row, 18, TEXT)
-	l.text = text
-	_toasts.add_child(pill)
-	pill.modulate.a = 0.0
-	var tw := pill.create_tween().set_ignore_time_scale(true)
-	tw.tween_property(pill, "modulate:a", 1.0, 0.2)
-	tw.tween_interval(duration)
-	tw.tween_property(pill, "modulate:a", 0.0, 0.4)
-	tw.tween_callback(pill.queue_free)
-	if _toasts.get_child_count() > 5:
-		_toasts.get_child(0).queue_free()
+## Card notification in the left column. `picture` is a picture spec (see
+## _picture_texture() and _picture_glyph()). A repeat of the same `key` while its
+## card is shown updates that card and counts up its badge instead of adding one.
+func notify(key: String, accent: Color, picture: String, title: String, body: String, hint := "", duration := 3.0) -> Dictionary:
+	var c: Dictionary = _cards.get(key, {})
+	if c.is_empty() or not is_instance_valid(c.slot) or c.closing:
+		c = _event_card(accent, picture, duration)
+		c.count = 0
+		_cards[key] = c
+	else:
+		_restart_event(c)
+		_pop(c.badge)
+		var pic := c.picture as TextureRect
+		if pic and _picture_texture(picture):
+			pic.texture = _picture_texture(picture)
+	c.count += 1
+	(c.title as Label).text = title
+	(c.body as Label).text = body
+	(c.hint as Label).text = hint
+	(c.hint as Label).visible = hint != ""
+	(c.badge as Control).visible = c.count > 1
+	(c.badge.get_child(0) as Label).text = "×%d" % c.count
+	return c
 
 
 ## A guest left without a free seat. While the card is shown, further losses
 ## update it (counter, total reputation loss) instead of adding new cards.
 func notify_guest_lost(model_id: String, rep_loss: float) -> void:
-	var c := _lost_card
-	if c.is_empty() or not is_instance_valid(c.slot) or c.closing:
-		c = _event_card(RED, _portraits.get(model_id), tr("EVT_NO_SEAT_TITLE"), 4.5)
-		c.count = 0
-		c.rep = 0.0
-		_lost_card = c
-	else:
-		_restart_event(c)
-		_pop(c.badge)
-		(c.picture as TextureRect).texture = _portraits.get(model_id)
-	c.count += 1
-	c.rep += rep_loss
+	var c := notify("no_seat", RED, "guest:" + model_id, tr("EVT_NO_SEAT_TITLE"), "", "-", 4.5)
+	c.rep = c.get("rep", 0.0) + rep_loss
 	(c.body as Label).text = tr("EVT_NO_SEAT_ONE") if c.count == 1 else tr("EVT_NO_SEAT_MANY") % c.count
 	(c.hint as Label).text = tr("EVT_NO_SEAT_HINT") % String.num(c.rep, 1)
-	(c.badge as Control).visible = c.count > 1
-	(c.badge.get_child(0) as Label).text = "×%d" % c.count
 
 
 ## A new hall was bought: a banner in the middle of the screen.
@@ -493,14 +468,12 @@ func _input(event: InputEvent) -> void:
 
 ## A hall got bigger: a card with the new casino area and rent.
 func notify_hall_expanded(number: int, area: int, rent: int) -> void:
-	var c := _event_card(GOLD, _hall_picture, tr("EVT_HALL_EXPANDED") % number, 3.5)
-	(c.body as Label).text = tr("MSG_EXPANDED") % [area, money_str(rent)]
-	(c.hint as Label).visible = false
+	notify("hall_expanded", GOLD, "hall", tr("EVT_HALL_EXPANDED") % number, tr("MSG_EXPANDED") % [area, money_str(rent)], "", 3.5)
 
 
 ## Card in the left column: picture, title, text and a hint line, with a bar
 ## running down until it hides. Returns its parts for updates.
-func _event_card(accent: Color, picture: Texture2D, title: String, duration: float) -> Dictionary:
+func _event_card(accent: Color, picture: String, duration: float) -> Dictionary:
 	while _events.get_child_count() >= EVENT_MAX:
 		var old := _events.get_child(0)
 		_events.remove_child(old)
@@ -533,8 +506,12 @@ func _event_card(accent: Color, picture: Texture2D, title: String, duration: flo
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	col.add_child(row)
-	var wide := picture != null and picture.get_width() > picture.get_height()
-	var frame := _rounded_picture(picture, Vector2(104, 60) if wide else Vector2(64, 64), 8 if wide else 32, accent)
+	var glyph := _picture_glyph(picture, accent)
+	var wide := glyph == null and not picture.begins_with("guest:")
+	var frame := _rounded_picture(_picture_texture(picture), Vector2(104, 60) if wide else Vector2(64, 64), 8 if wide else 32, accent)
+	if glyph:
+		frame.get_child(0).free()
+		frame.add_child(glyph)
 	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(frame)
 	var text := VBoxContainer.new()
@@ -543,7 +520,7 @@ func _event_card(accent: Color, picture: Texture2D, title: String, duration: flo
 	row.add_child(text)
 	var title_label := _label(text, 17, accent)
 	title_label.add_theme_font_override("font", _title_font)
-	title_label.text = title
+	title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var body := _label(text, 14, TEXT)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var hint := _label(text, 13, HINT)
@@ -570,8 +547,8 @@ func _event_card(accent: Color, picture: Texture2D, title: String, duration: flo
 	badge.pivot_offset = Vector2(20, 11)
 	slot.add_child(badge)
 
-	var c := {"slot": slot, "card": card, "picture": frame.get_child(0), "body": body, "hint": hint,
-		"bar": bar, "badge": badge, "duration": duration, "closing": false, "tween": null}
+	var c := {"slot": slot, "card": card, "picture": frame.get_child(0), "spec": picture, "title": title_label,
+		"body": body, "hint": hint, "bar": bar, "badge": badge, "duration": duration, "closing": false, "tween": null}
 	card.position.x = -EVENT_WIDTH - 20
 	var tw := card.create_tween().set_ignore_time_scale(true)
 	tw.tween_property(card, "position:x", 0.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -623,6 +600,39 @@ func _rounded_picture(texture: Texture2D, picture_size: Vector2, radius: int, ac
 	return frame
 
 
+## Picture of a card: "hall", "guest:<portrait>", "item:<id>" or "theme:<id>";
+## null while it is not rendered yet (see _render_thumbnails()) or for drawn icons.
+func _picture_texture(spec: String) -> Texture2D:
+	var kind := spec.get_slice(":", 0)
+	var id := spec.trim_prefix(kind + ":")
+	match kind:
+		"hall":
+			return _hall_picture
+		"guest":
+			return _portraits.get(id)
+		"item":
+			return (_item_buttons[id] as Button).icon if _item_buttons.has(id) else _hall_picture
+		"theme":
+			return (_hall_theme_buttons[id] as Button).icon if _hall_theme_buttons.has(id) else _hall_picture
+	return null
+
+
+## Drawn icon of a card: "coin", "clock" or "day:<weekday>"; null for pictures.
+func _picture_glyph(spec: String, accent: Color) -> Glyph:
+	var kind := spec.get_slice(":", 0)
+	if kind not in ["coin", "clock", "day"]:
+		return null
+	var g := Glyph.new()
+	g.kind = kind
+	g.color = accent
+	g.font = _title_font
+	if kind == "day":
+		g.text = tr("WEEKDAY_" + spec.get_slice(":", 1))
+	g.custom_minimum_size = Vector2(64, 64)
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return g
+
+
 func _dot(color: Color, diameter: int) -> Control:
 	var dot := Panel.new()
 	var sb := StyleBoxFlat.new()
@@ -633,6 +643,46 @@ func _dot(color: Color, diameter: int) -> Control:
 	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return dot
+
+
+## Icon for cards without a picture: a coin, a clock or a calendar page.
+class Glyph extends Control:
+	var kind := ""
+	var text := ""
+	var color := Color.WHITE
+	var font: Font
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.5
+		match kind:
+			"coin":
+				draw_circle(c, r * 0.62, color.darkened(0.2))
+				draw_circle(c, r * 0.5, color)
+				draw_arc(c, r * 0.42, 0.0, TAU, 32, color.lightened(0.4), 1.5, true)
+				_text("$", 26, color.darkened(0.6))
+			"clock":
+				draw_circle(c, r * 0.6, Color(color, 0.18))
+				draw_arc(c, r * 0.6, 0.0, TAU, 40, color, 4.0, true)
+				for i in 12:
+					var d := Vector2.from_angle(TAU * i / 12.0)
+					draw_line(c + d * r * 0.46, c + d * r * 0.52, color, 2.0, true)
+				draw_line(c, c + Vector2(0, -r * 0.4), color, 4.0, true)
+				draw_line(c, c + Vector2(r * 0.28, r * 0.08), color, 4.0, true)
+				draw_circle(c, 3.5, color)
+			"day":
+				var page := Rect2(c - Vector2(r * 0.6, r * 0.56), Vector2(r * 1.2, r * 1.16))
+				draw_rect(page, Color(0.96, 0.93, 0.86))
+				draw_rect(Rect2(page.position, Vector2(page.size.x, r * 0.34)), color)
+				for x in [0.3, 0.7]:
+					var ring := page.position + Vector2(page.size.x * x, 0)
+					draw_line(ring - Vector2(0, 5), ring + Vector2(0, 5), Color(0.2, 0.2, 0.24), 3.0, true)
+				_text(text, 19, Color(0.15, 0.13, 0.16), r * 0.17)
+
+	func _text(t: String, font_size: int, col: Color, shift := 0.0) -> void:
+		var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var base := size.y * 0.5 + shift + (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
+		draw_string(font, Vector2((size.x - w) * 0.5, base), t, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, col)
 
 
 ## Soft gold rays behind the hall opening banner.
@@ -1330,16 +1380,16 @@ func _render_thumbnails() -> void:
 	cam.fov = 30.0
 	vp.add_child(cam)
 
-	# Event pictures: sad guest faces and a hall with an opening ribbon.
+	# Card pictures: guest portraits and a hall with an opening ribbon.
 	vp.size = PORTRAIT_SIZE
-	for model_id: String in ["36", "75"]:
-		var guest := (load(Catalog.CHAR_DIR + model_id + ".glb") as PackedScene).instantiate() as Node3D
+	for p: Array in PORTRAITS:
+		var guest := (load(Catalog.CHAR_DIR + p[1] + ".glb") as PackedScene).instantiate() as Node3D
 		vp.add_child(guest)
 		var ap := CharUtil.get_player(guest)
-		var sad := CharUtil.find_anim(ap, "_Sad")
-		if sad != &"":
-			ap.play(sad)
-			ap.seek(ap.get_animation(sad).length * 0.45, true)
+		var pose := CharUtil.find_anim(ap, p[2])
+		if pose != &"":
+			ap.play(pose)
+			ap.seek(ap.get_animation(pose).length * 0.45, true)
 			ap.pause()
 		await get_tree().process_frame
 		var head := Vector3(0, _bounds(guest).end.y - 0.24, 0)
@@ -1347,7 +1397,7 @@ func _render_thumbnails() -> void:
 		cam.look_at(head)
 		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 		await RenderingServer.frame_post_draw
-		_portraits[model_id] = ImageTexture.create_from_image(vp.get_texture().get_image())
+		_portraits[p[0]] = ImageTexture.create_from_image(vp.get_texture().get_image())
 		guest.free()
 	vp.size = HALL_PICTURE_SIZE
 	var hall := _theme_room("")
@@ -1391,6 +1441,10 @@ func _render_thumbnails() -> void:
 		room.free()
 
 	vp.queue_free()
+	# Cards shown before their pictures were ready (the welcome one).
+	for c: Dictionary in _cards.values():
+		if is_instance_valid(c.slot) and c.picture is TextureRect and c.picture.texture == null:
+			(c.picture as TextureRect).texture = _picture_texture(c.spec)
 
 
 ## Red ribbon with a bow between two gold posts across the open side of a preview hall.
