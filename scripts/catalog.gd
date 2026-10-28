@@ -26,7 +26,7 @@ const ITEMS := {
 			{"m": "Chair_06", "pos": Vector3(0, 0, 0.2), "yaw": PI},
 		],
 		"seats": [{"pos": Vector3(0, 0, 0.2), "yaw": PI, "access": Vector2i(0, 2), "anim": "_Slot_Sitting"}],
-		"game": {"type": "slot", "bet": [10, 30], "time": 3.5, "rtp": 0.85},
+		"game": {"type": "slot", "bet": [15, 50], "time": 3.5, "rtp": 0.85},
 	},
 	"slot_deluxe": {
 		"name": "ITEM_SLOT_DELUXE", "category": "game", "price": 1500, "upkeep": 40, "attract": 4,
@@ -37,7 +37,7 @@ const ITEMS := {
 			{"m": "Chair_06", "pos": Vector3(0, 0, 0.2), "yaw": PI},
 		],
 		"seats": [{"pos": Vector3(0, 0, 0.2), "yaw": PI, "access": Vector2i(0, 2), "anim": "_Slot_Sitting"}],
-		"game": {"type": "slot", "bet": [25, 75], "time": 3.5, "rtp": 0.88},
+		"game": {"type": "slot", "bet": [60, 200], "time": 3.5, "rtp": 0.88},
 	},
 	"slot_aqua": {
 		"name": "ITEM_SLOT_AQUA", "category": "game", "price": 3000, "upkeep": 60, "attract": 7,
@@ -48,7 +48,7 @@ const ITEMS := {
 			{"m": "Chair_06", "pos": Vector3(0, 0, 0.2), "yaw": PI},
 		],
 		"seats": [{"pos": Vector3(0, 0, 0.2), "yaw": PI, "access": Vector2i(0, 2), "anim": "_Slot_Sitting"}],
-		"game": {"type": "slot", "bet": [50, 150], "time": 4.0, "rtp": 0.90},
+		"game": {"type": "slot", "bet": [140, 460], "time": 3.5, "rtp": 0.88},
 	},
 	"card_table": {
 		"name": "ITEM_CARD_TABLE", "category": "game", "price": 5000, "upkeep": 150, "attract": 9,
@@ -72,7 +72,7 @@ const ITEMS := {
 			{"pos": Vector3(0, 0, 1.05), "yaw": PI, "access": Vector2i(1, 4), "anim": "_Slot_Sitting"},
 			{"pos": Vector3(0.95, 0, 1.05), "yaw": PI, "access": Vector2i(2, 4), "anim": "_Slot_Sitting"},
 		],
-		"game": {"type": "cards", "bet": [40, 120], "time": 6.0, "rtp": 0.90},
+		"game": {"type": "cards", "bet": [80, 280], "time": 6.0, "rtp": 0.90},
 	},
 	# Table games built in GameModels ("g" parts). "pays" is a list of
 	# [chance, multiplier]; chances are rescaled so the table returns "rtp".
@@ -90,7 +90,7 @@ const ITEMS := {
 			{"pos": Vector3(-0.5, 0, 0.55), "yaw": PI, "access": Vector2i(0, 2), "anim": "_Slot_Sitting"},
 			{"pos": Vector3(0.5, 0, 0.55), "yaw": PI, "access": Vector2i(1, 2), "anim": "_Slot_Sitting"},
 		],
-		"game": {"type": "table", "bet": [10, 50], "time": 6.0, "rtp": 0.88,
+		"game": {"type": "table", "bet": [40, 160], "time": 5.0, "rtp": 0.88,
 			"pays": [[0.40, 2], [0.08, 5], [0.015, 20], [0.002, 40]], "fx": "wheel_z", "reveal": 2.6},
 	},
 	"dice_table": {
@@ -109,7 +109,7 @@ const ITEMS := {
 			{"pos": Vector3(0, 0, 1.05), "yaw": PI, "access": Vector2i(1, 4), "anim": "_Slot_Sitting"},
 			{"pos": Vector3(0.95, 0, 1.05), "yaw": PI, "access": Vector2i(2, 4), "anim": "_Slot_Sitting"},
 		],
-		"game": {"type": "table", "bet": [20, 80], "time": 5.0, "rtp": 0.90,
+		"game": {"type": "table", "bet": [50, 170], "time": 5.0, "rtp": 0.90,
 			"pays": [[0.44, 2], [0.03, 8]], "fx": "dice", "reveal": 1.0},
 	},
 	"roulette": {
@@ -128,7 +128,7 @@ const ITEMS := {
 			{"pos": Vector3(0, 0, 1.05), "yaw": PI, "access": Vector2i(1, 4), "anim": "_Slot_Sitting"},
 			{"pos": Vector3(0.95, 0, 1.05), "yaw": PI, "access": Vector2i(2, 4), "anim": "_Slot_Sitting"},
 		],
-		"game": {"type": "table", "bet": [30, 100], "time": 7.0, "rtp": 0.92,
+		"game": {"type": "table", "bet": [100, 440], "time": 6.0, "rtp": 0.92,
 			"pays": [[18.0 / 37.0, 2], [1.0 / 37.0, 36]], "fx": "roulette", "reveal": 2.2},
 	},
 	# Standing games from Poly Pizza (CC BY 3.0, see assets/polypizza/CREDITS.txt).
@@ -139,7 +139,7 @@ const ITEMS := {
 		"size": Vector2i(1, 2),
 		"parts": [{"pp": "arcade_machine", "pos": Vector3(0, 0, -0.35), "yaw": -PI * 0.5, "scale": Vector3.ONE * 0.8}],
 		"seats": [{"pos": Vector3(0, 0, 0.55), "yaw": PI, "access": Vector2i(0, 2), "anim": "_TalkGestureActive"}],
-		"game": {"type": "table", "bet": [5, 25], "time": 6.0, "rtp": 0.87, "pays": [[0.30, 2], [0.04, 5]]},
+		"game": {"type": "table", "bet": [15, 80], "time": 4.0, "rtp": 0.85, "pays": [[0.30, 2], [0.04, 5]]},
 	},
 	"fortune_teller": {
 		"tags": ["retro"],
@@ -148,7 +148,7 @@ const ITEMS := {
 		"size": Vector2i(1, 2),
 		"parts": [{"pp": "fortune_teller", "pos": Vector3(0, 1.7, -0.5), "scale": Vector3.ONE * 2.0}],
 		"seats": [{"pos": Vector3(0, 0, 0.55), "yaw": PI, "access": Vector2i(0, 2), "anim": "_TalkGestureListen"}],
-		"game": {"type": "table", "bet": [10, 40], "time": 7.0, "rtp": 0.85, "pays": [[0.25, 2], [0.05, 6]], "reveal": 1.0},
+		"game": {"type": "table", "bet": [40, 240], "time": 5.0, "rtp": 0.85, "pays": [[0.25, 2], [0.05, 6]], "reveal": 1.0},
 	},
 	"dart_game": {
 		"tags": ["retro"],
@@ -160,7 +160,7 @@ const ITEMS := {
 			{"pos": Vector3(-0.5, 0, 1.0), "yaw": PI, "access": Vector2i(0, 3), "anim": "_TalkGestureActive"},
 			{"pos": Vector3(0.5, 0, 1.0), "yaw": PI, "access": Vector2i(1, 3), "anim": "_TalkGestureActive"},
 		],
-		"game": {"type": "table", "bet": [10, 40], "time": 5.0, "rtp": 0.88, "pays": [[0.40, 2], [0.02, 10]]},
+		"game": {"type": "table", "bet": [15, 110], "time": 5.0, "rtp": 0.88, "pays": [[0.40, 2], [0.02, 10]]},
 	},
 	"pool_table": {
 		"tags": ["retro"],
@@ -172,7 +172,7 @@ const ITEMS := {
 			{"pos": Vector3(0.3, 0, 0.95), "yaw": PI, "access": Vector2i(1, 2), "anim": "_TalkGestureActive"},
 			{"pos": Vector3(-0.3, 0, -0.95), "yaw": 0.0, "access": Vector2i(1, -1), "anim": "_TalkGestureListen"},
 		],
-		"game": {"type": "table", "bet": [20, 60], "time": 9.0, "rtp": 0.90, "pays": [[0.45, 2]]},
+		"game": {"type": "table", "bet": [50, 240], "time": 6.0, "rtp": 0.88, "pays": [[0.45, 2]]},
 	},
 	"plant": {
 		"name": "ITEM_PLANT", "category": "decor", "price": 300, "upkeep": 0, "attract": 3,

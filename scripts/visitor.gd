@@ -12,11 +12,11 @@ const MODELS := ["36", "75"]
 ## kind -> wallet range, rounds range, models. Bets and seat choice depend on the
 ## kind too (see Main.pick_seat and _bet()).
 const KINDS := {
-	"tourist": {"wallet": [80, 500], "rounds": [15, 60], "models": ["36", "75"]},
-	"student": {"wallet": [40, 120], "rounds": [10, 25], "models": ["36", "75"]},
-	"regular": {"wallet": [150, 400], "rounds": [30, 70], "models": ["36", "75"]},
-	"high_roller": {"wallet": [3000, 8000], "rounds": [20, 40], "models": ["75"]},
-	"cheater": {"wallet": [200, 600], "rounds": [15, 40], "models": ["36", "75"]},
+	"tourist": {"wallet": [130, 800], "rounds": [15, 60], "models": ["36", "75"]},
+	"student": {"wallet": [60, 200], "rounds": [10, 25], "models": ["36", "75"]},
+	"regular": {"wallet": [240, 650], "rounds": [30, 70], "models": ["36", "75"]},
+	"high_roller": {"wallet": [5000, 13000], "rounds": [20, 40], "models": ["75"]},
+	"cheater": {"wallet": [320, 960], "rounds": [15, 40], "models": ["36", "75"]},
 	"inspector": {"wallet": [0, 0], "rounds": [0, 0], "models": ["1_Cashier"]},
 }
 ## Seconds the inspector spends at each game.
@@ -185,18 +185,6 @@ func _go_home() -> void:
 func _despawn() -> void:
 	main.visitor_left(self)
 	queue_free()
-
-
-## Closing time: finish the current round, then head for the exit.
-func last_call() -> void:
-	rounds_left = -1 if kind == "inspector" else 0
-
-
-## The casino closed for the night: leave at once.
-func leave_now() -> void:
-	_release_seat()
-	_target = null
-	_despawn()
 
 
 ## Called by the target when it is sold while reserved or in use.

@@ -86,7 +86,7 @@ REPORT_LOST_TIP,Some guests found no free seat. Add more games!,Деяким г�
 REPORT_NEXT,Start the next week,Почати наступний тиждень,Начать следующую неделю
 REPORT_STAY,Stay in the casino,Залишитися в казино,Остаться в казино
 HUD_START_WEEK,Start week %d,Почати тиждень %d,Начать неделю %d
-HUD_START_WEEK_TIP,"The casino is closed between weeks: rearrange it, then start the next week (Space)",Між тижнями казино зачинене: облаштуйте його й почніть наступний тиждень (Пробіл),Между неделями казино закрыто: обустройте его и начните следующую неделю (Пробел)
+HUD_START_WEEK_TIP,"The game is paused between weeks: rearrange the casino, then start the next week (Space)",Між тижнями гра на паузі: облаштуйте казино й почніть наступний тиждень (Пробіл),Между неделями игра на паузе: обустройте казино и начните следующую неделю (Пробел)
 REPORT_NEXT_IN,Start the next week (%d),Почати наступний тиждень (%d),Начать следующую неделю (%d)
 REPORT_AUTO,Go to the next week automatically,Переходити до наступного тижня автоматично,Переходить к следующей неделе автоматически
 ITEM_RECORD_PLAYER,Record Player,Програвач,Проигрыватель
@@ -164,11 +164,9 @@ EVT_THEME_OFF_TITLE,Hall %d: theme bonus is off,Зал %d: бонус теми �
 EVT_THEME_OFF,"Not enough themed items, %d needed","Замало предметів теми, потрібно %d","Не хватает предметов темы, нужно %d"
 EVT_CANT_SELL_TITLE,Can't be sold,Не можна продати,Нельзя продать
 EVT_CANT_ROTATE_TITLE,Can't turn it,Не повернути,Не повернуть
-EVT_DAY_DONE_TITLE,%s is over,%s: день завершено,%s: день закрыт
+EVT_DAY_DONE_TITLE,%s: day results,%s: підсумки дня,%s: итоги дня
 EVT_DAY_PROFIT,Profit %s,Прибуток %s,Прибыль %s
 EVT_DAY_GUESTS,Guests: %d,Гостей: %d,Гостей: %d
-EVT_LAST_CALL_TITLE,Last call!,Останній захід!,Последний заход!
-EVT_LAST_CALL,The casino is closing: no new guests tonight,Казино зачиняється: нових гостей сьогодні не буде,Казино закрывается: новых гостей сегодня не будет
 EVT_HIGH_ROLLER_TITLE,A high roller walked in,Прийшов хайролер,Пришёл хайроллер
 EVT_HIGH_ROLLER,Wallet: %s,У гаманці %s,В кошельке %s
 EVT_HIGH_ROLLER_HINT,Plays big and looks for a free seat,Ставить по-крупному й шукає вільне місце,Ставит по-крупному и ищет свободное место

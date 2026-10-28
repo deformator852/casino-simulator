@@ -12,7 +12,7 @@ const W := 12
 const H := 12
 ## Hall expansion: cells added per step, limits and prices.
 const EXPAND_STEP := 3
-const MAX_HALL_SIZE := Vector2i(18, 18)
+const MAX_HALL_SIZE := Vector2i(27, 27)
 const MAX_HALLS := 8
 const NEW_HALL_WIDTH := 10
 ## Rows of the doorway between neighbouring halls.
@@ -23,6 +23,8 @@ const RTP_MIN := 0.6
 const RTP_MAX := 0.98
 const RTP_STEP := 0.02
 const LEGAL_RTP := 0.8
+## Inspector visits per week: from, to (inspection-day events count too).
+const INSPECTIONS_PER_WEEK := [2, 3]
 const INSPECTOR_FINE := 1500
 ## Hall themes: price to redecorate and tagged items needed for the bonus.
 const THEME_PRICE := 3000
@@ -46,10 +48,16 @@ const DAY_LENGTH := 240.0
 const WEEK_DAYS := 7
 ## Part of the day after which the doors close: no new guests, the others
 ## finish their round and leave; whoever is left goes home at the end of the day.
-const LAST_CALL := 0.94
 const RENT := 100
 ## Reputation lost for each guest who leaves without a free seat.
 const LOST_GUEST_REP := 0.5
+## Guests come slower once there are more of them than CROWD_FROM per seat:
+## each extra guest per seat stretches the wait for the next one by CROWD_SLOWDOWN.
+const CROWD_FROM := 1.1
+const CROWD_SLOWDOWN := 3.0
+## Guest flow over the day: 1 ± RUSH, peaking at RUSH_HOUR.
+const RUSH := 0.8
+const RUSH_HOUR := 22.0
 const START_MONEY := 6000
 const WALL_HEIGHT := 3.0
 ## Temporary: logs object drags to the console/log while the controls are being tuned.
@@ -69,6 +77,8 @@ var day_time := 0.0
 var today := _empty_stats()
 ## Event of each day of the current week ("" for an ordinary day), see DayEvents.
 var week_events: Array[String] = DayEvents.plan_week(1)
+## Days of this week (0-based) when the inspector comes, see _plan_inspections().
+var inspection_days: Array[int] = []
 ## Sums of `today` over the current week, plus "expenses"; shown in the week report.
 var week := _empty_stats()
 
@@ -128,7 +138,6 @@ var _speed_before_pause := 1.0
 var _speed_before_report := 1.0
 ## Between weeks: the game is paused until the player starts the next week.
 var _day_break := false
-var _closing := false
 var _rep_at_week_start := 50.0
 var _selected: Placeable
 var _spawn_timer := 2.0
@@ -177,6 +186,7 @@ func _ready() -> void:
 	_cam.set_bounds(_camera_bounds())
 	_place_starter()
 	_hud.notify("welcome", Hud.GOLD, "hall", tr("EVT_WELCOME_TITLE"), tr("EVT_WELCOME"), tr("MSG_HELP_WHERE"), 6.0)
+	_plan_inspections(1)
 	_announce_day()
 
 
@@ -1181,7 +1191,6 @@ func _start_next_day() -> void:
 
 
 func _begin_day() -> void:
-	_closing = false
 	_plan_inspection()
 	_spawn_timer = 1.0
 	if money < 0:
@@ -1192,6 +1201,11 @@ func _begin_day() -> void:
 func _notify_no_money(picture: String, price: int) -> void:
 	_hud.notify("no_money", Hud.RED, picture, tr("EVT_NO_MONEY_TITLE"),
 		tr("EVT_NO_MONEY") % [Hud.money_str(price), Hud.money_str(money)], "", 2.5)
+
+
+## Time of day in hours, 0..24; a day starts at midnight.
+func hour() -> float:
+	return day_time / DAY_LENGTH * 24.0
 
 
 ## Today's event ("" on an ordinary day).
@@ -1460,11 +1474,6 @@ func _end_day() -> void:
 	for o in objects:
 		upkeep += int(o.def.upkeep)
 	money -= upkeep
-	for v in visitors.duplicate():
-		v.leave_now()
-	if _inspector:
-		_inspector.leave_now()
-	_inspector_at = -1.0
 	for k: String in today:
 		week[k] += today[k]
 	week.expenses += upkeep
@@ -1490,6 +1499,7 @@ func _end_day() -> void:
 	report.week = (day - 1) / WEEK_DAYS
 	report.rep_delta = reputation - _rep_at_week_start
 	week_events = DayEvents.plan_week(report.week + 1)
+	_plan_inspections(report.week + 1)
 	report.forecast = week_events
 	_hud.show_day_report(report)
 	_rep_at_week_start = reputation
@@ -1507,26 +1517,20 @@ static func _net(s: Dictionary) -> int:
 
 
 func _update_spawning(delta: float) -> void:
-	if _inspector_at >= 0.0 and day_time >= DAY_LENGTH * _inspector_at and day_time < DAY_LENGTH * LAST_CALL:
+	if _inspector_at >= 0.0 and day_time >= DAY_LENGTH * _inspector_at and _inspector == null:
 		_send_inspector()
-	if day_time >= DAY_LENGTH * LAST_CALL:
-		if not _closing:
-			_closing = true
-			_hud.notify("last_call", Hud.GOLD, "clock", tr("EVT_LAST_CALL_TITLE"), tr("EVT_LAST_CALL"))
-			for v in visitors:
-				v.last_call()
-			if _inspector:
-				_inspector.last_call()
-		return
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0:
 		return
-	# Busier around midnight.
-	var rush := 0.5 + sin(PI * day_time / DAY_LENGTH)
+	# The casino never closes: busiest in the late evening, quiet in the morning.
+	var rush := 1.0 + RUSH * cos(TAU * (hour() - RUSH_HOUR) / 24.0)
 	var flow := DayEvents.spawn_multiplier(day_event())
-	_spawn_timer = clampf(10.23 / ((0.4 + attraction() / 25.0) * rush * flow), 1.37 / flow, 20.0)
-	# Guests keep coming when every seat is taken; they wait a bit and leave.
-	if visitors.size() < capacity() + 2 + capacity() / 3:
+	# Fewer newcomers as the games fill up: word gets around that the casino is packed.
+	var fill := visitors.size() / maxf(seat_count(), 1.0)
+	var crowd := 1.0 + maxf(fill - CROWD_FROM, 0.0) * CROWD_SLOWDOWN
+	_spawn_timer = clampf(10.23 * crowd / ((0.4 + attraction() / 25.0) * rush * flow), 1.37 / flow, 20.0 * crowd)
+	# Guests still come a bit over capacity (busy evenings, events); they wait a bit and leave.
+	if visitors.size() < capacity() + 2:
 		_spawn_visitor()
 
 
@@ -1650,12 +1654,17 @@ func attraction() -> int:
 	return maxi(1, roundi(a))
 
 
-func capacity() -> int:
+## Seats at games (ATMs don't count).
+func seat_count() -> int:
 	var seats := 0
 	for o in objects:
 		if o.def.has("game") and o.def.game.type != "atm":
 			seats += o.seats.size()
-	return 1 + roundi(seats * 1.25)
+	return seats
+
+
+func capacity() -> int:
+	return 1 + roundi(seat_count() * 1.25)
 
 
 func min_bet() -> int:
@@ -1790,14 +1799,25 @@ func change_rtp(obj: Placeable, delta: float) -> void:
 	_refresh_info()
 
 
-## Each day there is a chance the inspector comes; illegal machines make it likelier.
+## Picks 2-3 days of week `week_no` for inspections, always including inspection-day
+## events. The very first day of the game is left alone.
+func _plan_inspections(week_no: int) -> void:
+	inspection_days.clear()
+	var others: Array[int] = []
+	for i in WEEK_DAYS:
+		if DayEvents.sure_inspection(week_events[i]):
+			inspection_days.append(i)
+		elif not (week_no == 1 and i == 0):
+			others.append(i)
+	others.shuffle()
+	var visits := randi_range(INSPECTIONS_PER_WEEK[0], INSPECTIONS_PER_WEEK[1])
+	while inspection_days.size() < visits and not others.is_empty():
+		inspection_days.append(others.pop_back())
+
+
+## On an inspection day the inspector comes at a random time.
 func _plan_inspection() -> void:
-	var illegal := 0
-	for o in objects:
-		if o.rtp > 0.0 and o.rtp < LEGAL_RTP - 0.001:
-			illegal += 1
-	var chance := 1.0 if DayEvents.sure_inspection(day_event()) else minf(0.9, 0.15 + 0.2 * illegal)
-	_inspector_at = randf_range(0.2, 0.7) if randf() < chance else -1.0
+	_inspector_at = randf_range(0.2, 0.7) if (day - 1) % WEEK_DAYS in inspection_days else -1.0
 
 
 func _send_inspector() -> void:
@@ -1887,7 +1907,7 @@ func float_text(pos: Vector3, text: String, color: Color, size := 40) -> void:
 
 
 func _refresh_stats() -> void:
-	var minutes := int(18 * 60 + day_time / DAY_LENGTH * 12 * 60) % (24 * 60)
+	var minutes := int(hour() * 60)
 	_hud.update_stats({
 		"money": money,
 		"week": (day - 1) / WEEK_DAYS + 1,

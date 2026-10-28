@@ -617,10 +617,10 @@ func _picture_texture(spec: String) -> Texture2D:
 	return null
 
 
-## Drawn icon of a card: "coin", "clock" or "day:<weekday>"; null for pictures.
+## Drawn icon of a card: "coin" or "day:<weekday>"; null for pictures.
 func _picture_glyph(spec: String, accent: Color) -> Glyph:
 	var kind := spec.get_slice(":", 0)
-	if kind not in ["coin", "clock", "day"]:
+	if kind not in ["coin", "day"]:
 		return null
 	var g := Glyph.new()
 	g.kind = kind
@@ -645,7 +645,7 @@ func _dot(color: Color, diameter: int) -> Control:
 	return dot
 
 
-## Icon for cards without a picture: a coin, a clock or a calendar page.
+## Icon for cards without a picture: a coin or a calendar page.
 class Glyph extends Control:
 	var kind := ""
 	var text := ""
@@ -661,15 +661,6 @@ class Glyph extends Control:
 				draw_circle(c, r * 0.5, color)
 				draw_arc(c, r * 0.42, 0.0, TAU, 32, color.lightened(0.4), 1.5, true)
 				_text("$", 26, color.darkened(0.6))
-			"clock":
-				draw_circle(c, r * 0.6, Color(color, 0.18))
-				draw_arc(c, r * 0.6, 0.0, TAU, 40, color, 4.0, true)
-				for i in 12:
-					var d := Vector2.from_angle(TAU * i / 12.0)
-					draw_line(c + d * r * 0.46, c + d * r * 0.52, color, 2.0, true)
-				draw_line(c, c + Vector2(0, -r * 0.4), color, 4.0, true)
-				draw_line(c, c + Vector2(r * 0.28, r * 0.08), color, 4.0, true)
-				draw_circle(c, 3.5, color)
 			"day":
 				var page := Rect2(c - Vector2(r * 0.6, r * 0.56), Vector2(r * 1.2, r * 1.16))
 				draw_rect(page, Color(0.96, 0.93, 0.86))
