@@ -90,6 +90,7 @@ var _event_chip: PanelContainer
 var _event_label: Label
 var _visitors: Label
 var _rep: Label
+var _stars: StarRow
 var _today: Label
 var _hint: Label
 var _bottom_bar: Control
@@ -140,6 +141,17 @@ var _menu_title: Label
 var _menu_main: VBoxContainer
 var _menu_settings: VBoxContainer
 var _menu_help: VBoxContainer
+var _menu_history: VBoxContainer
+var _history_button: Button
+var _history_back_button: Button
+var _history_records: GridContainer
+var _history_empty: Label
+var _history_profit_title: Label
+var _history_rep_title: Label
+var _profit_chart: WeekChart
+var _rep_chart: WeekChart
+var _history: Array[Dictionary] = []
+var _records := {}
 var _help_grid: HBoxContainer
 var _help_button: Button
 var _help_back_button: Button
@@ -172,6 +184,7 @@ var _report_stay: Button
 var _start_day_button: Button
 var _next_week := 0
 var _report_auto: CheckBox
+var _auto_week_toggle: CheckButton  # the same setting in the menu's settings page
 var _report_data := {}
 var _report_deadline_ms := 0  # 0 when the report waits for the player
 var _root: Control
@@ -253,6 +266,9 @@ func update_stats(s: Dictionary) -> void:
 		_event_chip.tooltip_text = tr("EVENT_%s_DESC" % String(s.event).to_upper())
 	_visitors.text = tr("HUD_GUESTS") % [s.visitors, s.capacity]
 	_rep.text = tr("HUD_REP") % [roundi(s.reputation), s.attraction]
+	_stars.count = s.stars
+	_stars.tooltip_text = s.stars_tip
+	_stars.queue_redraw()
 	_rep.tooltip_text = tr("REP_TIP") % s.mood if s.mood >= 0 else tr("REP_TIP_NONE")
 	_rep.mouse_filter = Control.MOUSE_FILTER_PASS
 	var net: int = s.today_net
@@ -764,6 +780,108 @@ func _dot(color: Color, diameter: int) -> Control:
 	return dot
 
 
+## One measure per finished week: bars from a zero line (`signed`, green up, red down)
+## or a line with points. The hovered week shows its value in a tooltip.
+class WeekChart extends Control:
+	const MAX_WEEKS := 26
+	const PAD := Vector2(64, 22)  # room for value labels (left) and week labels (bottom)
+	var signed := false
+	var _weeks: Array[int] = []
+	var _values: Array[float] = []
+	var _lo := 0.0
+	var _hi := 1.0
+	var _week_word := ""
+	var _fmt: Callable
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+
+	func set_data(weeks: Array[int], values: Array[float], week_word: String, fmt: Callable, lo := INF, hi := -INF) -> void:
+		_weeks = weeks
+		_values = values
+		_week_word = week_word
+		_fmt = fmt
+		queue_redraw()
+		if values.is_empty():
+			return
+		_lo = minf(0.0, values.min()) if lo == INF else lo
+		_hi = maxf(0.0, values.max()) if hi == -INF else hi
+		if is_equal_approx(_lo, _hi):
+			_hi = _lo + 1.0
+		queue_redraw()
+
+	func _plot() -> Rect2:
+		return Rect2(Vector2(PAD.x, 6), size - Vector2(PAD.x + 8, PAD.y + 6))
+
+	func _y(v: float) -> float:
+		var p := _plot()
+		return p.end.y - (v - _lo) / (_hi - _lo) * p.size.y
+
+	func _slot() -> float:
+		return _plot().size.x / maxf(_values.size(), 1)
+
+	func _draw() -> void:
+		if _values.is_empty():
+			return
+		var font := get_theme_default_font()
+		var p := _plot()
+		var axis := Color(1, 1, 1, 0.18)
+		var ink := Color(0.72, 0.73, 0.78)
+		# Recessive frame: the zero (or low) line and the top value.
+		draw_line(Vector2(p.position.x, _y(maxf(_lo, 0.0))), Vector2(p.end.x, _y(maxf(_lo, 0.0))), axis, 1.0)
+		var marks := [_hi, _lo]
+		# The zero line gets its label when bars go both ways.
+		if _lo < 0.0 and _hi > 0.0 and minf(_y(0.0) - _y(_hi), _y(_lo) - _y(0.0)) > 14.0:
+			marks.append(0.0)
+		for v: float in marks:
+			draw_string(font, Vector2(0, _y(v) + 5), _fmt.call(v), HORIZONTAL_ALIGNMENT_RIGHT, PAD.x - 8, 12, ink)
+		var slot := _slot()
+		var step := maxi(1, ceili(_values.size() / 8.0))
+		var prev := Vector2.ZERO
+		for i in _values.size():
+			var x := p.position.x + slot * (i + 0.5)
+			var v := _values[i]
+			if signed:
+				var w := minf(slot * 0.6, 28.0)
+				var top := minf(_y(v), _y(0.0))
+				var bar := Rect2(x - w * 0.5, top, w, maxf(absf(_y(v) - _y(0.0)), 1.0))
+				draw_rect(bar, Hud.GREEN if v >= 0.0 else Hud.RED)
+			else:
+				var pt := Vector2(x, _y(v))
+				if i > 0:
+					draw_line(prev, pt, Hud.GOLD, 2.0, true)
+				prev = pt
+			if i % step == 0 or i == _values.size() - 1:
+				draw_string(font, Vector2(x - 20, size.y - 4), str(_weeks[i]), HORIZONTAL_ALIGNMENT_CENTER, 40, 12, ink)
+		if not signed:
+			for i in _values.size():
+				draw_circle(Vector2(p.position.x + slot * (i + 0.5), _y(_values[i])), 4.0, Hud.GOLD)
+
+	func _get_tooltip(at: Vector2) -> String:
+		if _values.is_empty():
+			return ""
+		var i := clampi(floori((at.x - _plot().position.x) / _slot()), 0, _values.size() - 1)
+		return "%s %d: %s" % [_week_word, _weeks[i], _fmt.call(_values[i])]
+
+
+## The casino's stars: gold filled ones and dark empty ones out of five.
+class StarRow extends Control:
+	var count := 1
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+
+	func _draw() -> void:
+		var r := size.y * 0.5
+		for i in 5:
+			var c := Vector2(r + i * (size.x - 2 * r) / 4.0, r)
+			var pts := PackedVector2Array()
+			for k in 10:
+				var a := -PI * 0.5 + k * PI / 5.0
+				pts.append(c + Vector2.from_angle(a) * (r if k % 2 == 0 else r * 0.45))
+			draw_colored_polygon(pts, Hud.GOLD if i < count else Color(1, 1, 1, 0.15))
+
+
 ## Icon for cards without a picture: a coin or a calendar page.
 class Glyph extends Control:
 	var kind := ""
@@ -879,7 +997,7 @@ func open_menu() -> void:
 func close_menu() -> void:
 	if not _menu.visible:
 		return
-	if _menu_settings.visible or _menu_help.visible or _menu_slots.visible:
+	if _menu_settings.visible or _menu_help.visible or _menu_slots.visible or _menu_history.visible:
 		_show_menu_page(_menu_main)
 		return
 	_menu.visible = false
@@ -908,6 +1026,10 @@ func _retranslate() -> void:
 	if _menu_slots.visible:
 		_fill_slots()
 	_help_button.text = tr("MENU_HELP")
+	_history_button.text = tr("MENU_HISTORY")
+	_history_back_button.text = tr("MENU_BACK")
+	if _menu_history.visible:
+		_fill_history()
 	_help_back_button.text = tr("MENU_BACK")
 	_fill_help()
 	_settings_button.text = tr("MENU_SETTINGS")
@@ -918,6 +1040,7 @@ func _retranslate() -> void:
 	for i in UI_THEMES.size():
 		_theme_option.set_item_text(i, tr(UI_THEMES[i][1]))
 	_report_auto.text = tr("REPORT_AUTO")
+	_auto_week_toggle.text = tr("REPORT_AUTO")
 	if not _hall_data.is_empty():
 		_fill_hall_panel()
 	_report_stay.text = tr("REPORT_STAY")
@@ -1014,6 +1137,58 @@ func _update_license_panel(level: int, goals: Array) -> void:
 		_bottom_bar.position.y - _license_panel.size.y - 10)
 
 
+## Finished weeks and personal records (see Main.history); shown on the menu's History page.
+func set_history(weeks: Array[Dictionary], records: Dictionary) -> void:
+	_history = weeks
+	_records = records
+	if _menu_history.visible:
+		_fill_history()
+
+
+func _fill_history() -> void:
+	for c in _history_records.get_children():
+		c.free()
+	var empty := _history.is_empty()
+	_history_empty.visible = empty
+	_history_empty.text = tr("HISTORY_EMPTY")
+	var r := _records
+	var rows: Array = []
+	if not empty:
+		var total := 0
+		for h in _history:
+			total += int(h.net)
+		rows.append(["HISTORY_BEST_WEEK", tr("HISTORY_WEEK_VALUE") % [_signed_money(int(r.best_week)), int(r.best_week_n)]])
+		rows.append(["HISTORY_GUESTS", tr("HISTORY_WEEK_VALUE") % [str(int(r.guests)), int(r.guests_week)]])
+		rows.append(["HISTORY_REPUTATION", str(roundi(float(r.reputation)))])
+		rows.append(["HISTORY_TOTAL", _signed_money(total)])
+	if int(r.get("win", 0)) > 0:
+		rows.append(["HISTORY_WIN", tr("HISTORY_WIN_VALUE") % [money_str(int(r.win)), tr(String(r.win_item)), int(r.win_week)]])
+	for row: Array in rows:
+		var name_label := _label(_history_records, 16, HINT)
+		name_label.text = tr(row[0])
+		var value := _label(_history_records, 16, TEXT)
+		value.text = row[1]
+	_history_profit_title.visible = not empty
+	_history_rep_title.visible = not empty
+	_profit_chart.visible = not empty
+	_rep_chart.visible = not empty
+	_history_profit_title.text = tr("HISTORY_PROFIT")
+	_history_rep_title.text = tr("HISTORY_REP")
+	var weeks: Array[int] = []
+	var profit: Array[float] = []
+	var rep: Array[float] = []
+	for h in _history.slice(-WeekChart.MAX_WEEKS):
+		weeks.append(int(h.week))
+		profit.append(float(h.net))
+		rep.append(float(h.reputation))
+	_profit_chart.set_data(weeks, profit, tr("HISTORY_WEEK"), func(v: float) -> String: return _signed_money(roundi(v)))
+	_rep_chart.set_data(weeks, rep, tr("HISTORY_WEEK"), func(v: float) -> String: return str(roundi(v)), 0.0, 100.0)
+
+
+func _signed_money(v: int) -> String:
+	return ("+" if v > 0 else "-" if v < 0 else "") + money_str(absi(v))
+
+
 ## A new license: a banner with what it opens.
 func notify_license_up(level: int, unlocked: Array[String]) -> void:
 	var box := _open_banner(GOLD, true)
@@ -1079,6 +1254,10 @@ func _build_top_bar(root: Control) -> void:
 	hb.add_child(_event_chip)
 	_event_label = _label(_event_chip, 14, TEXT)
 	_visitors = _label(hb, 16, TEXT)
+	_stars = StarRow.new()
+	_stars.custom_minimum_size = Vector2(92, 20)
+	_stars.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(_stars)
 	_rep = _label(hb, 16, TEXT)
 	_today = _label(hb, 16, GREEN)
 	var spacer := Control.new()
@@ -1322,6 +1501,9 @@ func _build_menu(root: Control) -> void:
 	_load_button = _menu_entry(_menu_main, func() -> void: _open_slots("load"))
 	_new_game_button = _menu_entry(_menu_main, func() -> void: _open_slots("new"))
 	_help_button = _menu_entry(_menu_main, func() -> void: _show_menu_page(_menu_help))
+	_history_button = _menu_entry(_menu_main, func() -> void:
+		_show_menu_page(_menu_history)
+		_fill_history())
 	_settings_button = _menu_entry(_menu_main, func() -> void: _show_menu_page(_menu_settings))
 	_quit_button = _menu_entry(_menu_main, func() -> void: quit_requested.emit())
 
@@ -1352,6 +1534,10 @@ func _build_menu(root: Control) -> void:
 		_theme_option.add_item(th[1])
 	_theme_option.item_selected.connect(_on_theme_selected)
 	theme_row.add_child(_theme_option)
+	_auto_week_toggle = CheckButton.new()
+	_auto_week_toggle.add_theme_font_size_override("font_size", 18)
+	_auto_week_toggle.toggled.connect(_set_auto_week)
+	_menu_settings.add_child(_auto_week_toggle)
 	_back_button = _menu_entry(_menu_settings, func() -> void: _show_menu_page(_menu_main))
 
 	_menu_slots = VBoxContainer.new()
@@ -1366,6 +1552,29 @@ func _build_menu(root: Control) -> void:
 	_slots_back_button = _menu_entry(_menu_slots, func() -> void: _show_menu_page(_menu_main))
 
 	# "How to play" page, filled in _fill_help().
+	# History page: records and two charts, filled in _fill_history().
+	_menu_history = VBoxContainer.new()
+	_menu_history.add_theme_constant_override("separation", 10)
+	_menu_history.custom_minimum_size.x = 640
+	vb.add_child(_menu_history)
+	_history_records = GridContainer.new()
+	_history_records.columns = 2
+	_history_records.add_theme_constant_override("h_separation", 24)
+	_history_records.add_theme_constant_override("v_separation", 4)
+	_menu_history.add_child(_history_records)
+	_history_empty = _label(_menu_history, 16, HINT)
+	_history_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_history_profit_title = _label(_menu_history, 16, GOLD)
+	_profit_chart = WeekChart.new()
+	_profit_chart.signed = true
+	_profit_chart.custom_minimum_size = Vector2(640, 150)
+	_menu_history.add_child(_profit_chart)
+	_history_rep_title = _label(_menu_history, 16, GOLD)
+	_rep_chart = WeekChart.new()
+	_rep_chart.custom_minimum_size = Vector2(640, 120)
+	_menu_history.add_child(_rep_chart)
+	_history_back_button = _menu_entry(_menu_history, func() -> void: _show_menu_page(_menu_main))
+
 	_menu_help = VBoxContainer.new()
 	_menu_help.add_theme_constant_override("separation", 14)
 	vb.add_child(_menu_help)
@@ -1456,10 +1665,7 @@ func _build_day_report(root: Control) -> void:
 	_report_stay = _menu_entry(vb, close_day_report)
 	_report_auto = CheckBox.new()
 	_report_auto.add_theme_font_size_override("font_size", 15)
-	_report_auto.toggled.connect(func(on: bool) -> void:
-		Settings.set_value("auto_next_day", on)
-		_restart_countdown()
-		_update_report_button())
+	_report_auto.toggled.connect(_set_auto_week)
 	vb.add_child(_report_auto)
 
 
@@ -1491,6 +1697,7 @@ func _fill_day_report() -> void:
 		["REPORT_GUESTS", str(d.guests), TEXT],
 		["REPORT_LOST", str(d.lost), RED if d.lost > 0 else TEXT],
 		["REPORT_REP", "%+.1f" % rep, GREEN if rep >= 0 else RED],
+		["REPORT_STARS", "%d / 5" % d.get("stars", 1), GOLD],
 	]
 	if d.mood_n > 0:
 		var mood: int = d.mood_sum / d.mood_n
@@ -1535,6 +1742,15 @@ func _fill_forecast(events: Array) -> void:
 		day_label.text = tr("WEEKDAY_%d" % (i + 1))
 		var text := _label(grid, 15, DayEvents.color(id))
 		text.text = "%s: %s" % [tr("EVENT_" + id.to_upper()), tr("EVENT_%s_DESC" % id.to_upper())]
+
+
+## "Go on to the next week by itself": the report's checkbox and the settings toggle.
+func _set_auto_week(on: bool) -> void:
+	Settings.set_value("auto_next_day", on)
+	_report_auto.set_pressed_no_signal(on)
+	_auto_week_toggle.set_pressed_no_signal(on)
+	_restart_countdown()
+	_update_report_button()
 
 
 ## Counts down in real time, since the game is paused while the report is open.
@@ -1589,19 +1805,22 @@ func _show_menu_page(page: Control) -> void:
 	_menu_main.visible = page == _menu_main
 	_menu_settings.visible = page == _menu_settings
 	_menu_help.visible = page == _menu_help
+	_menu_history.visible = page == _menu_history
 	_menu_slots.visible = page == _menu_slots
 	var any_save := false
 	for slot in range(1, SaveGame.SLOTS + 1):
 		any_save = any_save or SaveGame.exists(slot)
 	_load_button.disabled = not any_save
 	_language_option.select(Lang.current_index())
+	_auto_week_toggle.set_pressed_no_signal(Settings.get_value("auto_next_day", false))
 	_theme_option.select(_theme_index(Settings.get_value("ui_theme", "graphite")))
 	_update_menu_title()
 
 
 func _update_menu_title() -> void:
 	_menu_title.text = tr("MENU_SETTINGS") if _menu_settings.visible else tr("MENU_HELP") if _menu_help.visible \
-		else tr(SLOTS_TITLES[_slots_mode]) if _menu_slots.visible else tr("MENU_TITLE")
+		else tr(SLOTS_TITLES[_slots_mode]) if _menu_slots.visible else tr("MENU_HISTORY") if _menu_history.visible \
+		else tr("MENU_TITLE")
 
 
 func _open_slots(mode: String) -> void:

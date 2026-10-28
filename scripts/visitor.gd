@@ -16,10 +16,15 @@ const KINDS := {
 	"student": {"wallet": [60, 200], "rounds": [10, 25], "models": ["36", "75"]},
 	"regular": {"wallet": [240, 650], "rounds": [30, 70], "models": ["36", "75"]},
 	"high_roller": {"wallet": [5000, 13000], "rounds": [20, 40], "models": ["75"]},
+	# A celebrity (4+ stars, see Rating): plays like a high roller, draws a crowd while
+	# inside, and his mood moves the reputation when he leaves.
+	"celebrity": {"wallet": [15000, 30000], "rounds": [30, 50], "models": ["75"]},
 	"cheater": {"wallet": [320, 960], "rounds": [15, 40], "models": ["36", "75"]},
 	# Card counter: plays fair but wins at the card tables (see Placeable.COUNTER_RTP).
 	"counter": {"wallet": [500, 1500], "rounds": [30, 60], "models": ["36", "75"]},
 	"inspector": {"wallet": [0, 0], "rounds": [0, 0], "models": ["1_Cashier"]},
+	# A guard who left his post to walk a guest out (see escort()); not a guest himself.
+	"guard": {"wallet": [0, 0], "rounds": [0, 0], "models": ["18_Security"]},
 }
 ## Needs grow while the guest is inside (points per second, 0..100). From NEED_SEEK the
 ## guest looks for the service between rounds; from NEED_INTERRUPT he leaves the game
@@ -83,6 +88,12 @@ var rounds_played := 0
 var spotted := false
 var decision_id := 0
 var kept_net := 0
+## Asked to leave: waits where he is until a guard comes for him (see wait_for_guard()).
+var escorted := false
+## Guard only: the guest he walks out, his post, and how many times he has set off after him.
+var _escort_target: Visitor
+var _post: Placeable
+var _chases := 0
 
 
 func setup(m: Node, start: Vector3, guest_kind := "tourist") -> void:
@@ -103,8 +114,15 @@ func setup(m: Node, start: Vector3, guest_kind := "tourist") -> void:
 	match kind:
 		"high_roller":
 			_add_tag("VIP", Hud.GOLD)
+		"celebrity":
+			_add_tag(tr("TAG_CELEBRITY"), Color(1.0, 0.55, 0.9))
 		"inspector":
 			_add_tag(tr("TAG_INSPECTOR"), Color(0.55, 0.8, 1.0))
+
+
+## High rollers and celebrities: max bets, pricier drinks, a higher bar to be asked out.
+func is_rich() -> bool:
+	return kind == "high_roller" or kind == "celebrity"
 
 
 ## Marks a card counter the dealer has noticed.
@@ -149,6 +167,9 @@ func _decide() -> void:
 		return
 	if kind == "inspector":
 		_inspect_next()
+		return
+	if escorted:
+		_idle(1.0, _decide)
 		return
 	if rounds_left <= 0:
 		_go_home()
@@ -323,8 +344,8 @@ func _play_tick() -> void:
 	rounds_left -= 1
 	rounds_played += 1
 	_timer = float(g.time) * randf_range(0.9, 1.25) * _target.round_time_factor()
-	if kind == "counter" and g.type == "cards":
-		main.on_counter_round(self, _target)
+	if kind != "cheater":
+		main.on_guest_round(self, _target)
 	if kind == "cheater" and main.try_catch_cheater(self, _target):
 		return
 	# Guests may notice a rigged machine and walk away (regulars notice sooner).
@@ -348,7 +369,7 @@ func _play_tick() -> void:
 
 ## High rollers always bet the table maximum; VIP halls double every bet.
 func _bet(bet_min: int, bet_max: int) -> int:
-	var bet := bet_max if kind == "high_roller" else randi_range(bet_min, bet_max)
+	var bet := bet_max if is_rich() else randi_range(bet_min, bet_max)
 	if kind == "student":
 		bet = bet_min
 	return bet * main.bet_multiplier(_target)
@@ -358,6 +379,64 @@ func _bet(bet_min: int, bet_max: int) -> int:
 func throw_out() -> void:
 	rounds_left = 0
 	_stand_up(true)
+
+
+## Asked to leave: finishes the current round, then waits for the guard on the spot.
+func wait_for_guard() -> void:
+	escorted = true
+	rounds_left = 0
+
+
+## The guard has come: off to the exit now.
+func leave_with_guard() -> void:
+	escorted = false
+	rounds_left = 0
+	match state:
+		State.SIT_IN, State.PLAY:
+			_stand_up(true)
+		State.IDLE:
+			_go_home()
+		# Walking or getting up: _decide() sends him home when he gets there.
+
+
+## Where the guest can be reached: the access cell of his seat, or the cell he stands on.
+func reach_cell() -> Vector2i:
+	if _target != null and is_instance_valid(_target) and _seat >= 0:
+		return _target.seats[_seat].access
+	return main.world_to_cell(position)
+
+
+# --- guard ---------------------------------------------------------------------
+
+## Guard: walks up to `target` and sees him out, then goes back to `post`.
+func escort(target: Visitor, post: Placeable) -> void:
+	_escort_target = target
+	_post = post
+	_chase()
+
+
+func _chase() -> void:
+	var t := _escort_target
+	if t == null or not is_instance_valid(t) or t.leaving:
+		_return_to_post()
+		return
+	if position.distance_to(t.position) < 1.6 or _chases >= 8:
+		# Close enough (or he can't be reached): he goes, the guard follows him out.
+		t.leave_with_guard()
+		_walk_to(main.exit_cell(), _return_to_post)
+		return
+	_chases += 1
+	_walk_to(t.reach_cell(), _chase)
+
+
+func _return_to_post() -> void:
+	if _post == null or not is_instance_valid(_post) or _post.removed:
+		queue_free()
+		return
+	_walk_to(main.world_to_cell(_post.position), func() -> void:
+		if is_instance_valid(_post):
+			_post.set_npc_visible(true)
+		main.guard_back(self))
 
 
 ## Whether the current seat is a chair (some games are played standing).
@@ -487,7 +566,7 @@ func _update_needs(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if kind != "inspector" and not leaving:
+	if kind != "inspector" and kind != "guard" and not leaving:
 		_update_needs(delta)
 	match state:
 		State.WALK:

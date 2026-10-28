@@ -31,6 +31,7 @@ var _t := 0.0
 ## Dealer at a table that needs one: 0 none (the table is closed), 1 novice, 2 pro.
 var dealer := 0
 var _dealer_node: Node3D
+var _npcs: Array[Node3D] = []  # characters standing in the model (a guard at his post)
 
 ## Payout rate a cheater gets at card and table games.
 const CHEAT_RTP := 1.3
@@ -92,6 +93,8 @@ func build(item_id: String, ghost := false) -> void:
 		add_child(node)
 		if part.has("anim"):
 			CharUtil.play(CharUtil.get_player(node), part.anim, 0.0, true, true)
+		if part.has("npc"):
+			_npcs.append(node)
 		if ghost:
 			continue
 		if part.get("reels", false):
@@ -147,6 +150,16 @@ func set_dealer(level: int) -> void:
 	_dealer_node.rotation.y = def.dealer.get("yaw", 0.0)
 	add_child(_dealer_node)
 	CharUtil.play(CharUtil.get_player(_dealer_node), "_TalkGestureActive", 0.0, true, true)
+
+
+## A guard leaves his post (and comes back) to walk a guest out.
+func set_npc_visible(on: bool) -> void:
+	for n in _npcs:
+		n.visible = on
+	if on:
+		remove_meta("guard_out")
+	else:
+		set_meta("guard_out", true)
 
 
 ## Rounds at this game take this much of their usual time (a pro dealer is quicker).

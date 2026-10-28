@@ -49,6 +49,10 @@ const DEALER_PRO_CATCH := 0.08
 const COUNTER_SPOT := [0.0, 0.03, 0.12]
 const COUNTER_KICK_REP := 2.0
 const COUNTER_REASK := 600
+## Any guest who has won this much from the casino is brought up for a decision (a high
+## roller from WINNER_ASK_RICH), and again after winning as much half again.
+const WINNER_ASK := 1000
+const WINNER_ASK_RICH := 4000
 ## Poker tournament (once a week, at the card tables): start hour, length in game
 ## hours, buy-in per player, the casino's share of the buy-ins (the rest is the
 ## prize), more guests while it runs, how much more they want the card tables, and
@@ -108,6 +112,12 @@ var license_level := 1
 ## Profit of the last completed days (up to 6; with today they make the 7-day goal).
 var _day_profits: Array[int] = []
 var tournaments_held := 0
+## One entry per finished week: {week, net, reputation, guests}.
+var history: Array[Dictionary] = []
+## Personal records: best week, biggest single win of a guest, most guests in a week,
+## highest reputation at a week's end.
+var records := {"best_week": 0, "best_week_n": 0, "win": 0, "win_item": "", "win_week": 0,
+	"guests": 0, "guests_week": 0, "reputation": 0.0}
 ## Street door columns, in the first hall; they move with it when halls shift.
 var door_x: Array[int] = [W / 2 - 1, W / 2]
 var reputation := 50.0
@@ -689,6 +699,9 @@ func _shift_side(boundary: int, dx: int) -> void:
 	var guests: Array[Visitor] = visitors.duplicate()
 	if _inspector:
 		guests.append(_inspector)
+	for g: Variant in _guards:
+		if is_instance_valid(g):
+			guests.append(g)
 	for v in guests:
 		if moves.call(world_to_cell(v.position).x):
 			v.shift(dx, moves)
@@ -1525,6 +1538,7 @@ func _start_next_day() -> void:
 
 func _begin_day() -> void:
 	_plan_inspection()
+	_plan_star_guests()
 	_spawn_timer = 1.0
 	if money < 0:
 		_hud.notify("debt", Hud.RED, "coin", tr("EVT_DEBT_TITLE"), tr("EVT_DEBT") % Hud.money_str(money), "", 4.0)
@@ -1857,6 +1871,7 @@ func _end_day() -> void:
 	_day_profits.append(net)
 	if _day_profits.size() > WEEK_DAYS - 1:
 		_day_profits.pop_front()
+	_review_stars()
 	var guests: int = today.guests
 	var weekday := (day - 1) % WEEK_DAYS + 1
 	var last_of_week := weekday == WEEK_DAYS
@@ -1876,6 +1891,8 @@ func _end_day() -> void:
 	_hud.set_speed(0.0)
 	var report := week.duplicate()
 	report.week = (day - 1) / WEEK_DAYS
+	report.stars = stars
+	_add_history(report.week, _net(week), week.guests)
 	report.rep_delta = reputation - _rep_at_week_start
 	week_events = DayEvents.plan_week(report.week + 1)
 	_plan_inspections(report.week + 1)
@@ -1901,12 +1918,23 @@ static func _net(s: Dictionary) -> int:
 func _update_spawning(delta: float) -> void:
 	if _inspector_at >= 0.0 and day_time >= DAY_LENGTH * _inspector_at and _inspector == null:
 		_send_inspector()
+	if _tour_at >= 0.0 and hour() >= _tour_at:
+		_tour_at = -1.0
+		_tour_group()
+	if _celebrity_at >= 0.0 and hour() >= _celebrity_at:
+		_celebrity_at = -1.0
+		var star := _spawn_visitor("celebrity")
+		_hud.notify("celebrity", Color(1.0, 0.55, 0.9), "guest:75:happy", tr("EVT_CELEBRITY_TITLE"), tr("EVT_CELEBRITY"),
+			tr("EVT_CELEBRITY_HINT"), 6.0)
+		star.add_mood(10.0)
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0:
 		return
 	# The casino never closes: busiest in the late evening, quiet in the morning.
 	var rush := 1.0 + RUSH * cos(TAU * (hour() - RUSH_HOUR) / 24.0)
 	var flow := DayEvents.spawn_multiplier(day_event()) * (TOURNAMENT_FLOW if tournament_running() else 1.0)
+	if visitors.any(func(g: Visitor) -> bool: return g.kind == "celebrity"):
+		flow *= CELEBRITY_FLOW
 	# Fewer newcomers as the games fill up: word gets around that the casino is packed.
 	var fill := visitors.size() / maxf(seat_count(), 1.0)
 	var crowd := 1.0 + maxf(fill - CROWD_FROM, 0.0) * CROWD_SLOWDOWN
@@ -1940,7 +1968,7 @@ func _roll_guest_kind() -> String:
 			vip_halls += 1
 	var weights := {
 		"tourist": 50.0, "student": 20.0, "regular": 20.0,
-		"high_roller": 2.0 + reputation / 25.0 + 6.0 * vip_halls,
+		"high_roller": 2.0 + reputation / 25.0 + 6.0 * vip_halls + Rating.HIGH_ROLLERS[stars - 1],
 		"cheater": 6.0 if day >= 2 else 0.0,
 		"counter": 3.0 if day >= 3 else 0.0,
 	}
@@ -2065,7 +2093,7 @@ func _show_quads(list: Array) -> void:
 # --- economy & guests --------------------------------------------------------
 
 func attraction() -> int:
-	var a := 5.0 + (reputation - 50.0) / 5.0
+	var a := 5.0 + (reputation - 50.0) / 5.0 + float(Rating.ATTRACTION[stars - 1])
 	for o in objects:
 		a += float(o.def.attract)
 	return maxi(1, roundi(a))
@@ -2092,10 +2120,13 @@ func min_bet() -> int:
 	return m if m < (1 << 30) else 5
 
 
-## Picks a free seat for `v`: kind "game" (affordable games) or a service type (see Catalog.SERVICES).
+## Picks a free seat for `v`: kind "game" (affordable games, by liking) or a service type
+## (see Catalog.SERVICES, the nearest free one).
 func pick_seat(v: Visitor, kind: String, avoid: Placeable) -> Dictionary:
 	var cands: Array = []
 	var total := 0.0
+	var nearest := {}
+	var nearest_len := INF
 	for o in objects:
 		if not o.def.has("game"):
 			continue
@@ -2112,12 +2143,22 @@ func pick_seat(v: Visitor, kind: String, avoid: Placeable) -> Dictionary:
 			continue
 		var pref := _seat_preference(v, o, bonus)
 		for i in o.seats.size():
+			# Services (bar, restroom, ATM): the closest free one on foot.
+			if kind != "game" and o.seats[i].occupant == null:
+				var path := find_path(v.position, o.seats[i].access)
+				var length := INF if path.is_empty() else float(path.size())
+				if length < nearest_len or nearest.is_empty():
+					nearest = {"obj": o, "idx": i}
+					nearest_len = length
+				continue
 			if o.seats[i].occupant == null:
 				var w := (1.0 + float(o.def.attract)) * pref
 				if o == avoid:
 					w *= 0.15
 				cands.append([o, i, w])
 				total += w
+	if kind != "game":
+		return nearest
 	var r := randf() * total
 	for cand in cands:
 		r -= cand[2]
@@ -2141,7 +2182,7 @@ func _seat_preference(v: Visitor, o: Placeable, bonus: String) -> float:
 		"regular":
 			if g.type == "slot":
 				w *= 3.0
-		"high_roller":
+		"high_roller", "celebrity":
 			w *= maxf(1.0, int(g.bet[1]) / 30.0)
 			if bonus == "vip":
 				w *= 4.0
@@ -2164,6 +2205,11 @@ func on_round(obj: Placeable, bet: int, payout: int, v: Visitor) -> void:
 	money += bet - payout
 	today.bets += bet
 	today.payouts += payout
+	if payout - bet > int(records.win):
+		records.win = payout - bet
+		records.win_item = obj.def.name
+		records.win_week = current_week()
+		_hud.set_history(history, records)
 	var pos := obj.position + Vector3.UP * 2.4
 	var delay: float = obj.def.game.get("reveal", 1.4 if obj.def.game.type == "slot" else 0.2)
 	# The game may be sold before the result shows, so keep what the card needs.
@@ -2305,6 +2351,8 @@ func visitor_turned_away(v: Visitor) -> void:
 
 func visitor_left(v: Visitor) -> void:
 	visitors.erase(v)
+	if v.kind == "celebrity":
+		_celebrity_left(v)
 	if v.kind == "inspector":
 		_inspector = null
 		if not _inspector_fined:
@@ -2314,8 +2362,7 @@ func visitor_left(v: Visitor) -> void:
 		return
 	if v.kind == "cheater" and v.won_total > v.spent_total:
 		today.cheat_loss += v.won_total - v.spent_total
-	if v.kind == "counter":
-		_counter_left(v)
+	_counter_left(v)
 	if v.spent_total == 0:
 		return
 	today.guests += 1
@@ -2339,7 +2386,7 @@ func _count_mood(mood: float, moves_rep: bool) -> void:
 
 ## A guest bought a drink.
 func on_bar(obj: Placeable, v: Visitor) -> void:
-	var price := DRINK_PRICE_RICH if v.kind == "high_roller" else DRINK_PRICE
+	var price := DRINK_PRICE_RICH if v.is_rich() else DRINK_PRICE
 	if v.wallet < price:
 		return
 	v.wallet -= price
@@ -2390,6 +2437,8 @@ func _refresh_stats() -> void:
 		"mood": today.mood_sum / today.mood_n if today.mood_n > 0 else -1,
 		"license": license_level,
 		"goals": license_goals(),
+		"stars": stars,
+		"stars_tip": _stars_tip(),
 	})
 
 
@@ -2479,7 +2528,8 @@ func _save_data() -> Dictionary:
 		"week_events": week_events, "inspection_days": inspection_days, "inspector_at": _inspector_at,
 		# A tournament that is on starts over after loading.
 		"tournament_week": _tournament_week, "tournament_at": hour() if tournament_running() else _tournament_at,
-		"license": license_level, "day_profits": _day_profits, "tournaments_held": tournaments_held,
+		"license": license_level, "day_profits": _day_profits, "tournaments_held": tournaments_held, "stars": stars,
+		"history": history, "records": records,
 		"halls": hall_rects, "hall_themes": hall_themes, "expansions": expansions, "door_x": door_x[0], "objects": objs}
 
 
@@ -2505,6 +2555,13 @@ func _load_game(d: Dictionary) -> void:
 	for p: float in d.get("day_profits", []):
 		_day_profits.append(int(p))
 	tournaments_held = int(d.get("tournaments_held", 0))
+	stars = int(d.get("stars", 1))
+	history.clear()
+	for h: Dictionary in d.get("history", []):
+		history.append({"week": int(h.week), "net": int(h.net), "reputation": float(h.reputation), "guests": int(h.guests)})
+	for k: String in d.get("records", {}):
+		records[k] = d.records[k]
+	_hud.set_history(history, records)
 	halls.clear()
 	for r: Array in d.halls:
 		halls.append(Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])))
@@ -2542,6 +2599,91 @@ func _load_game(d: Dictionary) -> void:
 		for theme in hall_themes:
 			license_level = maxi(license_level, License.theme_level(theme))
 	_build_plot()
+
+
+# --- star rating ---------------------------------------------------------------
+
+## A celebrity in the casino brings this many more guests.
+const CELEBRITY_FLOW := 1.5
+## Size of a tour group.
+const TOUR_SIZE := [6, 10]
+var stars := 1
+var _tour_at := -1.0  # hour today when a tour group arrives, -1: none
+var _celebrity_at := -1.0  # hour today when a celebrity comes, -1: none
+
+
+func _profit_7_days() -> int:
+	return _goal_value("profit")
+
+
+## Reviews the stars at the end of a day (they can go up or down).
+func _review_stars() -> void:
+	var now := Rating.stars_for(reputation, _profit_7_days(), Rating.amenities(objects))
+	if now == stars:
+		return
+	var up := now > stars
+	stars = now
+	if up:
+		var perks := tr("STAR_PERKS_%d" % stars)
+		_hud.notify("stars", Hud.GOLD, "hall", tr("EVT_STAR_UP_TITLE") % stars, perks, "", 6.0)
+		var r := halls[0]
+		Confetti.burst(self, Vector3(r.get_center().x, 3.0, r.get_center().y), Vector2(r.size), 160)
+	else:
+		_hud.notify("stars", Hud.RED, "hall", tr("EVT_STAR_DOWN_TITLE") % stars, tr("EVT_STAR_DOWN"), "", 6.0)
+
+
+## Today's tour group and celebrity, by the chances of the current stars.
+func _plan_star_guests() -> void:
+	_tour_at = randf_range(10.0, 20.0) if randf() < Rating.TOUR_CHANCE[stars - 1] else -1.0
+	_celebrity_at = randf_range(18.0, 23.0) if randf() < Rating.CELEBRITY_CHANCE[stars - 1] else -1.0
+
+
+func _tour_group() -> void:
+	var n := randi_range(TOUR_SIZE[0], TOUR_SIZE[1])
+	for i in n:
+		_spawn_visitor("tourist")
+	_hud.notify("tour", Hud.GOLD, "guest:75:happy", tr("EVT_TOUR_TITLE"), tr("EVT_TOUR") % n, "", 5.0)
+
+
+## A leaving celebrity moves the reputation by how he liked it: mood 50 is neutral.
+func _celebrity_left(v: Visitor) -> void:
+	var delta := clampf((v.mood - 50.0) / 4.0, -8.0, 10.0)
+	change_reputation(delta)
+	var good := delta >= 0.0
+	_hud.notify("celebrity", Hud.GREEN if good else Hud.RED, "guest:75:happy", tr("EVT_CELEBRITY_LEFT_TITLE"),
+		tr("EVT_CELEBRITY_LEFT_GOOD" if good else "EVT_CELEBRITY_LEFT_BAD"),
+		tr("EVT_REP_UP") % str(roundi(delta)) if good else tr("EVT_REP_DOWN") % str(roundi(-delta)), 5.0)
+
+
+## Tooltip of the stars: what the rating is made of and what the next star needs.
+func _stars_tip() -> String:
+	var amen := Rating.amenities(objects)
+	var lines: Array[String] = [tr("STARS_TIP_TITLE") % stars]
+	if stars < Rating.MAX_STARS:
+		var n: Array = Rating.NEEDS[stars + 1]
+		lines.append(tr("STARS_TIP_NEXT") % (stars + 1))
+		lines.append(tr("STARS_TIP_REP") % [roundi(reputation), n[0]])
+		lines.append(tr("STARS_TIP_PROFIT") % [Hud.money_str(_profit_7_days()), Hud.money_str(n[1])])
+		lines.append(tr("STARS_TIP_AMEN") % [roundi(amen * 100), roundi(n[2] * 100)])
+		lines.append(tr("STAR_PERKS_%d" % (stars + 1)))
+	else:
+		lines.append(tr("STARS_TIP_MAX"))
+	lines.append(tr("STARS_TIP_REVIEW"))
+	return "\n".join(lines)
+
+
+# --- history ---------------------------------------------------------------------
+
+func _add_history(week_n: int, net: int, guests: int) -> void:
+	history.append({"week": week_n, "net": net, "reputation": snappedf(reputation, 0.1), "guests": guests})
+	if history.size() == 1 or net > int(records.best_week):
+		records.best_week = net
+		records.best_week_n = week_n
+	if guests > int(records.guests):
+		records.guests = guests
+		records.guests_week = week_n
+	records.reputation = maxf(float(records.reputation), reputation)
+	_hud.set_history(history, records)
 
 
 # --- license -------------------------------------------------------------------
@@ -2616,20 +2758,28 @@ func _notify_locked(level: int, picture: String) -> void:
 ## have been freed).
 var _counters := {}
 var _next_decision := 1
+## Guards out walking a guest to the door (untyped: one may be freed on the way).
+var _guards := []
 
 
-## A counter played a round at a card table: the dealer may notice him, and a counter
-## who was allowed to stay is brought up again once he has won COUNTER_REASK more.
-func on_counter_round(v: Visitor, obj: Placeable) -> void:
+## A guest played a round. A card counter at a card table may be noticed by the dealer;
+## any guest who has won a lot from the casino is brought up for a decision, and again
+## once he has won more after being allowed to stay.
+func on_guest_round(v: Visitor, obj: Placeable) -> void:
+	if v.kind == "inspector" or not obj.def.game.has("bet"):
+		return
 	if v.decision_id > 0:
 		_hud.update_decision(v.decision_id, _counter_text(v, obj))
 		return
-	if not v.spotted:
+	if v.kind == "counter" and not v.spotted and obj.def.game.type == "cards":
 		if randf() < COUNTER_SPOT[obj.dealer]:
 			v.mark_counter()
 			_ask_about_counter(v, obj, "DEC_COUNTER_TITLE")
-	elif _counter_net(v) >= v.kept_net + COUNTER_REASK:
-		_ask_about_counter(v, obj, "DEC_COUNTER_AGAIN")
+		return
+	var first := WINNER_ASK_RICH if v.is_rich() else WINNER_ASK
+	var next := first if v.kept_net == 0 else v.kept_net + (COUNTER_REASK if v.spotted else first / 2)
+	if _counter_net(v) >= next:
+		_ask_about_counter(v, obj, "DEC_COUNTER_AGAIN" if v.spotted else "DEC_WINNER_TITLE")
 
 
 func _counter_net(v: Visitor) -> int:
@@ -2647,11 +2797,16 @@ func _ask_about_counter(v: Visitor, obj: Placeable, title: String) -> void:
 	_next_decision += 1
 	v.decision_id = id
 	_counters[id] = v
-	# What staying costs: his edge on an average bet at this table.
+	# What staying means on an average bet at this game: a known counter keeps his edge,
+	# anyone else (as far as the casino can tell) is just lucky and the house edge works.
 	var g: Dictionary = obj.def.game
-	var per_round := roundi((g.bet[0] + g.bet[1]) * 0.5 * (Placeable.COUNTER_RTP - 1.0))
-	_hud.show_decision(id, Color(1.0, 0.6, 0.25), "item:" + obj.id, tr(title), _counter_text(v, obj),
-		tr("DEC_COUNTER_HINT") % [str(roundi(COUNTER_KICK_REP)), Hud.money_str(per_round)],
+	var bet: float = (g.bet[0] + g.bet[1]) * 0.5 * bet_multiplier(obj)
+	var hint: String
+	if v.spotted:
+		hint = tr("DEC_COUNTER_HINT") % [str(roundi(COUNTER_KICK_REP)), Hud.money_str(roundi(bet * (Placeable.COUNTER_RTP - 1.0)))]
+	else:
+		hint = tr("DEC_WINNER_HINT") % [str(roundi(COUNTER_KICK_REP)), Hud.money_str(maxi(1, roundi(bet * (1.0 - obj.rtp))))]
+	_hud.show_decision(id, Color(1.0, 0.6, 0.25), "item:" + obj.id, tr(title), _counter_text(v, obj), hint,
 		tr("DEC_KICK"), tr("DEC_KEEP"))
 
 
@@ -2665,16 +2820,46 @@ func _on_counter_decision(id: int, kick: bool) -> void:
 	if not kick:
 		guest.kept_net = _counter_net(guest)
 		return
+	# Already on his way out: nothing to do, and nobody sees a scene.
+	if guest.leaving:
+		_hud.notify("counter", Color(1.0, 0.6, 0.25), "item:card_table", tr("EVT_COUNTER_GONE_TITLE"),
+			tr("EVT_COUNTER_GONE") % Hud.money_str(maxi(_counter_net(guest), 0)))
+		return
 	change_reputation(-COUNTER_KICK_REP)
 	float_text(guest.global_position + Vector3.UP * 2.3, tr("FLOAT_ASKED_OUT"), Color(1.0, 0.6, 0.25), 36)
 	_hud.notify("counter", Color(1.0, 0.6, 0.25), "item:card_table", tr("EVT_COUNTER_KICKED_TITLE"),
 		tr("EVT_COUNTER_KICKED") % Hud.money_str(maxi(_counter_net(guest), 0)), tr("EVT_REP_DOWN") % str(roundi(COUNTER_KICK_REP)))
-	guest.throw_out()
+	_send_guard(guest)
 
 
-## A counter leaves: his winnings go to the stats; an open decision about him closes.
+## A guard from the nearest free post walks the guest out; with none free he just goes.
+func _send_guard(guest: Visitor) -> void:
+	var post: Placeable = null
+	for o in objects:
+		if o.id == "security" and not o.has_meta("guard_out") \
+				and (post == null or o.position.distance_to(guest.position) < post.position.distance_to(guest.position)):
+			post = o
+	if post == null or find_path(post.position, guest.reach_cell()).is_empty():
+		guest.throw_out()
+		return
+	guest.wait_for_guard()
+	post.set_npc_visible(false)
+	var guard := Visitor.new()
+	add_child(guard)
+	guard.setup(self, post.position, "guard")
+	_guards.append(guard)
+	guard.escort(guest, post)
+
+
+func guard_back(guard: Visitor) -> void:
+	_guards.erase(guard)
+	guard.queue_free()
+
+
+## A guest leaves: a counter's winnings go to the stats; an open decision about him closes.
 func _counter_left(v: Visitor) -> void:
-	today.counter_loss += maxi(_counter_net(v), 0)
+	if v.kind == "counter":
+		today.counter_loss += maxi(_counter_net(v), 0)
 	if v.decision_id > 0:
 		_counters.erase(v.decision_id)
 		_hud.close_decision(v.decision_id)
