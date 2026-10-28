@@ -16,7 +16,12 @@ signal hall_expand_pressed
 signal hall_new_pressed
 signal hall_panel_closed
 signal rtp_change_requested(delta: float)
-signal show_requested
+signal tournament_requested
+## Pause menu: save to a slot, load a slot, start a new game in a slot, save and quit.
+signal save_requested(slot: int)
+signal load_requested(slot: int)
+signal new_game_requested(slot: int)
+signal quit_requested
 
 const GOLD := Color(1.0, 0.8, 0.35)
 const TEXT := Color(0.95, 0.92, 0.86)
@@ -38,6 +43,7 @@ const EVENT_MAX := 5
 const PORTRAIT_SIZE := Vector2i(96, 96)
 const HALL_PICTURE_SIZE := Vector2i(320, 180)
 const BANNER_TIME := 2.0
+const SLOTS_TITLES := {"save": "MENU_SAVE", "load": "MENU_LOAD", "new": "MENU_NEW_GAME"}
 const PANEL_DARK := Color(0.07, 0.06, 0.09, 0.94)
 ## Portraits for cards ("guest:<key>"): key, character model, animation pose.
 const PORTRAITS := [["36", "36", "_Sad"], ["75", "75", "_Sad"], ["75:happy", "75", "_Happy"],
@@ -81,6 +87,13 @@ var _visitors: Label
 var _rep: Label
 var _today: Label
 var _hint: Label
+var _bottom_bar: Control
+## License panel above the shop, bottom right: level and goals for the next one.
+var _license_panel: PanelContainer
+var _license_title: Label
+var _license_next: Label
+var _license_rows: VBoxContainer
+var _license_level := 0  # level the shop and the panel were last laid out for
 var _items_row: HBoxContainer
 var _category_buttons := {}
 var _item_buttons := {}
@@ -101,7 +114,7 @@ var _info_body: Label
 var _info_sell: Button
 var _info_move: Button
 var _info_sell_price := 0
-var _info_show: Button
+var _info_tournament: Button
 var _info_rtp_row: HBoxContainer
 var _info_rtp: Label
 var _events: VBoxContainer
@@ -124,6 +137,15 @@ var _help_back_button: Button
 var _resume_button: Button
 var _settings_button: Button
 var _quit_button: Button
+var _save_button: Button
+var _load_button: Button
+var _new_game_button: Button
+## Save slots page, opened by Save, Load and New game ("save" | "load" | "new").
+var _menu_slots: VBoxContainer
+var _slot_buttons: Array[Button] = []
+var _slots_back_button: Button
+var _slots_mode := ""
+var _slot_armed := 0  # an occupied slot clicked once, waiting for a second click to overwrite
 var _back_button: Button
 var _language_label: Label
 var _language_option: OptionButton
@@ -173,6 +195,7 @@ func _ready() -> void:
 	_build_top_bar(root)
 	_build_bottom_bar(root)
 	_build_info_panel(root)
+	_build_license_panel(root)
 
 	_events = VBoxContainer.new()
 	_events.position = Vector2(12, 68)
@@ -222,6 +245,7 @@ func update_stats(s: Dictionary) -> void:
 	var net: int = s.today_net
 	_today.text = tr("HUD_TODAY") % (("+" if net >= 0 else "") + money_str(net))
 	_today.add_theme_color_override("font_color", GREEN if net >= 0 else RED)
+	_update_license_panel(s.license, s.goals)
 	for item_id: String in _item_buttons:
 		var b: Button = _item_buttons[item_id]
 		b.disabled = Catalog.ITEMS[item_id].price > s.money and not (_mode == "build" and item_id == _mode_item)
@@ -259,6 +283,8 @@ func _fill_hall_panel() -> void:
 		_hall_status.text = tr("PLOT_STATUS") % d.hall_number + "\n" + tr("HALL_MAX_SIZE") % [d.max_size.x, d.max_size.y]
 		_hall_status.add_theme_color_override("font_color", HINT)
 		_hall_new.text = "%s\n%s" % [tr("PLOT_BUY"), money_str(d.price)]
+		if d.locked > 0:
+			_hall_new.text = tr("EVT_LOCKED_TITLE") % d.locked
 		_update_hall_buttons()
 		return
 	if d.theme == "":
@@ -271,7 +297,8 @@ func _fill_hall_panel() -> void:
 	for t: Dictionary in d.themes:
 		var b: Button = _hall_theme_buttons[t.id]
 		b.set_pressed_no_signal(t.current)
-		b.text = "%s\n%s\n%s" % [t.name, t.desc, tr("THEME_CURRENT") if t.current else money_str(t.price)]
+		var price: String = tr("THEME_CURRENT") if t.current else tr("LICENSE_N") % t.locked if t.locked > 0 else money_str(t.price)
+		b.text = "%s\n%s\n%s" % [t.name, t.desc, price]
 	var expand_line: String = money_str(d.expand_price) if d.can_expand else tr("HALL_MAX_SIZE") % [d.max_size.x, d.max_size.y]
 	_hall_expand.text = "%s\n%s" % [tr("HALL_EXPAND"), expand_line]
 	_update_hall_buttons()
@@ -281,10 +308,10 @@ func _update_hall_buttons() -> void:
 	var d := _hall_data
 	var cash: int = _stats.get("money", 0)
 	if d.get("plot", false):
-		_hall_new.disabled = d.price > cash
+		_hall_new.disabled = d.price > cash or d.locked > 0
 		return
 	for t: Dictionary in d.themes:
-		(_hall_theme_buttons[t.id] as Button).disabled = not t.current and t.price > cash
+		(_hall_theme_buttons[t.id] as Button).disabled = not t.current and (t.price > cash or t.locked > 0)
 	_hall_expand.disabled = not d.can_expand or d.expand_price > cash
 
 
@@ -318,12 +345,12 @@ func show_info(title: String, body: String, sell_price: int, can_move := true, r
 	_info_sell.text = tr("HUD_SELL_FOR") % money_str(maxi(sell_price, 0))
 
 
-## The stage's "host a show" button: `text` is its label or why it is unavailable;
-## an empty text hides it.
-func set_info_show(text: String, enabled: bool) -> void:
-	_info_show.visible = text != ""
-	_info_show.text = text
-	_info_show.disabled = not enabled
+## The card table's "hold a tournament" button: `text` is its label or why it is
+## unavailable; an empty text hides it.
+func set_info_tournament(text: String, enabled: bool) -> void:
+	_info_tournament.visible = text != ""
+	_info_tournament.text = text
+	_info_tournament.disabled = not enabled
 
 
 func hide_info() -> void:
@@ -678,10 +705,14 @@ class Glyph extends Control:
 				for x in [0.3, 0.7]:
 					var ring := page.position + Vector2(page.size.x * x, 0)
 					draw_line(ring - Vector2(0, 5), ring + Vector2(0, 5), Color(0.2, 0.2, 0.24), 3.0, true)
-				_text(text, 19, Color(0.15, 0.13, 0.16), r * 0.17)
+				_text(text, 19, Color(0.15, 0.13, 0.16), r * 0.17, r * 1.05)
 
-	func _text(t: String, font_size: int, col: Color, shift := 0.0) -> void:
+	## Draws `t` centered, shrinking the font until it fits `max_width`.
+	func _text(t: String, font_size: int, col: Color, shift := 0.0, max_width := INF) -> void:
 		var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		while w > max_width and font_size > 10:
+			font_size -= 1
+			w = font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var base := size.y * 0.5 + shift + (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
 		draw_string(font, Vector2((size.x - w) * 0.5, base), t, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, col)
 
@@ -755,6 +786,8 @@ func is_menu_open() -> bool:
 func open_menu() -> void:
 	if _menu.visible:
 		return
+	if is_instance_valid(_banner):
+		_banner.queue_free()
 	_show_menu_page(_menu_main)
 	_menu.visible = true
 	menu_toggled.emit(true)
@@ -764,7 +797,7 @@ func open_menu() -> void:
 func close_menu() -> void:
 	if not _menu.visible:
 		return
-	if _menu_settings.visible or _menu_help.visible:
+	if _menu_settings.visible or _menu_help.visible or _menu_slots.visible:
 		_show_menu_page(_menu_main)
 		return
 	_menu.visible = false
@@ -776,21 +809,22 @@ func close_menu() -> void:
 func _retranslate() -> void:
 	for pair in Catalog.CATEGORIES:
 		(_category_buttons[pair[0]] as Button).text = tr(pair[1])
-	for item_id: String in _item_buttons:
-		var d: Dictionary = Catalog.ITEMS[item_id]
-		var b: Button = _item_buttons[item_id]
-		var tags: Array = d.get("tags", [])
-		var badge := "  · " + tr("THEME_SHORT_" + String(tags[0]).to_upper()) if not tags.is_empty() else ""
-		b.text = "%s\n%s%s" % [tr(d.name), money_str(d.price), badge]
-		b.tooltip_text = "%s\n%s\n%s" % [Catalog.describe(d), tr("HUD_APPEAL") % d.attract, tr("HUD_UPKEEP") % d.upkeep]
+	_update_shop_texts()
 	_menu_button.tooltip_text = tr("HUD_MENU") + " (Esc)"
 	for k: float in _speed_buttons:
 		var tip := tr("HUD_PAUSE_TIP") if k == 0.0 else tr("HUD_SPEED_TIP") if k == 1.0 else tr("HUD_FAST_TIP") % [k, k]
 		(_speed_buttons[k] as Button).tooltip_text = tip
 	_info_move.text = tr("HUD_MOVE_OBJECT") + " (M)"
 	_info_sell.text = tr("HUD_SELL_FOR") % money_str(maxi(_info_sell_price, 0))
+	_license_level = 0  # lay the panel out again in the new language
 	_update_menu_title()
 	_resume_button.text = tr("MENU_RESUME")
+	_save_button.text = tr("MENU_SAVE")
+	_load_button.text = tr("MENU_LOAD")
+	_new_game_button.text = tr("MENU_NEW_GAME")
+	_slots_back_button.text = tr("MENU_BACK")
+	if _menu_slots.visible:
+		_fill_slots()
 	_help_button.text = tr("MENU_HELP")
 	_help_back_button.text = tr("MENU_BACK")
 	_fill_help()
@@ -812,6 +846,110 @@ func _retranslate() -> void:
 	_update_hint()
 	if not _stats.is_empty():
 		update_stats(_stats)
+
+
+## Shop button texts: name, then price (or the license it needs) and theme.
+func _update_shop_texts() -> void:
+	var level: int = _stats.get("license", 1)
+	for item_id: String in _item_buttons:
+		var d: Dictionary = Catalog.ITEMS[item_id]
+		var b: Button = _item_buttons[item_id]
+		var tags: Array = d.get("tags", [])
+		var badge := "  · " + tr("THEME_SHORT_" + String(tags[0]).to_upper()) if not tags.is_empty() else ""
+		var need := License.item_level(item_id)
+		var price := tr("LICENSE_N") % need if need > level else money_str(d.price)
+		b.text = "%s\n%s%s" % [tr(d.name), price, badge]
+		b.tooltip_text = "%s\n%s\n%s" % [Catalog.describe(d), tr("HUD_APPEAL") % d.attract, tr("HUD_UPKEEP") % d.upkeep]
+		if need > level:
+			b.tooltip_text = tr("EVT_LOCKED_TITLE") % need + "\n" + b.tooltip_text
+		# Locked items stay clickable (a click explains what they need), only dimmed.
+		b.modulate = Color(1, 1, 1, 0.45) if need > level else Color.WHITE
+
+
+func _build_license_panel(root: Control) -> void:
+	_license_panel = PanelContainer.new()
+	_license_panel.theme_type_variation = "HeaderPanel"
+	_license_panel.custom_minimum_size.x = 330
+	_license_panel.mouse_filter = Control.MOUSE_FILTER_PASS
+	root.add_child(_license_panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	_license_panel.add_child(vb)
+	_license_title = _label(vb, 17, GOLD)
+	_license_title.add_theme_font_override("font", _title_font)
+	_license_next = _label(vb, 13, HINT)
+	_license_rows = VBoxContainer.new()
+	_license_rows.add_theme_constant_override("separation", 3)
+	vb.add_child(_license_rows)
+
+
+## Level, then one row per goal of the next level: a dot (green when met) and progress.
+func _update_license_panel(level: int, goals: Array) -> void:
+	if level != _license_level or _license_rows.get_child_count() != goals.size():
+		_license_level = level
+		_update_shop_texts()
+		for c in _license_rows.get_children():
+			c.free()
+		for g: Dictionary in goals:
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			_license_rows.add_child(row)
+			row.add_child(_dot(HINT, 9))
+			var l := _label(row, 14, TEXT)
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var v := _label(row, 14, HINT)
+			v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_license_title.text = tr("LICENSE_TITLE") % level if not goals.is_empty() else tr("LICENSE_MAX") % level
+		_license_next.visible = not goals.is_empty()
+		if not goals.is_empty():
+			_license_next.text = tr("LICENSE_NEXT") % (level + 1)
+			_license_panel.tooltip_text = tr("LICENSE_UNLOCKS") % [level + 1, ", ".join(License.unlocks(level + 1))]
+		else:
+			_license_panel.tooltip_text = ""
+	for i in goals.size():
+		var g: Dictionary = goals[i]
+		var row := _license_rows.get_child(i)
+		var dot := row.get_child(0) as Panel
+		(dot.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = GREEN if g.done else HINT
+		var name_label := row.get_child(1) as Label
+		var value_label := row.get_child(2) as Label
+		name_label.text = tr("GOAL_" + String(g.kind).to_upper())
+		match g.kind:
+			"profit":
+				value_label.text = "%s / %s" % [money_str(mini(g.value, g.target)), money_str(g.target)]
+			"theme", "tournament":
+				value_label.text = ""
+			_:
+				value_label.text = "%d / %d" % [mini(g.value, g.target), g.target]
+		var col := GREEN if g.done else TEXT
+		name_label.add_theme_color_override("font_color", col)
+		value_label.add_theme_color_override("font_color", GREEN if g.done else HINT)
+	# Sits right above the bottom bar, whose height changes with its contents.
+	_license_panel.size = _license_panel.get_combined_minimum_size()
+	_license_panel.position = Vector2(_root.size.x - _license_panel.size.x - 14,
+		_bottom_bar.position.y - _license_panel.size.y - 10)
+
+
+## A new license: a banner with what it opens.
+func notify_license_up(level: int, unlocked: Array[String]) -> void:
+	var box := _open_banner(GOLD, true)
+	var caption := _label(box, 15, GOLD)
+	caption.text = tr("EVT_LICENSE_UP")
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption.add_theme_constant_override("outline_size", 0)
+	var title := _label(box, 34, Color.WHITE)
+	title.add_theme_font_override("font", _title_font)
+	title.add_theme_constant_override("outline_size", 10)
+	title.text = tr("LICENSE_TITLE") % level
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var opened := _label(box, 17, TEXT)
+	opened.text = tr("EVT_LICENSE_OPENED") % ", ".join(unlocked)
+	opened.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	opened.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	opened.custom_minimum_size.x = 460
+	var hint := _label(box, 14, HINT)
+	hint.text = tr("EVT_LICENSE_HINT") if level < License.MAX_LEVEL else tr("EVT_LICENSE_TOP")
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
 func _update_hint() -> void:
@@ -892,6 +1030,7 @@ func _build_top_bar(root: Control) -> void:
 
 func _build_bottom_bar(root: Control) -> void:
 	var bar := PanelContainer.new()
+	_bottom_bar = bar
 	bar.theme_type_variation = "BarPanel"
 	bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -1037,10 +1176,10 @@ func _build_info_panel(root: Control) -> void:
 	plus.custom_minimum_size = Vector2(40, 40)
 	plus.pressed.connect(func() -> void: rtp_change_requested.emit(Main.RTP_STEP))
 	_info_rtp_row.add_child(plus)
-	_info_show = Button.new()
-	_info_show.visible = false
-	_info_show.pressed.connect(func() -> void: show_requested.emit())
-	vb.add_child(_info_show)
+	_info_tournament = Button.new()
+	_info_tournament.visible = false
+	_info_tournament.pressed.connect(func() -> void: tournament_requested.emit())
+	vb.add_child(_info_tournament)
 	_info_move = Button.new()
 	_info_move.pressed.connect(func() -> void: move_selected_requested.emit())
 	vb.add_child(_info_move)
@@ -1073,9 +1212,12 @@ func _build_menu(root: Control) -> void:
 	_menu_main.add_theme_constant_override("separation", 10)
 	vb.add_child(_menu_main)
 	_resume_button = _menu_entry(_menu_main, close_menu)
+	_save_button = _menu_entry(_menu_main, func() -> void: _open_slots("save"))
+	_load_button = _menu_entry(_menu_main, func() -> void: _open_slots("load"))
+	_new_game_button = _menu_entry(_menu_main, func() -> void: _open_slots("new"))
 	_help_button = _menu_entry(_menu_main, func() -> void: _show_menu_page(_menu_help))
 	_settings_button = _menu_entry(_menu_main, func() -> void: _show_menu_page(_menu_settings))
-	_quit_button = _menu_entry(_menu_main, func() -> void: get_tree().quit())
+	_quit_button = _menu_entry(_menu_main, func() -> void: quit_requested.emit())
 
 	# Settings page. New options go here as extra rows.
 	_menu_settings = VBoxContainer.new()
@@ -1105,6 +1247,17 @@ func _build_menu(root: Control) -> void:
 	_theme_option.item_selected.connect(_on_theme_selected)
 	theme_row.add_child(_theme_option)
 	_back_button = _menu_entry(_menu_settings, func() -> void: _show_menu_page(_menu_main))
+
+	_menu_slots = VBoxContainer.new()
+	_menu_slots.add_theme_constant_override("separation", 10)
+	vb.add_child(_menu_slots)
+	for i in SaveGame.SLOTS:
+		var slot := i + 1
+		var b := _menu_entry(_menu_slots, func() -> void: _on_slot_pressed(slot))
+		b.custom_minimum_size = Vector2(440, 62)
+		b.add_theme_font_size_override("font_size", 16)
+		_slot_buttons.append(b)
+	_slots_back_button = _menu_entry(_menu_slots, func() -> void: _show_menu_page(_menu_main))
 
 	# "How to play" page, filled in _fill_help().
 	_menu_help = VBoxContainer.new()
@@ -1318,6 +1471,11 @@ func _show_menu_page(page: Control) -> void:
 	_menu_main.visible = page == _menu_main
 	_menu_settings.visible = page == _menu_settings
 	_menu_help.visible = page == _menu_help
+	_menu_slots.visible = page == _menu_slots
+	var any_save := false
+	for slot in range(1, SaveGame.SLOTS + 1):
+		any_save = any_save or SaveGame.exists(slot)
+	_load_button.disabled = not any_save
 	_language_option.select(Lang.current_index())
 	_theme_option.select(_theme_index(Settings.get_value("ui_theme", "graphite")))
 	_update_menu_title()
@@ -1325,7 +1483,57 @@ func _show_menu_page(page: Control) -> void:
 
 func _update_menu_title() -> void:
 	_menu_title.text = tr("MENU_SETTINGS") if _menu_settings.visible else tr("MENU_HELP") if _menu_help.visible \
-		else tr("MENU_TITLE")
+		else tr(SLOTS_TITLES[_slots_mode]) if _menu_slots.visible else tr("MENU_TITLE")
+
+
+func _open_slots(mode: String) -> void:
+	_slots_mode = mode
+	_slot_armed = 0
+	_show_menu_page(_menu_slots)
+	_fill_slots()
+
+
+## One button per slot: what is saved there and when; the current game's slot is marked.
+func _fill_slots() -> void:
+	for i in SaveGame.SLOTS:
+		var slot := i + 1
+		var b := _slot_buttons[i]
+		var d := SaveGame.read(slot)
+		var current := tr("SLOT_CURRENT") if slot == SaveGame.active_slot else ""
+		if slot == _slot_armed:
+			b.text = tr("SLOT_CONFIRM_NEW" if _slots_mode == "new" else "SLOT_CONFIRM_SAVE") % slot
+		elif d.is_empty():
+			b.text = tr("SLOT_EMPTY") % slot + current
+		else:
+			var day := int(d.day)
+			var minutes := int(float(d.day_time) / Main.DAY_LENGTH * 24.0 * 60.0)
+			var date := tr("HUD_DAY") % [(day - 1) / Main.WEEK_DAYS + 1, tr("WEEKDAY_FULL_%d" % ((day - 1) % Main.WEEK_DAYS + 1)),
+				"%02d:%02d" % [minutes / 60, minutes % 60]]
+			var at: Dictionary = Time.get_datetime_dict_from_unix_time(int(d.get("saved_at", 0)) + Time.get_time_zone_from_system().bias * 60)
+			b.text = "%s · %s%s\n%s" % [tr("SLOT_N") % slot, money_str(int(d.money)), current,
+				date + "  ·  " + tr("SLOT_SAVED_AT") % "%02d.%02d %02d:%02d" % [at.day, at.month, at.hour, at.minute]]
+		b.disabled = _slots_mode == "load" and d.is_empty()
+
+
+## Saving over another game or starting a new one in an occupied slot asks for a second click.
+func _on_slot_pressed(slot: int) -> void:
+	var occupied := SaveGame.exists(slot)
+	match _slots_mode:
+		"load":
+			load_requested.emit(slot)
+		"save":
+			if occupied and slot != SaveGame.active_slot and _slot_armed != slot:
+				_slot_armed = slot
+				_fill_slots()
+				return
+			save_requested.emit(slot)
+			_show_menu_page(_menu_main)
+		"new":
+			if occupied and _slot_armed != slot:
+				_slot_armed = slot
+				_fill_slots()
+				return
+			new_game_requested.emit(slot)
 
 
 func _select_category(cat: String) -> void:

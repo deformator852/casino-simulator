@@ -6,7 +6,7 @@ ITEM_SLOT_DELUXE_DESC,A flashy machine for bigger bets.,Яскравий авт�
 ITEM_SLOT_AQUA,Aquarium Slot,Слот «Акваріум»,Слот «Аквариум»
 ITEM_SLOT_AQUA_DESC,Live fish inside!,Живі рибки всередині!,Живые рыбки внутри!
 ITEM_CARD_TABLE,Card Table,Картковий стіл,Карточный стол
-ITEM_CARD_TABLE_DESC,3 seats. Upkeep includes the dealer's salary.,3 місця. Утримання включає зарплату круп'є.,3 места. Содержание включает зарплату крупье.
+ITEM_CARD_TABLE_DESC,3 seats. Upkeep includes the dealer's salary. Once a week it can host a poker tournament.,3 місця. Утримання включає зарплату круп'є. Раз на тиждень тут можна провести турнір з покеру.,3 места. Содержание включает зарплату крупье. Раз в неделю здесь можно провести турнир по покеру.
 ITEM_MONEY_WHEEL,Money Wheel,Колесо грошей,Денежное колесо
 ITEM_MONEY_WHEEL_DESC,2 seats. Spin to win up to 40x!,2 місця. Крути й вигравай до x40!,2 места. Крути и выигрывай до x40!
 ITEM_DICE_TABLE,Dice Table,Стіл для костей,Стол для костей
@@ -53,6 +53,7 @@ THEME_SHORT_VIP,VIP,VIP,VIP
 THEME_SHORT_RETRO,Retro,Ретро,Ретро
 THEME_SHORT_ORIENTAL,Oriental,Схід,Восток
 EXPAND_MAX,Maximum,Максимум,Максимум
+EXPAND_SHIFTS,neighbouring halls move aside,сусідні зали посунуться,соседние залы сдвинутся
 MSG_EXPANDED,The casino now has %d m². Rent: %s per day,Тепер площа казино %d м². Оренда: %s на день,Теперь площадь казино %d м². Аренда: %s в день
 CAT_SERVICE,Service,Сервіс,Сервис
 HUD_DAY,Week %d · %s   %s,Тиждень %d · %s   %s,Неделя %d · %s   %s
@@ -121,6 +122,35 @@ PLOT_SIGN,"For sale: hall %d
 %s","Продається: зал %d
 %s","Продаётся: зал %d
 %s"
+LICENSE_TITLE,License %d,Ліцензія %d,Лицензия %d
+LICENSE_MAX,License %d: the highest,Ліцензія %d — найвища,Лицензия %d — высшая
+LICENSE_NEXT,Goals for license %d:,Цілі для ліцензії %d:,Цели для лицензии %d:
+LICENSE_N,License %d,Ліцензія %d,Лицензия %d
+LICENSE_UNLOCKS,License %d unlocks: %s,Ліцензія %d відкриє: %s,Лицензия %d откроет: %s
+LICENSE_THEME,%s theme,тема «%s»,тема «%s»
+LICENSE_HALLS,up to %d halls,до %d залів,до %d залов
+GOAL_PROFIT,Profit over 7 days,Прибуток за 7 днів,Прибыль за 7 дней
+GOAL_HALLS,Open halls,Відкрити зали,Открыть залы
+GOAL_REPUTATION,Reputation,Репутація,Репутация
+GOAL_THEME,A hall's theme bonus works,Бонус теми працює в залі,Бонус темы работает в зале
+GOAL_TOURNAMENT,Hold a poker tournament,Провести турнір з покеру,Провести турнир по покеру
+HUD_TOURNAMENT_BOOK,Hold a poker tournament,Провести турнір з покеру,Провести турнир по покеру
+HUD_TOURNAMENT_RUNNING,The tournament is on,Турнір триває,Турнир идёт
+HUD_TOURNAMENT_BOOKED,Tournament today at %d:00,Турнір сьогодні о %d:00,Турнир сегодня в %d:00
+HUD_TOURNAMENT_NEXT_WEEK,Next tournament: next week,Наступний турнір — наступного тижня,Следующий турнир — на следующей неделе
+TAG_TOURNAMENT,TOURNAMENT,ТУРНІР,ТУРНИР
+EVT_TOURNAMENT_BOOKED_TITLE,Tournament announced,Турнір оголошено,Турнир объявлен
+EVT_TOURNAMENT_BOOKED,Starts today at %d:00,Почнеться сьогодні о %d:00,Начнётся сегодня в %d:00
+EVT_TOURNAMENT_TITLE,Poker tournament!,Турнір з покеру!,Турнир по покеру!
+EVT_TOURNAMENT,Twice the guests; card tables play for a %s buy-in,"Гостей удвічі більше, за картковими столами грають на внесок %s","Гостей вдвое больше, за карточными столами играют на взнос %s"
+EVT_TOURNAMENT_END_TITLE,The tournament is over,Турнір завершено,Турнир окончен
+EVT_TOURNAMENT_END,Players: %d · casino keeps %s · prize %s,Гравців: %d · казино лишає %s · приз %s,Участников: %d · казино оставляет %s · приз %s
+EVT_TOURNAMENT_CANCELLED_TITLE,Tournament cancelled,Турнір скасовано,Турнир отменён
+EVT_TOURNAMENT_CANCELLED,There are no card tables,Немає карткових столів,Нет карточных столов
+PLOT_SIGN_LOCKED,"Hall %d
+needs license %d","Зал %d
+потрібна ліцензія %d","Зал %d
+нужна лицензия %d"
 HUD_CLOSE,Close,Закрити,Закрыть
 MODE_EXPAND,Expanding: point at a highlighted strip by the hall and click to buy it. Esc or right click to finish.,"Розширення: наведіть на підсвічену смугу біля залу й клацніть, щоб купити. Esc або правий клік — завершити.","Расширение: наведите на подсвеченную полосу у зала и кликните, чтобы купить. Esc или правый клик — завершить."
 THEME_TIP,"The theme pays off with %d themed items in the hall. VIP: bets x2, only rich guests. Retro: draws students. Oriental: guests stay 50%% longer.","Тема працює, коли в залі %d предмети теми. VIP: ставки x2, лише заможні гості. Ретро: приваблює студентів. Східний: гості грають на 50%% довше.","Тема работает, когда в зале %d предмета темы. VIP: ставки x2, только состоятельные гости. Ретро: привлекает студентов. Восточный: гости играют на 50%% дольше."
@@ -183,20 +213,16 @@ EVT_FINE_TITLE,Fine %s,Штраф %s,Штраф %s
 EVT_FINE,"%s pays too little, payout reset","%s віддає замало, віддачу скинуто","%s отдаёт слишком мало, отдача сброшена"
 EVT_INSPECTOR_OK_TITLE,Inspection passed,Перевірку пройдено,Проверка пройдена
 EVT_INSPECTOR_OK,The inspector left satisfied,Інспектор пішов задоволеним,Инспектор ушёл довольным
-ITEM_STAGE,Stage,Сцена,Сцена
-ITEM_STAGE_DESC,"Once a week you can host a show here: guests stop playing to watch it, and the casino's reputation grows.","Раз на тиждень тут можна влаштувати шоу: гості кидають гру, щоб подивитися, а репутація казино зростає.","Раз в неделю здесь можно устроить шоу: гости бросают игру, чтобы посмотреть, а репутация казино растёт."
-HUD_SHOW_BOOK,Host a show for %s,Влаштувати шоу за %s,Устроить шоу за %s
-HUD_SHOW_RUNNING,The show is on,Шоу триває,Шоу идёт
-HUD_SHOW_BOOKED,Show today at %d:00,Шоу сьогодні о %d:00,Шоу сегодня в %d:00
-HUD_SHOW_NEXT_WEEK,Next show: next week,Наступне шоу — наступного тижня,Следующее шоу — на следующей неделе
-EVT_SHOW_BOOKED_TITLE,Show booked,Шоу заплановано,Шоу назначено
-EVT_SHOW_BOOKED,Starts today at %d:00,Почнеться сьогодні о %d:00,Начнётся сегодня в %d:00
-EVT_SHOW_TITLE,The show has started!,Шоу почалося!,Шоу началось!
-EVT_SHOW,Guests gather at the stage instead of playing,Гості збираються біля сцени замість гри,Гости собираются у сцены вместо игры
-EVT_SHOW_END_TITLE,The show is over,Шоу завершилося,Шоу окончено
-EVT_SHOW_END,Guests watched: %d,Дивилися гостей: %d,Смотрели гостей: %d
-EVT_SHOW_CANCELLED_TITLE,Show cancelled,Шоу скасовано,Шоу отменено
-EVT_SHOW_CANCELLED,"There is no stage, %s refunded","Сцени немає, %s повернуто","Сцены нет, %s возвращено"
+EVT_SAVED_TITLE,Game saved,Гру збережено,Игра сохранена
+EVT_SAVE_FAILED_TITLE,Couldn't save,Не вдалося зберегти,Не удалось сохранить
+EVT_SAVE_FAILED,The save file can't be written,Файл збереження недоступний для запису,Файл сохранения недоступен для записи
+EVT_LOADED_TITLE,Welcome back!,З поверненням!,С возвращением!
+EVT_LOCKED_TITLE,Needs license %d,Потрібна ліцензія %d,Нужна лицензия %d
+EVT_LOCKED,Meet the goals in the license panel (bottom right),Виконайте цілі в панелі ліцензії (праворуч унизу),Выполните цели в панели лицензии (справа внизу)
+EVT_LICENSE_UP,NEW LICENSE,НОВА ЛІЦЕНЗІЯ,НОВАЯ ЛИЦЕНЗИЯ
+EVT_LICENSE_OPENED,Unlocked: %s,Відкрито: %s,Открыто: %s
+EVT_LICENSE_HINT,New goals are in the panel at the bottom right,Нові цілі — у панелі праворуч унизу,Новые цели — в панели справа внизу
+EVT_LICENSE_TOP,That's the highest license!,Це найвища ліцензія!,Это высшая лицензия!
 FLOAT_NO_SEATS,No free seats!,Немає місць!,Нет мест!
 HUD_MENU,Menu,Меню,Меню
 MENU_TITLE,Menu,Меню,Меню
@@ -204,6 +230,15 @@ MENU_RESUME,Resume,Продовжити,Продолжить
 MENU_SETTINGS,Settings,Налаштування,Настройки
 MENU_QUIT,Quit game,Вийти з гри,Выйти из игры
 MENU_HELP,How to play,Як грати,Как играть
+MENU_SAVE,Save game,Зберегти гру,Сохранить игру
+MENU_LOAD,Load game,Завантажити гру,Загрузить игру
+MENU_NEW_GAME,New game,Нова гра,Новая игра
+SLOT_N,Slot %d,Комірка %d,Ячейка %d
+SLOT_EMPTY,Slot %d: empty,Комірка %d: порожня,Ячейка %d: пусто
+SLOT_CURRENT,  (current),  (поточна),  (текущая)
+SLOT_SAVED_AT,saved %s,збережено %s,сохранено %s
+SLOT_CONFIRM_SAVE,Overwrite slot %d? Click again,Перезаписати комірку %d? Натисніть ще раз,Перезаписать ячейку %d? Нажмите ещё раз
+SLOT_CONFIRM_NEW,Start over in slot %d? Its save will be lost. Click again,Почати заново в комірці %d? Її збереження зникне. Натисніть ще раз,Начать заново в ячейке %d? Её сохранение пропадёт. Нажмите ещё раз
 MSG_HELP_WHERE,Controls and tips: Esc → How to play,Керування та підказки: Esc → Як грати,Управление и подсказки: Esc → Как играть
 HELP_CAMERA,Camera,Камера,Камера
 HELP_OBJECTS,Games and decor,Ігри та декор,Игры и декор

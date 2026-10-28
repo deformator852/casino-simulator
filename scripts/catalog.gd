@@ -40,7 +40,7 @@ const ITEMS := {
 		"game": {"type": "slot", "bet": [60, 200], "time": 3.5, "rtp": 0.85},
 	},
 	"slot_aqua": {
-		"name": "ITEM_SLOT_AQUA", "category": "game", "price": 3000, "upkeep": 60, "attract": 7,
+		"name": "ITEM_SLOT_AQUA", "category": "game", "price": 3000, "upkeep": 60, "attract": 7, "license": 2,
 		"desc": "ITEM_SLOT_AQUA_DESC",
 		"size": Vector2i(1, 2),
 		"parts": [
@@ -51,7 +51,7 @@ const ITEMS := {
 		"game": {"type": "slot", "bet": [140, 460], "time": 3.5, "rtp": 0.85},
 	},
 	"card_table": {
-		"name": "ITEM_CARD_TABLE", "category": "game", "price": 5000, "upkeep": 150, "attract": 9,
+		"name": "ITEM_CARD_TABLE", "category": "game", "price": 5000, "upkeep": 150, "attract": 9, "license": 2,
 		"desc": "ITEM_CARD_TABLE_DESC",
 		"size": Vector2i(3, 4),
 		"parts": [
@@ -78,7 +78,7 @@ const ITEMS := {
 	# [chance, multiplier]; chances are rescaled so the table returns "rtp".
 	# "fx" picks the round animation, "reveal" delays the win popup.
 	"money_wheel": {
-		"name": "ITEM_MONEY_WHEEL", "category": "game", "price": 2000, "upkeep": 45, "attract": 5,
+		"name": "ITEM_MONEY_WHEEL", "category": "game", "price": 2000, "upkeep": 45, "attract": 5, "license": 2,
 		"desc": "ITEM_MONEY_WHEEL_DESC",
 		"size": Vector2i(2, 2),
 		"parts": [
@@ -94,7 +94,7 @@ const ITEMS := {
 			"pays": [[0.40, 2], [0.08, 4], [0.01, 20]], "fx": "wheel_z", "reveal": 2.6},
 	},
 	"dice_table": {
-		"name": "ITEM_DICE_TABLE", "category": "game", "price": 3500, "upkeep": 100, "attract": 7,
+		"name": "ITEM_DICE_TABLE", "category": "game", "price": 3500, "upkeep": 100, "attract": 7, "license": 2,
 		"desc": "ITEM_DICE_TABLE_DESC",
 		"size": Vector2i(3, 4),
 		"parts": [
@@ -113,7 +113,7 @@ const ITEMS := {
 			"pays": [[0.44, 2], [0.03, 8]], "fx": "dice", "reveal": 1.0},
 	},
 	"roulette": {
-		"name": "ITEM_ROULETTE", "category": "game", "price": 6000, "upkeep": 160, "attract": 10,
+		"name": "ITEM_ROULETTE", "category": "game", "price": 6000, "upkeep": 160, "attract": 10, "license": 3,
 		"desc": "ITEM_ROULETTE_DESC",
 		"size": Vector2i(3, 4),
 		"parts": [
@@ -143,7 +143,7 @@ const ITEMS := {
 	},
 	"fortune_teller": {
 		"tags": ["retro"],
-		"name": "ITEM_FORTUNE_TELLER", "category": "game", "price": 1600, "upkeep": 20, "attract": 6,
+		"name": "ITEM_FORTUNE_TELLER", "category": "game", "price": 1600, "upkeep": 20, "attract": 6, "license": 2,
 		"desc": "ITEM_FORTUNE_TELLER_DESC",
 		"size": Vector2i(1, 2),
 		"parts": [{"pp": "fortune_teller", "pos": Vector3(0, 1.7, -0.5), "scale": Vector3.ONE * 2.0}],
@@ -164,7 +164,7 @@ const ITEMS := {
 	},
 	"pool_table": {
 		"tags": ["retro"],
-		"name": "ITEM_POOL_TABLE", "category": "game", "price": 2500, "upkeep": 30, "attract": 5,
+		"name": "ITEM_POOL_TABLE", "category": "game", "price": 2500, "upkeep": 30, "attract": 5, "license": 2,
 		"desc": "ITEM_POOL_TABLE_DESC",
 		"size": Vector2i(3, 2),
 		"parts": [{"pp": "pool_table", "pos": Vector3(-1.21, 0, 0.67), "scale": Vector3.ONE * 1.15}],
@@ -203,7 +203,7 @@ const ITEMS := {
 	},
 	"gold_safe": {
 		"tags": ["vip"],
-		"name": "ITEM_GOLD_SAFE", "category": "decor", "price": 1500, "upkeep": 0, "attract": 5,
+		"name": "ITEM_GOLD_SAFE", "category": "decor", "price": 1500, "upkeep": 0, "attract": 5, "license": 3,
 		"desc": "ITEM_GOLD_SAFE_DESC",
 		"size": Vector2i(1, 1),
 		"parts": [
@@ -214,7 +214,7 @@ const ITEMS := {
 	},
 	"screen_column": {
 		"tags": ["vip"],
-		"name": "ITEM_SCREEN_COLUMN", "category": "decor", "price": 3500, "upkeep": 20, "attract": 10,
+		"name": "ITEM_SCREEN_COLUMN", "category": "decor", "price": 3500, "upkeep": 20, "attract": 10, "license": 3,
 		"desc": "ITEM_SCREEN_COLUMN_DESC",
 		"size": Vector2i(2, 2),
 		"parts": [
@@ -260,21 +260,21 @@ const ITEMS := {
 	},
 	"vases": {
 		"tags": ["oriental"],
-		"name": "ITEM_VASES", "category": "decor", "price": 300, "upkeep": 0, "attract": 2,
+		"name": "ITEM_VASES", "category": "decor", "price": 300, "upkeep": 0, "attract": 2, "license": 2,
 		"desc": "ITEM_VASES_DESC",
 		"size": Vector2i(2, 1),
 		"parts": [{"pp": "vases", "fit": 0.8, "yaw": PI * 0.5}],
 	},
 	"gong": {
 		"tags": ["oriental"],
-		"name": "ITEM_GONG", "category": "decor", "price": 800, "upkeep": 0, "attract": 4,
+		"name": "ITEM_GONG", "category": "decor", "price": 800, "upkeep": 0, "attract": 4, "license": 2,
 		"desc": "ITEM_GONG_DESC",
 		"size": Vector2i(2, 1),
 		"parts": [{"pp": "gong", "fit": 1.9}],
 	},
 	"torii": {
 		"tags": ["oriental"],
-		"name": "ITEM_TORII", "category": "decor", "price": 1500, "upkeep": 0, "attract": 6,
+		"name": "ITEM_TORII", "category": "decor", "price": 1500, "upkeep": 0, "attract": 6, "license": 2,
 		"desc": "ITEM_TORII_DESC",
 		"size": Vector2i(3, 1),
 		"parts": [{"pp": "torii", "fit": 2.8, "yaw": PI * 0.25}],
@@ -286,17 +286,6 @@ const ITEMS := {
 		"parts": [{"m": "ATM_01", "pos": Vector3(0, 0, -0.04)}],
 		"seats": [{"pos": Vector3(0, 0, 0.9), "yaw": PI, "access": Vector2i(0, 1), "anim": "_TalkGestureListen"}],
 		"game": {"type": "atm"},
-	},
-	# Once a week it hosts a show (see Main.book_show): guests watch instead of playing.
-	"stage": {
-		"name": "ITEM_STAGE", "category": "service", "price": 4000, "upkeep": 40, "attract": 5,
-		"desc": "ITEM_STAGE_DESC",
-		"size": Vector2i(4, 3),
-		"show": true,
-		"parts": [
-			{"g": "stage"},
-			{"npc": "20_Showgirl", "pos": Vector3(0, 0.42, -0.45), "anim": "_TalkGestureListen", "performer": true},
-		],
 	},
 	# Pre-placed, not sold in the shop.
 	"cashier_desk": {

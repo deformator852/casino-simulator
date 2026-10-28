@@ -36,8 +36,6 @@ static func build(model: String) -> Node3D:
 			_money_wheel(root)
 		"lantern_post":
 			_lantern_post(root)
-		"stage":
-			_stage(root)
 		_:
 			push_error("Unknown game model: " + model)
 	return root
@@ -163,43 +161,6 @@ static func _lantern_post(root: Node3D) -> void:
 
 
 ## Two white pedestals like the pack's card table.
-## Show stage, 4 x 3 cells, open to +Z: a raised floor, a red curtain between gold
-## columns and two spotlight stands at the front ("Spot_*" lights, off until a show).
-static func _stage(root: Node3D) -> void:
-	_add(root, _box(Vector3(3.9, 0.4, 2.3)), WOOD, Vector3(0, 0.2, -0.3))
-	_add(root, _box(Vector3(3.8, 0.02, 2.2)), SLATE, Vector3(0, 0.41, -0.3))
-	_add(root, _box(Vector3(3.92, 0.06, 0.06)), GOLD, Vector3(0, 0.37, 0.85))
-	_add(root, _box(Vector3(1.4, 0.2, 0.45)), WOOD, Vector3(0, 0.1, 1.08))
-	_add(root, _box(Vector3(1.4, 0.02, 0.04)), GOLD, Vector3(0, 0.2, 1.3))
-	# Curtain: a backdrop with pleats, a valance on top.
-	_add(root, _box(Vector3(3.7, 3.0, 0.06)), RED, Vector3(0, 1.9, -1.42))
-	for i in 12:
-		_add(root, _cyl(0.1, 0.1, 2.95, 10), RED, Vector3(-1.65 + i * 0.3, 1.88, -1.36))
-	_add(root, _box(Vector3(4.0, 0.45, 0.24)), RED, Vector3(0, 3.35, -1.3))
-	_add(root, _box(Vector3(4.0, 0.05, 0.26)), GOLD, Vector3(0, 3.12, -1.29))
-	for s: int in [-1, 1]:
-		_add(root, _cyl(0.12, 0.14, 3.6, 16), GOLD_DARK, Vector3(s * 1.92, 1.8, -1.3))
-		_add(root, _sphere(0.16), GOLD, Vector3(s * 1.92, 3.68, -1.3))
-		# Spotlight stand at a front corner, aimed at the middle of the stage.
-		var foot := Vector3(s * 1.75, 0.42, 0.6)
-		_add(root, _cyl(0.03, 0.03, 1.9), BLACK, foot + Vector3(0, 0.95, 0))
-		_add(root, _cyl(0.18, 0.18, 0.04), BLACK, foot + Vector3(0, 0.02, 0))
-		var pivot := Node3D.new()
-		pivot.position = foot + Vector3(0, 1.95, 0)
-		pivot.rotation.y = s * 0.75
-		root.add_child(pivot)
-		_add(pivot, _cyl(0.1, 0.14, 0.3), BLACK, Vector3(0, -0.05, 0), Vector3(PI * 0.5 - 0.5, 0, 0))
-		var spot := SpotLight3D.new()
-		spot.name = "Spot_%d" % (s + 1)
-		spot.rotation.x = -0.5
-		spot.light_color = Color(1.0, 0.75, 0.9) if s < 0 else Color(1.0, 0.9, 0.6)
-		spot.light_energy = 8.0
-		spot.spot_range = 7.0
-		spot.spot_angle = 22.0
-		spot.visible = false
-		pivot.add_child(spot)
-
-
 static func _table_base(root: Node3D, size: Vector2) -> void:
 	for s: int in [-1, 1]:
 		var x := s * size.x * 0.28

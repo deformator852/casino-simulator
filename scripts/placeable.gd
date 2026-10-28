@@ -28,11 +28,6 @@ var _wheel: Node3D
 var _ball: Node3D
 var _dice: Array[Node3D] = []
 var _t := 0.0
-## Stage: the performer's animations and the spotlights lit during a show.
-var _performer: AnimationPlayer
-var _performer_idle := ""
-var _spots: Array[Light3D] = []
-var _show_t := -1.0  # time into the show, -1 when there is none
 
 ## Payout rate a cheater gets at card and table games.
 const CHEAT_RTP := 1.3
@@ -92,11 +87,6 @@ func build(item_id: String, ghost := false) -> void:
 			CharUtil.play(CharUtil.get_player(node), part.anim, 0.0, true, true)
 		if ghost:
 			continue
-		if part.get("performer", false):
-			_performer = CharUtil.get_player(node)
-			_performer_idle = part.anim
-		for l in node.find_children("Spot_*", "Light3D", true, false):
-			_spots.append(l as Light3D)
 		if part.get("reels", false):
 			for mi: MeshInstance3D in node.find_children("Slot_0*", "MeshInstance3D", true, false):
 				var mat := mi.get_active_material(0)
@@ -265,24 +255,7 @@ func _spin_reels() -> void:
 		tw.tween_callback(func() -> void: reel.uv1_offset.y = fposmod(reel.uv1_offset.y, 1.0))
 
 
-## Turns the stage show on or off: spotlights and the performer's routine.
-func set_show(on: bool) -> void:
-	_show_t = 0.0 if on else -1.0
-	for l in _spots:
-		l.visible = on
-	if not on:
-		CharUtil.play(_performer, _performer_idle)
-
-
 func _process(delta: float) -> void:
-	if _show_t >= 0.0:
-		# The performer switches moves every few seconds; the spotlights sweep.
-		var step := int(_show_t / 2.5)
-		_show_t += delta
-		if int(_show_t / 2.5) != step or _show_t <= delta:
-			CharUtil.play(_performer, ["_Happy", "_Clap", "_TalkGestureActive"][int(_show_t / 2.5) % 3], 0.3)
-		for i in _spots.size():
-			_spots[i].rotation.y = sin(_show_t * 1.3 + i * 2.0) * 0.35
 	if _fish:
 		_t += delta
 		_fish.position.y = _fish_y + sin(_t * 1.7) * 0.025
