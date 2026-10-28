@@ -194,6 +194,20 @@ FLOAT_CHEATER,Cheater caught!,Шахрая спіймано!,Шулер пойм
 REPORT_FINES,Inspector fines,Штрафи інспектора,Штрафы инспектора
 REPORT_CAUGHT,Cheaters caught,Спіймано шахраїв,Поймано шулеров
 REPORT_CHEAT_LOSS,Cheaters got away with,Шахраї винесли,Шулеры унесли
+TAG_COUNTER,Card counter,Рахувальник карт,Счётчик карт
+DEC_COUNTER_TITLE,A card counter at the table,Рахувальник карт за столом,Счётчик карт за столом
+DEC_COUNTER_AGAIN,The card counter keeps winning,Рахувальник карт знову виграє,Счётчик карт снова выигрывает
+DEC_COUNTER_WON,Has won %s from the casino in %d rounds,Виграв у казино %s за %d раундів,Выиграл у казино %s за %d раундов
+DEC_COUNTER_LOST,"Is down %s after %d rounds, for now",Поки що програв %s за %d раундів,Пока проиграл %s за %d раундов
+DEC_COUNTER_HINT,"Ask out: reputation -%s, guests see it. Let stay: he keeps winning about %s a round.","Попросити піти: репутація -%s, гості бачать. Залишити: виграє далі в середньому %s за раунд.","Выгнать: репутация -%s, гости это видят. Оставить: дальше выигрывает в среднем %s за раунд."
+DEC_KICK,Ask to leave,Попросити піти,Попросить уйти
+DEC_KEEP,Let stay,Залишити,Оставить
+FLOAT_ASKED_OUT,Asked to leave,Попросили піти,Попросили уйти
+EVT_COUNTER_KICKED_TITLE,Card counter asked to leave,Рахувальника попросили піти,Счётчика попросили уйти
+EVT_COUNTER_KICKED,He took %s with him,Він забрав %s,Он унёс %s
+EVT_COUNTER_GONE_TITLE,The card counter left,Рахувальник карт пішов,Счётчик карт ушёл
+EVT_COUNTER_GONE,Won %s from the casino,Виграв у казино %s,Выиграл у казино %s
+REPORT_COUNTER_LOSS,Card counters won,Виграш рахувальників карт,Выигрыш счётчиков карт
 REPORT_RIG,Guests noticed rigging,Гості помітили підкрутку,Гости заметили подкрутку
 FLOAT_WAITING,Waiting for a seat…,Чекаю на місце…,Жду место…
 EVT_NO_SEAT_TITLE,No free seats,Немає вільних місць,Нет свободных мест
@@ -342,4 +356,11 @@ THEME_NEON,Pink Neon,Рожевий неон,Розовый неон
 HUD_MOVE_OBJECT,Move,Перемістити,Переместить
 MODE_MOVE,Moving: %s   ·   LMB — place   R/wheel — rotate   RMB/Esc — put back,Переміщуємо: %s   ·   ЛКМ — поставити   R/коліщатко — повернути   ПКМ/Esc — повернути на місце,Перемещаем: %s   ·   ЛКМ — поставить   R/колесо — повернуть   ПКМ/Esc — вернуть на место
 MODE_MOVE_PICK,Move mode   ·   LMB — pick up an object   RMB/Esc — cancel,Режим переміщення   ·   ЛКМ — взяти об'єкт   ПКМ/Esc — скасувати,Режим перемещения   ·   ЛКМ — взять объект   ПКМ/Esc — отмена
+MODE_GROUP,Moving a group (%d)   ·   LMB — place   R/wheel — rotate   RMB/Esc — put back,Переносимо групу (%d)   ·   ЛКМ — поставити   R/коліщатко — повернути   ПКМ/Esc — повернути на місце,Переносим группу (%d)   ·   ЛКМ — поставить   R/колесо — повернуть   ПКМ/Esc — вернуть на место
+INFO_GROUP,Selected: %d,Вибрано: %d,Выбрано: %d
+INFO_GROUP_HINT,Drag any of them or press M to move them all.,"Потягніть будь-який або натисніть M, щоб перенести всі.","Потяните любой или нажмите M, чтобы перенести все."
+HELP_KEY_SHIFT_DRAG,Shift + drag floor,Shift + тягнути підлогу,Shift + тянуть по полу
+HELP_KEY_SHIFT_CLICK,Shift + LMB,Shift + ЛКМ,Shift + ЛКМ
+HELP_OBJ_BOX,select several,вибрати кілька,выделить несколько
+HELP_OBJ_ADD,add to / remove from selection,додати / прибрати з виділення,добавить / убрать из выделения
 MSG_CANT_ROTATE,No room to turn it here.,"Тут немає місця, щоб повернути.","Здесь не хватает места, чтобы повернуть."

@@ -43,6 +43,12 @@ const DRINK_PRICE_RICH := 25
 const DEALER_WAGE := [0, 40, 150]
 const DEALER_PRO_TIME := 0.87
 const DEALER_PRO_CATCH := 0.08
+## Card counters: chance per round that the dealer notices one (by dealer level),
+## reputation lost when he is asked to leave (other guests see it), and how much more
+## he has to win after being allowed to stay before the player is asked again.
+const COUNTER_SPOT := [0.0, 0.03, 0.12]
+const COUNTER_KICK_REP := 2.0
+const COUNTER_REASK := 600
 ## Poker tournament (once a week, at the card tables): start hour, length in game
 ## hours, buy-in per player, the casino's share of the buy-ins (the rest is the
 ## prize), more guests while it runs, how much more they want the card tables, and
@@ -168,6 +174,16 @@ var _build_rot := 0
 var _sell_mode := false
 var _move_pick := false  # move mode: the next click on an object picks it up
 var _moving := {}  # picked-up object while moving it
+## Several objects picked with Shift (a box or Shift+clicks); _selected is null then.
+var _group: Array[Placeable] = []
+## Box selection: the cell where Shift+LMB went down on the floor, or null.
+var _box_from: Variant = null
+## A carried group: [{m: what it was (as _moving), off: Vector2 center - pivot, rot, ghost}].
+var _group_moving: Array[Dictionary] = []
+var _group_rot := 0  # quarter turns of the carried group
+var _group_grab := Vector2.ZERO  # cursor - pivot when it was picked up
+var _group_layout: Array = []  # [anchor, rot] of each carried object where it would land
+var _group_valid := false
 var _drag_move := false  # moving by holding the right mouse button
 var _grab_offset: Variant = null  # Vector3 from the grabbed point to the object center
 var _grab_y := 0.0  # height of the grabbed point; the cursor is tracked on that plane
@@ -221,8 +237,16 @@ func _ready() -> void:
 	add_child(_hud)
 	_hud.build_requested.connect(_on_build_requested)
 	_hud.speed_requested.connect(_set_speed)
-	_hud.sell_selected_requested.connect(func() -> void: if _selected: sell_object(_selected))
-	_hud.move_selected_requested.connect(func() -> void: if _selected: start_move(_selected))
+	_hud.sell_selected_requested.connect(func() -> void:
+		if not _group.is_empty():
+			_sell_group()
+		elif _selected:
+			sell_object(_selected))
+	_hud.move_selected_requested.connect(func() -> void:
+		if not _group.is_empty():
+			start_group_move()
+		elif _selected:
+			start_move(_selected))
 	_hud.menu_toggled.connect(_on_menu_toggled)
 	_hud.next_day_requested.connect(_start_next_day)
 	_hud.hall_theme_chosen.connect(func(theme: String) -> void: apply_upgrade("theme:%d:%s" % [_selected_hall, theme]))
@@ -231,6 +255,7 @@ func _ready() -> void:
 	_hud.hall_panel_closed.connect(func() -> void: _select_hall(-1))
 	_hud.rtp_change_requested.connect(func(delta: float) -> void: change_rtp(_selected, delta))
 	_hud.tournament_requested.connect(book_tournament)
+	_hud.decision_made.connect(_on_counter_decision)
 	_hud.dealer_requested.connect(func(level: int) -> void: hire_dealer(_selected, level))
 	_hud.save_requested.connect(func(slot: int) -> void:
 		SaveGame.active_slot = slot
@@ -673,7 +698,7 @@ func _shift_side(boundary: int, dx: int) -> void:
 
 func _select_hall(i: int) -> void:
 	_selected_hall = i
-	if i >= 0 and _selected:
+	if i >= 0 and (_selected or not _group.is_empty()):
 		_select(null)
 	_refresh_hall_panel()
 
@@ -1145,6 +1170,7 @@ func sell_object(obj: Placeable) -> void:
 ## Removes `obj` from the grid and the scene; guests using it get up.
 func _detach(obj: Placeable) -> void:
 	obj.removed = true
+	_group.erase(obj)
 	obj.kick_all()
 	_vacate(obj)
 	objects.erase(obj)
@@ -1188,8 +1214,7 @@ func start_move(obj: Placeable, grab_point: Variant = null) -> void:
 		var gp: Vector3 = grab_point
 		_grab_y = gp.y
 		_grab_offset = Vector3(obj.position.x - gp.x, 0, obj.position.z - gp.z)
-	_moving = {"id": obj.id, "anchor": obj.anchor, "rot": obj.rot, "removable": obj.removable,
-		"profit": obj.profit, "rounds": obj.rounds, "rtp": obj.rtp, "dealer": obj.dealer}
+	_moving = _picked(obj)
 	_detach(obj)
 	_start_ghost(_moving.id)
 	_build_rot = _moving.rot
@@ -1212,8 +1237,7 @@ func _rotate_selected(dir: int) -> void:
 	# chair), so turning four times brings it back exactly where it was.
 	var a0: Vector2i = obj.cells[0] - Placeable.footprint(obj.def, Vector2i.ZERO, r).cells[0]
 	var old_cells := obj.cells.duplicate()
-	_moving = {"id": obj.id, "anchor": obj.anchor, "rot": obj.rot, "removable": obj.removable,
-		"profit": obj.profit, "rounds": obj.rounds, "rtp": obj.rtp, "dealer": obj.dealer}
+	_moving = _picked(obj)
 	_detach(obj)
 	# Try the centered spot first, then the neighbouring ones.
 	# Guests sitting at it are getting up right now; they don't block the turn.
@@ -1249,12 +1273,148 @@ func _drop_moving() -> bool:
 func _finish_move(a: Vector2i, r: int) -> Placeable:
 	var m := _moving
 	_moving = {}
+	return _restore(m, a, r)
+
+
+## Places a picked-up object (see start_move()) again with its stats.
+func _restore(m: Dictionary, a: Vector2i, r: int) -> Placeable:
 	var obj := place_object(m.id, a, r, false, m.removable)
 	obj.profit = m.profit
 	obj.rounds = m.rounds
 	obj.rtp = m.rtp
 	obj.set_dealer(m.dealer)
 	return obj
+
+
+func _picked(obj: Placeable) -> Dictionary:
+	return {"id": obj.id, "anchor": obj.anchor, "rot": obj.rot, "removable": obj.removable,
+		"profit": obj.profit, "rounds": obj.rounds, "rtp": obj.rtp, "dealer": obj.dealer}
+
+
+# --- several objects at once ---------------------------------------------------
+
+func _set_group(list: Array[Placeable]) -> void:
+	_selected = null
+	_group = list
+	if _group.size() == 1:
+		var one := _group[0]
+		_group = []
+		_select(one)
+	elif _group.is_empty():
+		_hud.hide_info()
+	else:
+		_refresh_info()
+
+
+## Objects with a cell inside the box between two cells.
+func _objects_in_box(a: Vector2i, b: Vector2i) -> Array[Placeable]:
+	var box := Rect2i(Vector2i(mini(a.x, b.x), mini(a.y, b.y)), (a - b).abs() + Vector2i.ONE)
+	var out: Array[Placeable] = []
+	for o in objects:
+		for c in o.cells:
+			if box.has_point(c):
+				out.append(o)
+				break
+	return out
+
+
+func _sell_group() -> void:
+	var kept: Array[Placeable] = []
+	for o in _group.duplicate():
+		if o.removable:
+			sell_object(o)
+		else:
+			kept.append(o)
+	_set_group(kept)
+
+
+## Picks up the whole group; it keeps its layout around the object under the cursor
+## (`grab_point`), or around its first object when moved with M or the panel button.
+func start_group_move(grab_point: Variant = null) -> void:
+	if _group.is_empty():
+		return
+	var objs := _group.duplicate()
+	_cancel_modes()
+	var gp: Vector3 = grab_point if grab_point != null else objs[0].position
+	var pivot := Vector2(roundi(gp.x), roundi(gp.z))
+	_group_grab = Vector2(gp.x, gp.z) - pivot
+	_group_rot = 0
+	_group_moving.clear()
+	_group.clear()
+	_selected = null
+	for o: Placeable in objs:
+		var ghost := Placeable.new()
+		ghost.main = self
+		add_child(ghost)
+		ghost.build(o.id, true)
+		ghost.set_tint(_ghost_mat_ok)
+		_group_moving.append({"m": _picked(o), "off": Vector2(o.position.x, o.position.z) - pivot, "rot": o.rot, "ghost": ghost})
+		_detach(o)
+	_hud.hide_info()
+	_hud.set_mode("group", "", _group_moving.size())
+
+
+## A vector on the floor turned by quarter turns, the same way objects turn.
+func _turn(v: Vector2, steps: int) -> Vector2:
+	var w := Basis(Vector3.UP, steps * PI * 0.5) * Vector3(v.x, 0, v.y)
+	return Vector2(snappedf(w.x, 0.5), snappedf(w.z, 0.5))
+
+
+func _update_group_ghosts(cursor: Vector2, shown: Array) -> void:
+	var g := _turn(_group_grab, _group_rot)
+	var pivot := Vector2(roundi(cursor.x - g.x), roundi(cursor.y - g.y))
+	_group_layout.clear()
+	_group_valid = true
+	# Each ghost is checked with the ones before it standing (as they will when dropped),
+	# so one can't block another's cells or seats; they are taken off again afterwards.
+	var standing: Array[Placeable] = []
+	for e in _group_moving:
+		var r := posmod(int(e.rot) + _group_rot, 4)
+		var d: Dictionary = Catalog.ITEMS[e.m.id]
+		var rs := Placeable.rotated_size(d, r)
+		var center: Vector2 = pivot + _turn(e.off, _group_rot)
+		var a := Vector2i(roundi(center.x - rs.x * 0.5), roundi(center.y - rs.y * 0.5))
+		var ghost: Placeable = e.ghost
+		ghost.visible = true
+		ghost.set_placement(a, r)
+		var ok := can_place(e.m.id, a, r)
+		if ok:
+			_occupy(ghost)
+			standing.append(ghost)
+		_group_valid = _group_valid and ok
+		ghost.set_tint(_ghost_mat_ok if ok else _ghost_mat_bad)
+		for fc in ghost.cells:
+			shown.append([fc, COLOR_OK if ok else COLOR_BAD])
+		_group_layout.append([a, r])
+	for ghost in standing:
+		_vacate(ghost)
+
+
+func _rotate_group(dir: int) -> void:
+	_group_rot = posmod(_group_rot + dir, 4)
+
+
+## Puts the carried group down where it is shown; false if any object doesn't fit.
+func _drop_group() -> bool:
+	if not _group_valid or _group_layout.size() != _group_moving.size():
+		return false
+	var placed: Array[Placeable] = []
+	for i in _group_moving.size():
+		var e: Dictionary = _group_moving[i]
+		var a: Vector2i = _group_layout[i][0]
+		var r: int = _group_layout[i][1]
+		# Guests may have stepped on the spot since the last check: keep carrying then.
+		if not can_place(e.m.id, a, r):
+			for o in placed:
+				_detach(o)
+			return false
+		placed.append(_restore(e.m, a, r))
+	for e in _group_moving:
+		(e.ghost as Node).queue_free()
+	_group_moving.clear()
+	_cancel_modes()
+	_set_group(placed)
+	return true
 
 
 func _on_build_requested(item_id: String) -> void:
@@ -1302,6 +1462,14 @@ func _cancel_modes() -> void:
 	if not _moving.is_empty():
 		# Put the picked-up object back where it was.
 		_select(_finish_move(_moving.anchor, _moving.rot))
+	if not _group_moving.is_empty():
+		var back: Array[Placeable] = []
+		for e in _group_moving:
+			(e.ghost as Node).queue_free()
+			back.append(_restore(e.m, e.m.anchor, e.m.rot))
+		_group_moving.clear()
+		_set_group(back)
+	_box_from = null
 	_build_id = ""
 	_sell_mode = false
 	_move_pick = false
@@ -1316,11 +1484,12 @@ func _cancel_modes() -> void:
 
 
 func _any_mode() -> bool:
-	return _build_id != "" or _sell_mode or _move_pick or _expand_mode != ""
+	return _build_id != "" or _sell_mode or _move_pick or _expand_mode != "" or not _group_moving.is_empty()
 
 
 func _select(obj: Placeable) -> void:
 	_selected = obj
+	_group.clear()
 	if obj != null and _selected_hall >= 0:
 		_select_hall(-1)
 	if obj == null:
@@ -1418,12 +1587,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif mb.pressed and _ghost and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			# While placing or carrying an object the wheel turns it (the camera doesn't zoom then).
 			_rotate_ghost(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+		elif mb.pressed and not _group_moving.is_empty() and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			_rotate_group(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
 	elif event is InputEventMouseMotion and _press_obj != null:
 		# Holding a mouse button on an object and moving the mouse picks it up.
 		if ((event as InputEventMouseMotion).position - _press_pos).length() > 6.0:
 			var obj := _press_obj
 			_press_obj = null
-			start_move(obj, _press_point)
+			if obj in _group:
+				start_group_move(_press_point)
+			else:
+				start_move(obj, _press_point)
 			_drag_move = true
 			_drag_button = _press_button
 			_hud.set_mode("drag", _build_id)
@@ -1434,15 +1608,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).physical_keycode:
 			KEY_R:
-				if _ghost:
+				if not _group_moving.is_empty():
+					_rotate_group(1)
+				elif _ghost:
 					_rotate_ghost(1)
 				elif _selected:
 					_rotate_selected(1)
 			KEY_ESCAPE:
 				if _any_mode():
 					_cancel_modes()
-				elif _selected:
+				elif _selected or not _group.is_empty():
 					_select(null)
+					_hud.hide_info()
 				elif _selected_hall >= 0:
 					_select_hall(-1)
 				else:
@@ -1450,7 +1627,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_X, KEY_DELETE:
 				_toggle_sell_mode()
 			KEY_M:
-				if _selected and not _any_mode():
+				if not _group.is_empty() and not _any_mode():
+					start_group_move()
+				elif _selected and not _any_mode():
 					start_move(_selected)
 				else:
 					_toggle_move_mode()
@@ -1485,6 +1664,22 @@ func _on_ctrl_key(e: InputEventKey) -> void:
 ## a plain LMB click selects.
 func _on_button_down(mb: InputEventMouseButton) -> void:
 	_press_obj = null
+	# Shift+LMB: a click adds or removes an object, a drag on the floor draws a selection box.
+	if mb.button_index == MOUSE_BUTTON_LEFT and mb.shift_pressed and not _any_mode():
+		var hit := _object_under_mouse()
+		if hit != null:
+			var list: Array[Placeable] = _group.duplicate()
+			if list.is_empty() and _selected:
+				list.append(_selected)
+			if hit in list:
+				list.erase(hit)
+			else:
+				list.append(hit)
+			_set_group(list)
+		else:
+			_box_from = _mouse_cell()
+			_cam.drag_blocked = _box_from != null
+		return
 	if not _any_mode():
 		var obj := _object_under_mouse()
 		if obj != null:
@@ -1496,7 +1691,10 @@ func _on_button_down(mb: InputEventMouseButton) -> void:
 			# Double click picks the object up; the next click puts it down.
 			if mb.button_index == MOUSE_BUTTON_LEFT and mb.double_click:
 				_press_obj = null
-				start_move(obj, _press_point)
+				if obj in _group:
+					start_group_move(_press_point)
+				else:
+					start_move(obj, _press_point)
 				return
 	if mb.button_index == MOUSE_BUTTON_LEFT:
 		_on_left_click()
@@ -1506,9 +1704,16 @@ func _on_button_up(mb: InputEventMouseButton) -> void:
 	if mb.button_index == _press_button:
 		_press_obj = null
 		_cam.drag_blocked = false
+	if _box_from != null and mb.button_index == MOUSE_BUTTON_LEFT:
+		var to: Variant = _mouse_cell()
+		if to != null:
+			_set_group(_objects_in_box(_box_from, to))
+		_box_from = null
+		_cam.drag_blocked = false
+		return
 	if _drag_move:
 		if mb.button_index == _drag_button:
-			var placed := _drop_moving()
+			var placed := _drop_group() if not _group_moving.is_empty() else _drop_moving()
 			if DEBUG_DRAG:
 				print("[drag] drop placed=%s cam=%s" % [placed, _cam.position])
 			if not placed:
@@ -1535,6 +1740,11 @@ func _on_left_click() -> void:
 	if _expand_mode != "":
 		if _expand_hover != "":
 			apply_upgrade(_expand_hover)
+		return
+	if not _group_moving.is_empty():
+		# Move mode drops on click; a drag drops when the button is released.
+		if not _drag_move:
+			_drop_group()
 		return
 	if _build_id != "":
 		if not _moving.is_empty():
@@ -1624,7 +1834,7 @@ func _process(delta: float) -> void:
 		_ui_timer = 0.2
 		_check_license()
 		_refresh_stats()
-		if _selected or not _moving.is_empty():
+		if _selected or not _moving.is_empty() or not _group.is_empty():
 			_refresh_info()
 
 
@@ -1678,7 +1888,7 @@ func _end_day() -> void:
 
 
 static func _empty_stats() -> Dictionary:
-	return {"bets": 0, "payouts": 0, "fees": 0, "bar": 0, "mood_sum": 0, "mood_n": 0, "lost": 0, "guests": 0, "expenses": 0,
+	return {"counter_loss": 0, "bets": 0, "payouts": 0, "fees": 0, "bar": 0, "mood_sum": 0, "mood_n": 0, "lost": 0, "guests": 0, "expenses": 0,
 		"fines": 0, "confiscated": 0, "caught": 0, "cheat_loss": 0, "rig_noticed": 0}
 
 
@@ -1732,6 +1942,7 @@ func _roll_guest_kind() -> String:
 		"tourist": 50.0, "student": 20.0, "regular": 20.0,
 		"high_roller": 2.0 + reputation / 25.0 + 6.0 * vip_halls,
 		"cheater": 6.0 if day >= 2 else 0.0,
+		"counter": 3.0 if day >= 3 else 0.0,
 	}
 	for k: String in weights:
 		weights[k] *= DayEvents.kind_multiplier(day_event(), k)
@@ -1771,12 +1982,24 @@ func _update_walls() -> void:
 
 
 func _update_cursor() -> void:
-	_cam.zoom_blocked = _ghost != null
+	_cam.zoom_blocked = _ghost != null or not _group_moving.is_empty()
 	var shown: Array = []  # [cell, color]
 	var hovered := get_viewport().gui_get_hovered_control()
 	var floor_p: Variant = null if hovered else _mouse_on_plane(0.0)
 	var c: Variant = null if floor_p == null else world_to_cell(floor_p)
-	if _ghost:
+	if not _group_moving.is_empty():
+		if floor_p != null:
+			var gp: Variant = _mouse_on_plane(0.0)
+			_update_group_ghosts(Vector2((gp as Vector3).x, (gp as Vector3).z), shown)
+	elif _box_from != null:
+		if c != null:
+			for oc in _box_cells(_box_from, c):
+				shown.append([oc, COLOR_SELECT])
+	elif not _group.is_empty():
+		for o in _group:
+			for oc in o.cells:
+				shown.append([oc, COLOR_SELECT])
+	elif _ghost:
 		_ghost.visible = c != null
 		if c != null:
 			var d: Dictionary = Catalog.ITEMS[_build_id]
@@ -1809,6 +2032,15 @@ func _update_cursor() -> void:
 		for s in _selected.seats:
 			shown.append([s.access, COLOR_ACCESS])
 	_show_quads(shown)
+
+
+func _box_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 1):
+		for z in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
+			if _floor.has(Vector2i(x, z)):
+				out.append(Vector2i(x, z))
+	return out
 
 
 func _show_quads(list: Array) -> void:
@@ -1913,6 +2145,9 @@ func _seat_preference(v: Visitor, o: Placeable, bonus: String) -> float:
 			w *= maxf(1.0, int(g.bet[1]) / 30.0)
 			if bonus == "vip":
 				w *= 4.0
+		"counter":
+			if g.type == "cards":
+				w *= 6.0
 		"cheater":
 			if g.type == "cards" or g.type == "table":
 				w *= 4.0
@@ -2079,6 +2314,8 @@ func visitor_left(v: Visitor) -> void:
 		return
 	if v.kind == "cheater" and v.won_total > v.spent_total:
 		today.cheat_loss += v.won_total - v.spent_total
+	if v.kind == "counter":
+		_counter_left(v)
 	if v.spent_total == 0:
 		return
 	today.guests += 1
@@ -2088,7 +2325,7 @@ func visitor_left(v: Visitor) -> void:
 		mood += 15.0
 	elif v.wallet < min_bet():
 		mood -= 10.0
-	_count_mood(clampf(mood, 0.0, 100.0), v.kind != "cheater")
+	_count_mood(clampf(mood, 0.0, 100.0), v.kind != "cheater" and v.kind != "counter")
 
 
 ## Adds a leaving guest's mood to today's stats and, unless `moves_rep` is off
@@ -2158,6 +2395,9 @@ func _refresh_stats() -> void:
 
 ## Info panel for the selected object, or for the one being carried.
 func _refresh_info() -> void:
+	if not _group.is_empty():
+		_refresh_group_info()
+		return
 	var carrying := _selected == null
 	if carrying and _moving.is_empty():
 		return
@@ -2222,7 +2462,11 @@ func _save_data() -> Dictionary:
 	for o in objects:
 		objs.append({"id": o.id, "x": o.anchor.x, "y": o.anchor.y, "rot": o.rot, "removable": o.removable,
 			"rtp": o.rtp, "profit": o.profit, "rounds": o.rounds, "dealer": o.dealer})
-	# An object carried in move mode goes back to where it was picked up.
+	# Objects carried in move mode go back to where they were picked up.
+	for e in _group_moving:
+		var m: Dictionary = e.m
+		objs.append({"id": m.id, "x": m.anchor.x, "y": m.anchor.y, "rot": m.rot, "removable": m.removable,
+			"rtp": m.rtp, "profit": m.profit, "rounds": m.rounds, "dealer": m.dealer})
 	if not _moving.is_empty():
 		objs.append({"id": _moving.id, "x": _moving.anchor.x, "y": _moving.anchor.y, "rot": _moving.rot,
 			"removable": _moving.removable, "rtp": _moving.rtp, "profit": _moving.profit, "rounds": _moving.rounds,
@@ -2366,6 +2610,79 @@ func _notify_locked(level: int, picture: String) -> void:
 	_hud.notify("locked", Hud.RED, picture, tr("EVT_LOCKED_TITLE") % level, tr("EVT_LOCKED"), "", 3.0)
 
 
+# --- card counters -------------------------------------------------------------
+
+## Open decisions about spotted card counters: decision id -> guest (untyped: he may
+## have been freed).
+var _counters := {}
+var _next_decision := 1
+
+
+## A counter played a round at a card table: the dealer may notice him, and a counter
+## who was allowed to stay is brought up again once he has won COUNTER_REASK more.
+func on_counter_round(v: Visitor, obj: Placeable) -> void:
+	if v.decision_id > 0:
+		_hud.update_decision(v.decision_id, _counter_text(v, obj))
+		return
+	if not v.spotted:
+		if randf() < COUNTER_SPOT[obj.dealer]:
+			v.mark_counter()
+			_ask_about_counter(v, obj, "DEC_COUNTER_TITLE")
+	elif _counter_net(v) >= v.kept_net + COUNTER_REASK:
+		_ask_about_counter(v, obj, "DEC_COUNTER_AGAIN")
+
+
+func _counter_net(v: Visitor) -> int:
+	return v.won_total - v.spent_total
+
+
+func _counter_text(v: Visitor, obj: Placeable) -> String:
+	var net := _counter_net(v)
+	var line := tr("DEC_COUNTER_WON") if net >= 0 else tr("DEC_COUNTER_LOST")
+	return line % [Hud.money_str(absi(net)), v.rounds_played]
+
+
+func _ask_about_counter(v: Visitor, obj: Placeable, title: String) -> void:
+	var id := _next_decision
+	_next_decision += 1
+	v.decision_id = id
+	_counters[id] = v
+	# What staying costs: his edge on an average bet at this table.
+	var g: Dictionary = obj.def.game
+	var per_round := roundi((g.bet[0] + g.bet[1]) * 0.5 * (Placeable.COUNTER_RTP - 1.0))
+	_hud.show_decision(id, Color(1.0, 0.6, 0.25), "item:" + obj.id, tr(title), _counter_text(v, obj),
+		tr("DEC_COUNTER_HINT") % [str(roundi(COUNTER_KICK_REP)), Hud.money_str(per_round)],
+		tr("DEC_KICK"), tr("DEC_KEEP"))
+
+
+func _on_counter_decision(id: int, kick: bool) -> void:
+	var v: Variant = _counters.get(id)
+	_counters.erase(id)
+	if v == null or not is_instance_valid(v):
+		return
+	var guest := v as Visitor
+	guest.decision_id = 0
+	if not kick:
+		guest.kept_net = _counter_net(guest)
+		return
+	change_reputation(-COUNTER_KICK_REP)
+	float_text(guest.global_position + Vector3.UP * 2.3, tr("FLOAT_ASKED_OUT"), Color(1.0, 0.6, 0.25), 36)
+	_hud.notify("counter", Color(1.0, 0.6, 0.25), "item:card_table", tr("EVT_COUNTER_KICKED_TITLE"),
+		tr("EVT_COUNTER_KICKED") % Hud.money_str(maxi(_counter_net(guest), 0)), tr("EVT_REP_DOWN") % str(roundi(COUNTER_KICK_REP)))
+	guest.throw_out()
+
+
+## A counter leaves: his winnings go to the stats; an open decision about him closes.
+func _counter_left(v: Visitor) -> void:
+	today.counter_loss += maxi(_counter_net(v), 0)
+	if v.decision_id > 0:
+		_counters.erase(v.decision_id)
+		_hud.close_decision(v.decision_id)
+		v.decision_id = 0
+		_hud.notify("counter", Color(1.0, 0.6, 0.25), "item:card_table", tr("EVT_COUNTER_GONE_TITLE"),
+			tr("EVT_COUNTER_GONE") % Hud.money_str(maxi(_counter_net(v), 0)))
+
+
 # --- poker tournament ----------------------------------------------------------
 
 func tournament_running() -> bool:
@@ -2489,6 +2806,30 @@ func _set_tournament_tag(o: Placeable, on: bool) -> void:
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.position = Vector3(0, 3.2, 0)
 	o.add_child(tag)
+
+
+## Info panel for several objects: what they are, their profit and upkeep, selling all.
+func _refresh_group_info() -> void:
+	var counts := {}
+	var profit := 0
+	var upkeep := 0
+	var refund := 0
+	for o in _group:
+		counts[o.def.name] = counts.get(o.def.name, 0) + 1
+		if o.def.has("game") and o.def.game.type not in Catalog.SERVICES:
+			profit += o.profit
+		upkeep += int(o.def.upkeep) + DEALER_WAGE[o.dealer]
+		if o.removable:
+			refund += o.def.price / 2
+	var lines: Array[String] = []
+	for n: String in counts:
+		lines.append("%s ×%d" % [tr(n), counts[n]])
+	lines.append(tr("INFO_PROFIT") % Hud.money_str(profit))
+	lines.append(tr("HUD_UPKEEP") % upkeep)
+	lines.append(tr("INFO_GROUP_HINT"))
+	_hud.show_info(tr("INFO_GROUP") % _group.size(), "\n".join(lines), refund if refund > 0 else -1, true)
+	_hud.set_info_dealer(-1)
+	_hud.set_info_tournament("", false)
 
 
 func _theme_name(theme: String) -> String:

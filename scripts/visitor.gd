@@ -17,6 +17,8 @@ const KINDS := {
 	"regular": {"wallet": [240, 650], "rounds": [30, 70], "models": ["36", "75"]},
 	"high_roller": {"wallet": [5000, 13000], "rounds": [20, 40], "models": ["75"]},
 	"cheater": {"wallet": [320, 960], "rounds": [15, 40], "models": ["36", "75"]},
+	# Card counter: plays fair but wins at the card tables (see Placeable.COUNTER_RTP).
+	"counter": {"wallet": [500, 1500], "rounds": [30, 60], "models": ["36", "75"]},
 	"inspector": {"wallet": [0, 0], "rounds": [0, 0], "models": ["1_Cashier"]},
 }
 ## Needs grow while the guest is inside (points per second, 0..100). From NEED_SEEK the
@@ -75,6 +77,12 @@ var _oriental_bonus := false  # longer stay in an oriental hall is granted once
 var needs := {}
 var mood := MOOD_START
 var _complained := {}  # needs the guest already complained about (no service found)
+var rounds_played := 0
+## Card counters: spotted by a dealer, the open decision about him (0: none), and his
+## winnings when the player last chose to let him stay.
+var spotted := false
+var decision_id := 0
+var kept_net := 0
 
 
 func setup(m: Node, start: Vector3, guest_kind := "tourist") -> void:
@@ -99,7 +107,13 @@ func setup(m: Node, start: Vector3, guest_kind := "tourist") -> void:
 			_add_tag(tr("TAG_INSPECTOR"), Color(0.55, 0.8, 1.0))
 
 
-## Floating label above the head (high rollers and the inspector).
+## Marks a card counter the dealer has noticed.
+func mark_counter() -> void:
+	spotted = true
+	_add_tag(tr("TAG_COUNTER"), Color(1.0, 0.6, 0.25))
+
+
+## Floating label above the head (high rollers, the inspector, spotted card counters).
 func _add_tag(text: String, color: Color) -> void:
 	var l := Label3D.new()
 	l.text = text
@@ -307,7 +321,10 @@ func _play_tick() -> void:
 	wallet += payout
 	won_total += payout
 	rounds_left -= 1
+	rounds_played += 1
 	_timer = float(g.time) * randf_range(0.9, 1.25) * _target.round_time_factor()
+	if kind == "counter" and g.type == "cards":
+		main.on_counter_round(self, _target)
 	if kind == "cheater" and main.try_catch_cheater(self, _target):
 		return
 	# Guests may notice a rigged machine and walk away (regulars notice sooner).

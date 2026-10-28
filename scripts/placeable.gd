@@ -34,6 +34,8 @@ var _dealer_node: Node3D
 
 ## Payout rate a cheater gets at card and table games.
 const CHEAT_RTP := 1.3
+## Payout rate a card counter gets at the card tables: he wins fair and square.
+const COUNTER_RTP := 1.08
 ## Dealer models by level (see set_dealer()).
 const DEALER_MODELS := ["", "20_Showgirl", "1_Cashier"]
 ## Slot pay table: [[chance, mult], ...] returning 92%; rescaled to the machine's RTP.
@@ -206,6 +208,8 @@ func play_round(bet: int, visitor: Node) -> int:
 	var rate := rtp
 	if visitor is Visitor and (visitor as Visitor).kind == "cheater" and g.type != "slot":
 		rate = CHEAT_RTP
+	elif visitor is Visitor and (visitor as Visitor).kind == "counter" and g.type == "cards":
+		rate = COUNTER_RTP
 	match g.type:
 		"slot":
 			payout = bet * _roll_pays(SLOT_PAYS, rate)

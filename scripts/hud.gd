@@ -17,6 +17,8 @@ signal hall_new_pressed
 signal hall_panel_closed
 signal rtp_change_requested(delta: float)
 signal tournament_requested
+## A decision card was answered: `yes` is its first button.
+signal decision_made(id: int, yes: bool)
 ## Info panel of a table: hire a dealer of this level (0 = none).
 signal dealer_requested(level: int)
 ## Pause menu: save to a slot, load a slot, start a new game in a slot, save and quit.
@@ -58,7 +60,8 @@ const HELP := [
 		["HELP_CAMERA", [["WASD", "HELP_CAM_MOVE"], ["Q / E", "HELP_CAM_ROTATE"], ["HELP_KEY_WHEEL", "HELP_CAM_ZOOM"],
 			["HELP_KEY_DRAG_FLOOR", "HELP_CAM_PAN"]]],
 		["HELP_OBJECTS", [["HELP_KEY_LMB", "HELP_OBJ_SELECT"], ["HELP_KEY_HOLD", "HELP_OBJ_DRAG"],
-			["HELP_KEY_DOUBLE", "HELP_OBJ_PICK"], ["R", "HELP_OBJ_ROTATE"], ["M", "HELP_OBJ_MOVE"], ["X", "HELP_OBJ_SELL"]]],
+			["HELP_KEY_DOUBLE", "HELP_OBJ_PICK"], ["R", "HELP_OBJ_ROTATE"], ["M", "HELP_OBJ_MOVE"], ["X", "HELP_OBJ_SELL"],
+			["HELP_KEY_SHIFT_DRAG", "HELP_OBJ_BOX"], ["HELP_KEY_SHIFT_CLICK", "HELP_OBJ_ADD"]]],
 	],
 	[
 		["HELP_HALLS", [["HELP_KEY_CLICK_HALL", "HELP_HALL_PANEL"], ["HELP_KEY_CLICK_PLOT", "HELP_HALL_BUY"]]],
@@ -124,6 +127,8 @@ var _info_rtp: Label
 var _events: VBoxContainer
 ## Notification key -> its card (see notify()).
 var _cards := {}
+## Decision cards waiting for the player: id -> card parts (see show_decision()).
+var _decisions := {}
 ## The "no free seats" card while it is shown: {slot, card, count, ...}, see notify_guest_lost().
 var _banner: Control
 var _banner_tween: Tween
@@ -174,6 +179,7 @@ var _tint := Color.WHITE
 var _category := "game"
 var _mode := ""
 var _mode_item := ""
+var _mode_count := 0
 var _stats := {}
 var _title_font: Font
 
@@ -323,9 +329,11 @@ func _update_hall_buttons() -> void:
 
 
 ## mode: "" | "build" | "move" | "drag" | "move_pick" | "sell"
-func set_mode(mode: String, item_id: String) -> void:
+## `count`: how many objects are carried in the "group" mode.
+func set_mode(mode: String, item_id: String, count := 0) -> void:
 	_mode = mode
 	_mode_item = item_id
+	_mode_count = count
 	for k: String in _item_buttons:
 		(_item_buttons[k] as Button).set_pressed_no_signal(mode == "build" and k == item_id)
 	_update_hint()
@@ -532,10 +540,16 @@ func notify_hall_expanded(number: int, area: int, rent: int) -> void:
 ## Card in the left column: picture, title, text and a hint line, with a bar
 ## running down until it hides. Returns its parts for updates.
 func _event_card(accent: Color, picture: String, duration: float) -> Dictionary:
-	while _events.get_child_count() >= EVENT_MAX:
-		var old := _events.get_child(0)
+	# Make room by dropping the oldest card; decision cards stay until answered.
+	var shown := _events.get_child_count()
+	for old in _events.get_children():
+		if shown < EVENT_MAX:
+			break
+		if old.has_meta("decision"):
+			continue
 		_events.remove_child(old)
 		old.queue_free()
+		shown -= 1
 	# The card moves freely inside its slot (slide in); the slot takes its place in the column.
 	var slot := Control.new()
 	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -612,6 +626,53 @@ func _event_card(accent: Color, picture: String, duration: float) -> Dictionary:
 	tw.tween_property(card, "position:x", 0.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_restart_event(c)
 	return c
+
+
+## A card that stays until the player picks one of its two buttons; `hint` says
+## what each choice leads to. The body can be updated live (update_decision()).
+func show_decision(id: int, accent: Color, picture: String, title: String, body: String, hint: String,
+		yes_text: String, no_text: String) -> void:
+	var c := _event_card(accent, picture, 1e9)
+	(c.tween as Tween).kill()
+	(c.bar as Control).visible = false
+	c.slot.set_meta("decision", true)
+	(c.title as Label).text = title
+	(c.body as Label).text = body
+	(c.hint as Label).text = hint
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	(c.card as Control).get_child(0).add_child(row)
+	for yes in [true, false]:
+		var b := Button.new()
+		b.text = yes_text if yes else no_text
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = 36
+		b.add_theme_font_size_override("font_size", 14)
+		b.pressed.connect(func() -> void:
+			close_decision(id)
+			decision_made.emit(id, yes))
+		row.add_child(b)
+	_decisions[id] = c
+
+
+func update_decision(id: int, body: String) -> void:
+	if _decisions.has(id):
+		(_decisions[id].body as Label).text = body
+
+
+func close_decision(id: int) -> void:
+	if not _decisions.has(id):
+		return
+	var c: Dictionary = _decisions[id]
+	_decisions.erase(id)
+	if not is_instance_valid(c.slot):
+		return
+	var slot := c.slot as Control
+	slot.remove_meta("decision")
+	var tw := slot.create_tween().set_ignore_time_scale(true)
+	tw.tween_property(slot, "modulate:a", 0.0, 0.25)
+	tw.tween_property(slot, "custom_minimum_size:y", 0.0, 0.2)
+	tw.tween_callback(slot.queue_free)
 
 
 ## (Re)starts the countdown of an event card; when it runs out the card fades and its slot collapses.
@@ -986,6 +1047,8 @@ func _update_hint() -> void:
 			_hint.text = tr("MODE_DRAG") % item_name
 		"move_pick":
 			_hint.text = tr("MODE_MOVE_PICK")
+		"group":
+			_hint.text = tr("MODE_GROUP") % _mode_count
 		"sell":
 			_hint.text = tr("MODE_SELL")
 		"expand":
@@ -1421,6 +1484,8 @@ func _fill_day_report() -> void:
 		rows.append(["REPORT_CAUGHT", "%d (+%s)" % [d.caught, money_str(d.confiscated)], GREEN])
 	if d.cheat_loss > 0:
 		rows.append(["REPORT_CHEAT_LOSS", "-" + money_str(d.cheat_loss), RED])
+	if d.get("counter_loss", 0) > 0:
+		rows.append(["REPORT_COUNTER_LOSS", "-" + money_str(d.counter_loss), RED])
 	rows += [
 		["REPORT_NET", ("+" if net >= 0 else "") + money_str(net), GREEN if net >= 0 else RED],
 		["REPORT_GUESTS", str(d.guests), TEXT],
