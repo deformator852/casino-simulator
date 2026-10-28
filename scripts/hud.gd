@@ -14,6 +14,7 @@ signal next_day_requested
 signal hall_theme_chosen(theme: String)
 signal hall_expand_pressed
 signal hall_new_pressed
+signal hall_sports_pressed
 signal hall_panel_closed
 signal rtp_change_requested(delta: float)
 signal tournament_requested
@@ -111,6 +112,7 @@ var _hall_status: Label
 var _hall_theme_buttons := {}  # theme id -> Button
 var _hall_expand: Button
 var _hall_new: Button
+var _hall_sports: Button  # the plot's second button: a sportsbook instead of a hall
 var _hall_close: Button
 var _hall_data := {}
 var _menu_button: Button
@@ -314,19 +316,31 @@ func _fill_hall_panel() -> void:
 	_hall_close.text = tr("HUD_CLOSE")
 	# The plot of the next hall: only the buy button.
 	var plot: bool = d.get("plot", false)
+	var sports: bool = d.get("sports", false)
 	for b: Button in _hall_theme_buttons.values():
-		b.visible = not plot
+		b.visible = not plot and not sports
+	_hall_sports.visible = plot and d.has("sports_price") and not d.get("sports_built", true)
+	if _hall_sports.visible:
+		_hall_sports.text = "%s\n%s" % [tr("PLOT_BUY_SPORTS"), money_str(d.sports_price)]
+		if d.get("sports_locked", 0) > 0:
+			_hall_sports.text = "%s\n%s" % [tr("PLOT_BUY_SPORTS"), tr("LICENSE_N") % d.sports_locked]
 	_hall_expand.visible = not plot
 	_hall_new.visible = plot
 	if plot:
-		_hall_status.text = tr("PLOT_STATUS") % d.hall_number + "\n" + tr("HALL_MAX_SIZE") % [d.max_size.x, d.max_size.y]
+		# A staff room brings its own status line and button (and hides it once built).
+		_hall_status.text = d.get("status", tr("PLOT_STATUS") % d.get("hall_number", 0) + "\n" \
+			+ tr("HALL_MAX_SIZE") % [d.max_size.x, d.max_size.y])
 		_hall_status.add_theme_color_override("font_color", HINT)
-		_hall_new.text = "%s\n%s" % [tr("PLOT_BUY"), money_str(d.price)]
+		_hall_new.visible = d.get("can_buy", true)
+		_hall_new.text = "%s\n%s" % [d.get("buy", tr("PLOT_BUY")), money_str(d.price)]
 		if d.locked > 0:
 			_hall_new.text = tr("EVT_LOCKED_TITLE") % d.locked
 		_update_hall_buttons()
 		return
-	if d.theme == "":
+	if sports:
+		_hall_status.text = d.status
+		_hall_status.add_theme_color_override("font_color", HINT)
+	elif d.theme == "":
 		_hall_status.text = tr("HALL_STATUS_NONE")
 		_hall_status.add_theme_color_override("font_color", HINT)
 	else:
@@ -348,6 +362,7 @@ func _update_hall_buttons() -> void:
 	var cash: int = _stats.get("money", 0)
 	if d.get("plot", false):
 		_hall_new.disabled = d.price > cash or d.locked > 0
+		_hall_sports.disabled = d.get("sports_price", 0) > cash or d.get("sports_locked", 0) > 0
 		return
 	for t: Dictionary in d.themes:
 		(_hall_theme_buttons[t.id] as Button).disabled = not t.current and (t.price > cash or t.locked > 0)
@@ -456,7 +471,8 @@ func notify_guest_lost(model_id: String, rep_loss: float) -> void:
 
 
 ## A new hall was bought: a banner in the middle of the screen.
-func notify_hall_opened(number: int, area: int, rent: int) -> void:
+## `sports`: the hall is the sportsbook (its own title and hint).
+func notify_hall_opened(number: int, area: int, rent: int, sports := false) -> void:
 	var box := _open_banner(GOLD, true)
 	var caption := _label(box, 15, GOLD)
 	caption.text = tr("EVT_GRAND_OPENING")
@@ -465,14 +481,14 @@ func notify_hall_opened(number: int, area: int, rent: int) -> void:
 	var title := _label(box, 34, Color.WHITE)
 	title.add_theme_font_override("font", _title_font)
 	title.add_theme_constant_override("outline_size", 10)
-	title.text = tr("EVT_HALL_OPENED") % number
+	title.text = tr("EVT_SPORTS_OPEN_TITLE") + "!" if sports else tr("EVT_HALL_OPENED") % number
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_rounded_picture(_hall_picture, Vector2(HALL_PICTURE_SIZE), 10, GOLD))
 	var stats := _label(box, 17, TEXT)
 	stats.text = tr("EVT_HALL_STATS") % [area, money_str(rent)]
 	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var hint := _label(box, 14, HINT)
-	hint.text = tr("EVT_HALL_OPENED_HINT")
+	hint.text = tr("EVT_SPORTS_OPEN") if sports else tr("EVT_HALL_OPENED_HINT")
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
@@ -1408,6 +1424,7 @@ func _build_hall_row(parent: Control) -> void:
 	_hall_row.add_child(VSeparator.new())
 	_hall_expand = _hall_action(func() -> void: hall_expand_pressed.emit())
 	_hall_new = _hall_action(func() -> void: hall_new_pressed.emit())
+	_hall_sports = _hall_action(func() -> void: hall_sports_pressed.emit())
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hall_row.add_child(spacer)

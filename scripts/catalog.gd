@@ -15,9 +15,9 @@ const PP_DIR := "res://assets/polypizza/"
 const THEMES := [["", "THEME_NONE"], ["vip", "THEME_VIP"], ["retro", "THEME_RETRO"], ["oriental", "THEME_ORIENTAL"]]
 
 ## Game types that are services, not gambling: guests use them when they need to.
-const SERVICES := ["atm", "bar", "toilet"]
+const SERVICES := ["atm", "bar", "toilet", "watch"]
 
-const CATEGORIES := [["game", "CAT_GAME"], ["decor", "CAT_DECOR"], ["service", "CAT_SERVICE"]]
+const CATEGORIES := [["game", "CAT_GAME"], ["decor", "CAT_DECOR"], ["service", "CAT_SERVICE"], ["sports", "CAT_SPORTS"]]
 
 const ITEMS := {
 	"slot_classic": {
@@ -347,6 +347,67 @@ const ITEMS := {
 		"desc": "ITEM_SECURITY_DESC",
 		"size": Vector2i(1, 1),
 		"parts": [{"npc": "18_Security", "anim": "_Security_Idle_1"}],
+	},
+	# Sportsbook items stand only in the sportsbook hall (see Main.hall_kinds). At the
+	# counter guests bet on the day's matches; its payout rate is the share of the fair
+	# odds the casino pays (Main.match_odds). From the fan sofas they watch the match.
+	# The cashier desk of the pack (like the casino's cashier) with an odds board over
+	# it; the sportsbook gets one when it opens (Main.apply_upgrade), more can be bought.
+	"bet_counter": {
+		"name": "ITEM_BET_COUNTER", "category": "sports", "price": 2500, "upkeep": 40, "attract": 3, "license": 2,
+		"desc": "ITEM_BET_COUNTER_DESC", "sports_only": true,
+		"size": Vector2i(3, 3),
+		"parts": [
+			{"g": "bet_counter"},
+			{"m": "Table_06", "pos": Vector3(0, 0, 0.45)},
+			{"m": "Chair_Office_01", "pos": Vector3(0, 0, -0.75)},
+			{"npc": "1_Cashier", "pos": Vector3(0, 0, -0.75), "anim": "_ComputerWork"},
+			{"m": "Monitor_02", "pos": Vector3(-0.15, 0.797, 0.3), "yaw": PI},
+			{"m": "Keyboard_01", "pos": Vector3(-0.15, 0.797, -0.05), "yaw": PI},
+			{"m": "Cash_Machine_01", "pos": Vector3(0.8, 0.797, 0.45), "yaw": PI},
+			{"m": "Monitor_02", "pos": Vector3(-0.95, 0.797, 0.75), "scale": Vector3(0.75, 0.75, 0.75)},
+			{"m": "Cash_10", "pos": Vector3(0.35, 0.797, 0.65), "yaw": 0.4},
+		],
+		"seats": [
+			{"pos": Vector3(-1.0, 0, 1.55), "yaw": PI, "access": Vector2i(0, 3), "anim": "_TalkGestureActive"},
+			{"pos": Vector3(0.0, 0, 1.55), "yaw": PI, "access": Vector2i(1, 3), "anim": "_TalkGestureActive"},
+			{"pos": Vector3(1.0, 0, 1.55), "yaw": PI, "access": Vector2i(2, 3), "anim": "_TalkGestureActive"},
+		],
+		"game": {"type": "sports", "bet": [10, 1000], "rtp": 0.94},
+	},
+	"fan_sofa": {
+		"name": "ITEM_FAN_SOFA", "category": "sports", "price": 500, "upkeep": 5, "attract": 1, "license": 2,
+		"desc": "ITEM_FAN_SOFA_DESC", "sports_only": true,
+		"size": Vector2i(2, 1),
+		# Faces the back (-z) by default, where the sportsbook's video wall is.
+		"parts": [{"m": "Couch_05", "pos": Vector3(0, 0, 0.05), "yaw": PI}],
+		"seats": [
+			{"pos": Vector3(-0.42, 0, 0.0), "yaw": PI, "access": Vector2i(0, -1), "anim": "_Male_Sit_01"},
+			{"pos": Vector3(0.42, 0, 0.0), "yaw": PI, "access": Vector2i(1, -1), "anim": "_Male_Sit_01"},
+		],
+		"game": {"type": "watch"},
+	},
+	# The desk in the staff security room (Main.STAFF_ROOMS), not sold in the shop.
+	"security_desk": {
+		"name": "STAFF_SECURITY", "category": "", "price": 0, "upkeep": 0, "attract": 0,
+		"desc": "STAFF_SECURITY_DESC",
+		"size": Vector2i(3, 2),
+		"parts": [
+			{"g": "security_room"},
+			{"m": "Table_06", "pos": Vector3(0, 0, -0.27)},
+			{"m": "Monitor_02", "pos": Vector3(-0.8, 0.797, -0.6), "yaw": 0.35},
+			{"m": "Monitor_02", "pos": Vector3(0, 0.797, -0.68)},
+			{"m": "Monitor_02", "pos": Vector3(0.8, 0.797, -0.6), "yaw": -0.35},
+			{"m": "Keyboard_01", "pos": Vector3(0, 0.797, -0.2)},
+			{"m": "Monitor_02", "pos": Vector3(-0.75, 1.42, -0.93)},
+			{"m": "Monitor_02", "pos": Vector3(0, 1.42, -0.93)},
+			{"m": "Monitor_02", "pos": Vector3(0.75, 1.42, -0.93)},
+			{"m": "Monitor_02", "pos": Vector3(-0.75, 1.95, -0.93)},
+			{"m": "Monitor_02", "pos": Vector3(0, 1.95, -0.93)},
+			{"m": "Monitor_02", "pos": Vector3(0.75, 1.95, -0.93)},
+			{"m": "Chair_Office_01", "pos": Vector3(0, 0, 0.55), "yaw": PI},
+			{"npc": "18_Security", "pos": Vector3(0, 0, 0.55), "yaw": PI, "anim": "_ComputerWork"},
+		],
 	},
 }
 

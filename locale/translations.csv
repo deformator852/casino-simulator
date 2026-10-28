@@ -40,7 +40,7 @@ ITEM_ATM_DESC,Guests who run out of money withdraw cash here. The casino earns a
 ITEM_CASHIER_DESK,Cashier Desk,Каса,Касса
 ITEM_CASHIER_DESK_DESC,Cashier (salary included in upkeep).,Касир (зарплата входить в утримання).,Кассир (зарплата входит в содержание).
 ITEM_SECURITY,Security Guard,Охоронець,Охранник
-ITEM_SECURITY_DESC,Catches cheaters: each guard adds 5% per round.,Ловить шахраїв: кожен охоронець додає 5% за раунд.,Ловит шулеров: каждый охранник даёт +5% за раунд.
+ITEM_SECURITY_DESC,Catches cheaters at games within 6 m of the post: +12% per round. Also walks guests out.,Ловить шахраїв за іграми в радіусі 6 м від поста: +12% за раунд. Також виводить гостей.,Ловит шулеров за играми в радиусе 6 м от поста: +12% за раунд. Ещё выводит гостей.
 DESC_BETS,"Bets $%d–%d, payout %d%%.","Ставки $%d–%d, віддача %d%%.","Ставки $%d–%d, отдача %d%%."
 CAT_GAME,Games,Ігри,Игры
 CAT_DECOR,Decor,Декор,Декор
@@ -402,3 +402,44 @@ HELP_KEY_SHIFT_CLICK,Shift/Ctrl + LMB,Shift/Ctrl + ЛКМ,Shift/Ctrl + ЛКМ
 HELP_OBJ_BOX,select with a box,виділити рамкою,выделить рамкой
 HELP_OBJ_ADD,add to / remove from selection,додати / прибрати з виділення,добавить / убрать из выделения
 MSG_CANT_ROTATE,No room to turn it here.,"Тут немає місця, щоб повернути.","Здесь не хватает места, чтобы повернуть."
+EVT_CHEATER_CAM_TITLE,Cheater on camera,Шахрай на камерах,Шулер на камерах
+FLOAT_CHEATER_CAM,On camera!,На камерах!,На камерах!
+STAFF_SECURITY,Surveillance Room,Кімната спостереження,Комната наблюдения
+STAFF_SECURITY_DESC,"Staff only. Cameras in every hall: cheaters are spotted anywhere (+8% per round), the nearest guard walks them out.","Тільки для персоналу. Камери в усіх залах: шахраїв помічають будь-де (+8% за раунд), найближчий охоронець виводить.","Только для персонала. Камеры во всех залах: шулеров замечают где угодно (+8% за раунд), ближайший охранник выводит."
+STAFF_BUY,Build,Збудувати,Построить
+STAFF_UPKEEP,Upkeep: $%d a day,Утримання: $%d на день,Содержание: $%d в день
+STAFF_BUILT,Working · upkeep $%d a day,Працює · утримання $%d на день,Работает · содержание $%d в день
+EVT_STAFF_BUILT_TITLE,%s is ready,%s готова,%s готова
+EVT_STAFF_SECURITY,Cameras now watch every hall,Тепер камери стежать за всіма залами,Теперь камеры следят за всеми залами
+EVT_STAFF_BLOCKED_TITLE,No room for the door,Немає місця для дверей,Некуда поставить дверь
+EVT_STAFF_BLOCKED,Clear the spot by the left wall of hall 1 where the door goes,"Звільніть місце біля лівої стіни залу 1, де будуть двері","Освободите место у левой стены зала 1, где будет дверь"
+STAFF_VAULT,Vault,Сховище,Хранилище
+STAFF_VAULT_DESC,"Staff only. The casino's money is kept here: the more money, the more cash and gold inside.","Тільки для персоналу. Тут зберігаються гроші казино: чим більше грошей, тим більше пачок і злитків усередині.","Только для персонала. Здесь хранятся деньги казино: чем больше денег, тем больше пачек и слитков внутри."
+STAFF_BUILT_FREE,Working,Працює,Работает
+EVT_STAFF_VAULT,The casino's money is kept here now,Тепер гроші казино зберігаються тут,Теперь деньги казино хранятся здесь
+EVT_DOOR_MOVED_TITLE,The vault is open,Сховище відкрито,Хранилище открыто
+EVT_DOOR_MOVED,%s was moved to free its door,"%s переставлено, щоб звільнити його двері","%s переставлен, чтобы освободить его дверь"
+EVT_DOOR_REFUNDED,%s stood at its door and was sold back for %s,%s стояв біля його дверей і проданий за %s,%s стоял у его двери и продан за %s
+CAT_SPORTS,Sports,Спорт,Спорт
+SPORTS_HALL,Sportsbook,Спортбук,Спортбук
+PLOT_BUY_SPORTS,Build a sportsbook,Збудувати спортбук,Построить спортбук
+SPORTS_STATUS,"Matches at 12:00, 16:30 and 21:00; bets close at kick-off. Its betting counter came with it; more counters and fan sofas are in the Sports tab. The casino's margin is in the odds (the counter's payout rate), but every result depends on the match.","Матчі о 12:00, 16:30 і 21:00; ставки приймають до початку. Каса ставок стоїть від початку; ще каси й дивани — у вкладці «Спорт». Маржа казино закладена в коефіцієнти (віддача каси), але кожен результат залежить від матчу.","Матчи в 12:00, 16:30 и 21:00; ставки принимают до начала. Касса ставок стоит с открытия; ещё кассы и диваны — во вкладке «Спорт». Маржа казино заложена в коэффициенты (отдача кассы), но каждый результат зависит от матча."
+ITEM_BET_COUNTER,Betting Counter,Каса ставок,Касса ставок
+ITEM_BET_COUNTER_DESC,Sportsbook only. Guests bet $10–1000 on the next match from 3.5 hours before kick-off; fans come for each match. The payout rate sets the odds: lower means more margin for the casino.,"Лише в спортбуці. Гості ставлять $10–1000 на найближчий матч за 3,5 години до початку; на кожен матч приходять уболівальники. Віддача задає коефіцієнти: нижча — більша маржа казино.","Только в спортбуке. Гости ставят $10–1000 на ближайший матч за 3,5 часа до начала; на каждый матч приходят болельщики. Отдача задаёт коэффициенты: ниже — больше маржа казино."
+ITEM_FAN_SOFA,Fan Sofa,Диван уболівальників,Диван болельщиков
+ITEM_FAN_SOFA_DESC,Sportsbook only. Guests who bet watch the match from here; without a sofa they watch standing.,"Лише в спортбуці. Гості, що поставили, дивляться матч звідси; без дивана дивляться стоячи.",Только в спортбуке. Сделавшие ставку гости смотрят отсюда матч; без дивана смотрят стоя.
+OUTCOME_DRAW,Draw,Нічия,Ничья
+SPORTS_NEXT,NEXT,ДАЛІ,ДАЛЕЕ
+SPORTS_TOMORROW,MORE MATCHES TOMORROW,МАТЧІ ЗАВТРА,МАТЧИ ЗАВТРА
+FLOAT_GOAL,GOAL! %s,ГОЛ! %s,ГОЛ! %s
+EVT_SPORTS_OPEN_TITLE,Sportsbook open,Спортбук відкрито,Спортбук открыт
+EVT_SPORTS_OPEN,"Its betting counter is in; add fan sofas facing the screen. Matches at 12:00, 16:30 and 21:00","Каса ставок уже стоїть; додайте дивани вболівальників перед екраном. Матчі о 12:00, 16:30 і 21:00","Касса ставок уже стоит; добавьте диваны болельщиков перед экраном. Матчи в 12:00, 16:30 и 21:00"
+EVT_MATCH_START_TITLE,Kick-off!,Матч почався!,Матч начался!
+EVT_MATCH_STAKED,Bets taken: %s,Прийнято ставок: %s,Принято ставок: %s
+EVT_MATCH_END,Bets %s · paid out %s,Ставки %s · виплачено %s,Ставки %s · выплачено %s
+EVT_MATCH_NET,Casino: %s,Казино: %s,Казино: %s
+INFO_NO_MATCHES,No more matches today,Сьогодні матчів більше немає,Сегодня матчей больше нет
+INFO_MATCH_OPEN,%02d:00 %s – %s: %.2f / %.2f / %.2f,%02d:00 %s – %s: %.2f / %.2f / %.2f,%02d:00 %s – %s: %.2f / %.2f / %.2f
+INFO_MATCH_LIVE,LIVE %d' %s %d:%d %s,НАЖИВО %d' %s %d:%d %s,ИДЁТ %d' %s %d:%d %s
+INFO_MATCH_DONE,Over: %s %d:%d %s,Завершено: %s %d:%d %s,Окончен: %s %d:%d %s
+INFO_MATCH_RISK,   bets %s · casino if 1 / X / 2: %s / %s / %s,   ставки %s · казино при 1 / X / 2: %s / %s / %s,   ставки %s · казино при 1 / X / 2: %s / %s / %s

@@ -22,6 +22,8 @@ const KINDS := {
 	"cheater": {"wallet": [320, 960], "rounds": [15, 40], "models": ["36", "75"]},
 	# Card counter: plays fair but wins at the card tables (see Placeable.COUNTER_RTP).
 	"counter": {"wallet": [500, 1500], "rounds": [30, 60], "models": ["36", "75"]},
+	# Comes for a match (Main._update_matches): bets at the sportsbook only.
+	"fan": {"wallet": [80, 450], "rounds": [6, 12], "models": ["36", "75"]},
 	"inspector": {"wallet": [0, 0], "rounds": [0, 0], "models": ["1_Cashier"]},
 	# A guard who left his post to walk a guest out (see escort()); not a guest himself.
 	"guard": {"wallet": [0, 0], "rounds": [0, 0], "models": ["18_Security"]},
@@ -90,6 +92,7 @@ var decision_id := 0
 var kept_net := 0
 ## Asked to leave: waits where he is until a guard comes for him (see wait_for_guard()).
 var escorted := false
+var sports_bet: Variant = null  # the match (Main._matches entry) he has a bet on
 ## Guard only: the guest he walks out, his post, and how many times he has set off after him.
 var _escort_target: Visitor
 var _post: Placeable
@@ -172,6 +175,9 @@ func _decide() -> void:
 	if escorted:
 		_idle(1.0, _decide)
 		return
+	if sports_bet != null and _urgent_need() == "":
+		_watch_match()
+		return
 	if rounds_left <= 0:
 		_go_home()
 		return
@@ -197,14 +203,46 @@ func _decide() -> void:
 		_walk_to(_target.seats[_seat].access, _on_reach_seat)
 		return
 	_no_seat_tries += 1
-	add_mood(-MOOD_WAITING)
-	if _no_seat_tries > 4:
+	# A fan waits longer for his turn at the betting counter.
+	add_mood(-MOOD_WAITING * (0.3 if kind == "fan" else 1.0))
+	if _no_seat_tries > (12 if kind == "fan" else 4):
 		main.visitor_turned_away(self)
 		_go_home()
 		return
 	if _no_seat_tries == 1:
 		main.float_text(global_position + Vector3.UP * 2.1, tr("FLOAT_WAITING"), Color(1, 0.85, 0.5), 32)
 	_walk_to(main.random_free_cell(), func() -> void: _idle(randf_range(2.0, 4.0), _decide))
+
+
+## Watches the match he bet on: from a fan sofa if one is free, else standing in the
+## sportsbook facing the screen.
+func _watch_match() -> void:
+	if _try_reserve("watch"):
+		_walk_to(_target.seats[_seat].access, _on_reach_seat)
+		return
+	if main.in_sports_hall(position):
+		_idle(2.0, _decide)
+		return
+	_walk_to(main.sports_spot(), _decide)
+
+
+## A goal: cheers (`happy`) or groans while standing and watching.
+func react(happy: bool) -> void:
+	if state == State.IDLE and sports_bet != null:
+		CharUtil.play(_ap, "_Clap" if happy else "_Sad", 0.2, false)
+		_timer = maxf(_timer, 2.2)
+
+
+## The match he bet on is over: up from the sofa, or a moment of joy or grief.
+func match_over(won: bool) -> void:
+	sports_bet = null
+	add_mood(8.0 if won else -3.0)
+	if state == State.PLAY and _target != null and is_instance_valid(_target) and _target.def.game.type == "watch":
+		_stand_up(true)
+	elif state == State.IDLE and not leaving:
+		CharUtil.play(_ap, "_Happy" if won else "_Sad", 0.2, false)
+		_timer = 2.5
+		_idle_cb = _decide
 
 
 func _inspect_next() -> void:
@@ -296,6 +334,10 @@ func _on_seated() -> void:
 	state = State.PLAY
 	if _target.def.game.type == "atm":
 		_timer = 3.0
+	elif _target.def.game.type == "sports":
+		_timer = 2.5
+	elif _target.def.game.type == "watch":
+		_timer = 2.0
 	elif _target.def.game.type in ["bar", "toilet"]:
 		_timer = randf_range(3.5, 5.0)
 		# Inside a stall nobody is seen.
@@ -309,6 +351,19 @@ func _on_seated() -> void:
 
 func _play_tick() -> void:
 	var g: Dictionary = _target.def.game
+	if g.type == "watch":
+		# Watching until the match is over, unless a pressing need takes him away.
+		var need := _urgent_need()
+		if sports_bet == null or (need != "" and needs[need] >= NEED_INTERRUPT and main.has_service(NEED_SERVICE[need])):
+			_stand_up(true)
+		else:
+			_timer = 2.0
+		return
+	if g.type == "sports":
+		if main.place_sports_bet(self, _target):
+			rounds_left = maxi(rounds_left - 5, 1)
+		_stand_up(true)
+		return
 	if g.type in ["bar", "toilet"]:
 		var need := "drink" if g.type == "bar" else "toilet"
 		needs[need] = 0.0

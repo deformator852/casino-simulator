@@ -35,7 +35,7 @@ static func amenities(objects: Array[Placeable]) -> float:
 				bar += o.seats.size()
 			"toilet":
 				stalls += o.seats.size()
-			"atm":
+			"atm", "watch":
 				pass
 			_:
 				games += o.seats.size()

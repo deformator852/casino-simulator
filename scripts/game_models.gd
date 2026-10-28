@@ -40,6 +40,14 @@ static func build(model: String) -> Node3D:
 			_bar(root)
 		"restroom":
 			_restroom(root)
+		"security_room":
+			_security_room(root)
+		"staff_door":
+			_staff_door(root)
+		"vault_door":
+			_vault_door(root)
+		"bet_counter":
+			_bet_counter(root)
 		_:
 			push_error("Unknown game model: " + model)
 	return root
@@ -217,6 +225,116 @@ static func _restroom(root: Node3D) -> void:
 	sign.outline_modulate = Color(0.6, 0.1, 0.8)
 	sign.position = Vector3(0, 2.62, back + 0.09)
 	root.add_child(sign)
+
+
+## The back of the security desk: a dark panel for the wall of monitors, a gold
+## frame, the SECURITY sign and a red REC light.
+static func _security_room(root: Node3D) -> void:
+	var back := -1.0
+	_add(root, _box(Vector3(2.9, 2.5, 0.04)), BLACK, Vector3(0, 1.25, back + 0.02))
+	_add(root, _box(Vector3(2.96, 0.08, 0.1)), GOLD, Vector3(0, 2.52, back + 0.05))
+	for x in [-1.45, 1.45]:
+		_add(root, _box(Vector3(0.08, 2.5, 0.1)), GOLD, Vector3(x, 1.25, back + 0.05))
+	var sign := Label3D.new()
+	sign.text = "SECURITY"
+	sign.font_size = 96
+	sign.outline_size = 18
+	sign.pixel_size = 0.0035
+	sign.modulate = Color(0.6, 1.6, 2.4)
+	sign.outline_modulate = Color(0.05, 0.2, 0.5)
+	sign.position = Vector3(-0.25, 2.3, back + 0.06)
+	root.add_child(sign)
+	var rec := Label3D.new()
+	rec.text = "● REC"
+	rec.font_size = 64
+	rec.outline_size = 10
+	rec.pixel_size = 0.003
+	rec.modulate = Color(2.4, 0.3, 0.3)
+	rec.outline_modulate = Color(0.3, 0, 0)
+	rec.position = Vector3(0.95, 2.3, back + 0.06)
+	root.add_child(rec)
+
+
+## The door from a hall into a staff room, 1 m wide, front (+z) towards the hall:
+## a gold frame through the wall with a closed wooden door, a black sign with gold
+## trim and a neon STAFF ONLY over it, and a red carpet with gold edges in front.
+static func _staff_door(root: Node3D) -> void:
+	var depth := 0.36  # the wall is 0.3 thick
+	for x in [-0.55, 0.55]:
+		_add(root, _box(Vector3(0.1, 2.3, depth)), GOLD, Vector3(x, 1.15, 0))
+		_add(root, _box(Vector3(0.16, 0.1, depth + 0.04)), GOLD_DARK, Vector3(x, 0.05, 0))
+	_add(root, _box(Vector3(1.2, 0.12, depth)), GOLD, Vector3(0, 2.36, 0))
+	_add(root, _box(Vector3(1.0, 2.25, 0.06)), WOOD, Vector3(0, 1.125, 0))
+	for side: int in [1, -1]:
+		_add(root, _box(Vector3(0.76, 1.8, 0.01)), BLACK, Vector3(0, 1.15, side * 0.035))
+		_add(root, _sphere(0.04), GOLD, Vector3(0.36, 1.05, side * 0.06))
+	_add(root, _box(Vector3(1.0, 0.01, depth + 0.6)), RED, Vector3(0, 0.006, 0.3))
+	for x in [-0.5, 0.5]:
+		_add(root, _box(Vector3(0.04, 0.012, depth + 0.6)), GOLD, Vector3(x, 0.008, 0.3))
+	for side: int in [1, -1]:
+		var z := side * (depth * 0.5 + 0.03)
+		_add(root, _box(Vector3(1.1, 0.36, 0.05)), BLACK, Vector3(0, 2.66, z))
+		_add(root, _box(Vector3(1.16, 0.04, 0.07)), GOLD, Vector3(0, 2.86, z))
+		_add(root, _box(Vector3(1.16, 0.04, 0.07)), GOLD, Vector3(0, 2.46, z))
+		var sign := Label3D.new()
+		sign.text = "STAFF ONLY"
+		sign.font_size = 96
+		sign.outline_size = 18
+		sign.pixel_size = 0.0017  # fits the 1.1 m panel
+		sign.double_sided = false  # the other side has its own sign
+		sign.modulate = Color(2.4, 1.6, 0.5)
+		sign.outline_modulate = Color(0.5, 0.15, 0.05)
+		sign.position = Vector3(0, 2.66, z + side * 0.03)
+		sign.rotation.y = 0.0 if side > 0 else PI
+		root.add_child(sign)
+
+
+## A round bank vault door on a wall, front (+z) into the room: a steel disc in a
+## gold ring with bolts around it and a gold three-spoke wheel.
+static func _vault_door(root: Node3D) -> void:
+	var c := Vector3(0, 1.25, 0.12)
+	var face := Vector3(PI * 0.5, 0, 0)  # cylinders lie along z
+	_add(root, _cyl(1.12, 1.12, 0.14, 40), GOLD_DARK, c + Vector3(0, 0, -0.05), face)
+	_add(root, _cyl(1.0, 1.0, 0.2, 40), SLATE, c, face)
+	_add(root, _cyl(0.82, 0.82, 0.22, 40), GREY, c, face)
+	for i in 12:
+		var a := TAU * i / 12.0
+		_add(root, _sphere(0.045), GOLD, c + Vector3(cos(a) * 0.92, sin(a) * 0.92, 0.1))
+	_add(root, _cyl(0.12, 0.12, 0.3, 16), GOLD, c + Vector3(0, 0, 0.12), face)
+	for k in 3:
+		_add(root, _box(Vector3(1.0, 0.06, 0.06)), GOLD, c + Vector3(0, 0, 0.26), Vector3(0, 0, k * PI / 3.0))
+	_add(root, _cyl(0.5, 0.5, 0.04, 32), GOLD, c + Vector3(0, 0, 0.27), face)
+	_add(root, _cyl(0.46, 0.46, 0.05, 32), GREY, c + Vector3(0, 0, 0.27), face)
+	for side: int in [-1, 1]:  # hinges
+		_add(root, _box(Vector3(0.16, 0.3, 0.2)), GOLD_DARK, c + Vector3(-1.05, side * 0.5, 0))
+
+
+## The odds board of the sportsbook counter (3x3; the desk itself is the pack's):
+## a black board on two gold posts at the back, behind the clerk.
+static func _bet_counter(root: Node3D) -> void:
+	var z := -1.35
+	for x in [-1.32, 1.32]:
+		_add(root, _box(Vector3(0.08, 2.6, 0.08)), GOLD_DARK, Vector3(x, 1.3, z))
+	_add(root, _box(Vector3(2.7, 0.9, 0.06)), BLACK, Vector3(0, 2.2, z))
+	for y in [1.74, 2.66]:
+		_add(root, _box(Vector3(2.76, 0.05, 0.08)), GOLD, Vector3(0, y, z))
+	var title := Label3D.new()
+	title.text = "SPORTSBOOK"
+	title.font_size = 96
+	title.outline_size = 16
+	title.pixel_size = 0.004
+	title.modulate = Color(0.5, 2.4, 0.9)
+	title.outline_modulate = Color(0.0, 0.25, 0.1)
+	title.position = Vector3(0, 2.42, z + 0.04)
+	root.add_child(title)
+	var cols := Label3D.new()
+	cols.text = "1        X        2"
+	cols.font_size = 72
+	cols.outline_size = 10
+	cols.pixel_size = 0.004
+	cols.modulate = Color(2.0, 1.5, 0.5)
+	cols.position = Vector3(0, 2.0, z + 0.04)
+	root.add_child(cols)
 
 
 ## Two white pedestals like the pack's card table.
