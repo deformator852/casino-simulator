@@ -121,6 +121,7 @@ var _info_sell: Button
 var _info_move: Button
 var _info_sell_price := 0
 var _info_tournament: Button
+var _select_box: Panel  # the box drawn while selecting with the mouse
 var _info_dealer_row: VBoxContainer
 var _info_dealer_buttons: Array[Button] = []
 var _info_rtp_row: HBoxContainer
@@ -220,6 +221,15 @@ func _ready() -> void:
 	_build_bottom_bar(root)
 	_build_info_panel(root)
 	_build_license_panel(root)
+	_select_box = Panel.new()
+	var box_style := StyleBoxFlat.new()
+	box_style.bg_color = Color(GOLD, 0.12)
+	box_style.border_color = Color(GOLD, 0.9)
+	box_style.set_border_width_all(1)
+	_select_box.add_theme_stylebox_override("panel", box_style)
+	_select_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_select_box.visible = false
+	root.add_child(_select_box)
 
 	_events = VBoxContainer.new()
 	_events.position = Vector2(12, 68)
@@ -388,6 +398,15 @@ func set_info_dealer(level: int) -> void:
 		b.text = tr("DEALER_" + key) if i == 0 else "%s\n%s" % [tr("DEALER_" + key), tr("DEALER_WAGE") % money_str(Main.DEALER_WAGE[i])]
 		b.tooltip_text = tr("DEALER_TIP_" + key)
 		b.set_pressed_no_signal(i == level)
+
+
+## The selection box in screen pixels; an empty rect hides it.
+func show_select_box(r: Rect2) -> void:
+	_select_box.visible = r.has_area()
+	if _select_box.visible:
+		# Mouse and unprojected points are already in the UI's (stretched) coordinates.
+		_select_box.position = r.position
+		_select_box.size = r.size
 
 
 ## The card table's "hold a tournament" button: `text` is its label or why it is

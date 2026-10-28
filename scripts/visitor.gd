@@ -149,8 +149,9 @@ func start_inspection(targets: Array[Placeable]) -> void:
 	_inspect_queue = targets
 
 
-func enter(street_cell: Vector2i) -> void:
-	_set_path(PackedVector3Array([main.cell_center(street_cell)]))
+## Walks to `approach` on the sidewalk in front of the door, then to the door.
+func enter(street_cell: Vector2i, approach: Vector3) -> void:
+	_set_path(PackedVector3Array([approach, main.cell_center(street_cell)]))
 	_arrive_cb = _decide
 
 
@@ -253,7 +254,8 @@ func _go_home() -> void:
 	_target = null
 	leaving = true
 	var street: Vector2i = main.exit_cell()
-	_walk_to(street, _despawn, PackedVector3Array([main.cell_center(street) + Vector3(0, 0, 6)]))
+	var out: Vector3 = main.cell_center(street) + Vector3(0, 0, 1.3)
+	_walk_to(street, _despawn, PackedVector3Array([out, main.sidewalk_point(out.x)]))
 
 
 func _despawn() -> void:

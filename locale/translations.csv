@@ -325,7 +325,7 @@ HELP_OBJECTS,Games and decor,Ігри та декор,Игры и декор
 HELP_HALLS,Halls,Зали,Залы
 HELP_GAME,Game,Гра,Игра
 HELP_KEY_WHEEL,Wheel,Коліщатко,Колесо
-HELP_KEY_DRAG_FLOOR,Drag floor / screen edge,Тягнути підлогу / край екрана,Тянуть пол / край экрана
+HELP_KEY_DRAG_FLOOR,RMB drag / screen edge,Тягнути ПКМ / край екрана,Тянуть ПКМ / край экрана
 HELP_KEY_LMB,LMB,ЛКМ,ЛКМ
 HELP_KEY_HOLD,Hold LMB and drag,Затиснути ЛКМ і тягнути,Зажать ЛКМ и тянуть
 HELP_KEY_DOUBLE,Double click,Подвійний клік,Двойной клик
@@ -397,8 +397,8 @@ MODE_MOVE_PICK,Move mode   ·   LMB — pick up an object   RMB/Esc — cancel,�
 MODE_GROUP,Moving a group (%d)   ·   LMB — place   R/wheel — rotate   RMB/Esc — put back,Переносимо групу (%d)   ·   ЛКМ — поставити   R/коліщатко — повернути   ПКМ/Esc — повернути на місце,Переносим группу (%d)   ·   ЛКМ — поставить   R/колесо — повернуть   ПКМ/Esc — вернуть на место
 INFO_GROUP,Selected: %d,Вибрано: %d,Выбрано: %d
 INFO_GROUP_HINT,Drag any of them or press M to move them all.,"Потягніть будь-який або натисніть M, щоб перенести всі.","Потяните любой или нажмите M, чтобы перенести все."
-HELP_KEY_SHIFT_DRAG,Shift + drag floor,Shift + тягнути підлогу,Shift + тянуть по полу
-HELP_KEY_SHIFT_CLICK,Shift + LMB,Shift + ЛКМ,Shift + ЛКМ
-HELP_OBJ_BOX,select several,вибрати кілька,выделить несколько
+HELP_KEY_SHIFT_DRAG,LMB drag on the floor,Тягнути ЛКМ по підлозі,Тянуть ЛКМ по полу
+HELP_KEY_SHIFT_CLICK,Shift/Ctrl + LMB,Shift/Ctrl + ЛКМ,Shift/Ctrl + ЛКМ
+HELP_OBJ_BOX,select with a box,виділити рамкою,выделить рамкой
 HELP_OBJ_ADD,add to / remove from selection,додати / прибрати з виділення,добавить / убрать из выделения
 MSG_CANT_ROTATE,No room to turn it here.,"Тут немає місця, щоб повернути.","Здесь не хватает места, чтобы повернуть."

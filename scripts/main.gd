@@ -170,6 +170,7 @@ var _expand_mode := ""
 ## Wall and partition meshes with their hall, for clicking walls: [{mi, hall}].
 var _wall_meshes: Array[Dictionary] = []
 var _plot: Node3D  # the "for sale" plot next to the casino
+var _city: City  # the street and buildings around the casino
 var _expand_hover := ""  # upgrade id under the cursor in expansion mode
 var _expand_label: Label3D
 var _quads: Array[MeshInstance3D] = []
@@ -186,8 +187,11 @@ var _move_pick := false  # move mode: the next click on an object picks it up
 var _moving := {}  # picked-up object while moving it
 ## Several objects picked with Shift (a box or Shift+clicks); _selected is null then.
 var _group: Array[Placeable] = []
-## Box selection: the cell where Shift+LMB went down on the floor, or null.
+## Box selection: the screen point where LMB went down on empty floor (null: none);
+## it becomes a box once the mouse moves. With Shift/Ctrl it adds to the selection.
 var _box_from: Variant = null
+var _box_active := false
+var _box_add := false
 ## A carried group: [{m: what it was (as _moving), off: Vector2 center - pivot, rot, ghost}].
 var _group_moving: Array[Dictionary] = []
 var _group_rot := 0  # quarter turns of the carried group
@@ -234,6 +238,8 @@ func _ready() -> void:
 	get_window().content_scale_size = Vector2i(1600, 900)
 	_setup_environment()
 	_setup_overlay()
+	_city = City.new()
+	add_child(_city)
 	_setup_entrance()
 	_astar.cell_size = Vector2.ONE
 	_astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
@@ -328,17 +334,10 @@ func _setup_environment() -> void:
 
 
 
-## Street and velvet ropes in front of the door; they move with the door (see _shift_side()).
+## Velvet ropes in front of the door; they move with the door (see _shift_side()).
 func _setup_entrance() -> void:
 	_entrance = Node3D.new()
 	add_child(_entrance)
-	var street := MeshInstance3D.new()
-	var street_mesh := PlaneMesh.new()
-	street_mesh.size = Vector2(400, 14)
-	street.mesh = street_mesh
-	street.position = Vector3(W * 0.5, -0.01, H + 7)
-	street.material_override = _flat_mat(Color(0.09, 0.09, 0.1))
-	_entrance.add_child(street)
 	for x in [door_x[0] - 0.4, door_x[-1] + 1.4]:
 		for dz in [0.6, 1.55, 2.5]:
 			_spawn_asset("Fence_07", Vector3(x, 0, H + dz), 0.0, _entrance)
@@ -376,6 +375,8 @@ func _build_halls() -> void:
 	_build_walls()
 	_build_grid()
 	_build_plot()
+	_city.rebuild(_floor_bounds(), _plot_rect() if halls.size() < MAX_HALLS else _floor_bounds(), H,
+		(door_x[0] + door_x[-1] + 1) * 0.5)
 
 
 func _build_hall_floor(r: Rect2i, style: Dictionary) -> void:
@@ -1062,6 +1063,12 @@ func exit_cell() -> Vector2i:
 	return Vector2i(door_x.pick_random(), H + 1)
 
 
+## A spot on the sidewalk some way along the street from `x`, where guests come
+## from and go to.
+func sidewalk_point(x: float) -> Vector3:
+	return Vector3(x + randf_range(9.0, 16.0) * (1 if randf() < 0.5 else -1), 0, H + randf_range(2.65, 2.95))
+
+
 func find_path(from: Vector3, to_cell: Vector2i) -> PackedVector3Array:
 	var region := _astar.region
 	var fc := world_to_cell(from).clamp(region.position, region.end - Vector2i.ONE)
@@ -1319,15 +1326,21 @@ func _set_group(list: Array[Placeable]) -> void:
 		_refresh_info()
 
 
-## Objects with a cell inside the box between two cells.
-func _objects_in_box(a: Vector2i, b: Vector2i) -> Array[Placeable]:
-	var box := Rect2i(Vector2i(mini(a.x, b.x), mini(a.y, b.y)), (a - b).abs() + Vector2i.ONE)
+## What is selected now: the group, or the single selected object.
+func _selection() -> Array[Placeable]:
+	var list: Array[Placeable] = _group.duplicate()
+	if list.is_empty() and _selected:
+		list.append(_selected)
+	return list
+
+
+## Objects whose middle is inside a box on the screen.
+func _objects_in_screen_box(box: Rect2) -> Array[Placeable]:
 	var out: Array[Placeable] = []
 	for o in objects:
-		for c in o.cells:
-			if box.has_point(c):
-				out.append(o)
-				break
+		var p := o.bounds.get_center()
+		if not _cam.camera.is_position_behind(p) and box.has_point(_cam.camera.unproject_position(p)):
+			out.append(o)
 	return out
 
 
@@ -1483,6 +1496,8 @@ func _cancel_modes() -> void:
 		_group_moving.clear()
 		_set_group(back)
 	_box_from = null
+	_box_active = false
+	_hud.show_select_box(Rect2())
 	_build_id = ""
 	_sell_mode = false
 	_move_pick = false
@@ -1603,6 +1618,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			_rotate_ghost(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
 		elif mb.pressed and not _group_moving.is_empty() and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			_rotate_group(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+	elif event is InputEventMouseMotion and _box_from != null:
+		var mp := (event as InputEventMouseMotion).position
+		if not _box_active and (mp - (_box_from as Vector2)).length() > 6.0:
+			_box_active = true
+		if _box_active:
+			_hud.show_select_box(Rect2(_box_from, mp - (_box_from as Vector2)).abs())
 	elif event is InputEventMouseMotion and _press_obj != null:
 		# Holding a mouse button on an object and moving the mouse picks it up.
 		if ((event as InputEventMouseMotion).position - _press_pos).length() > 6.0:
@@ -1673,28 +1694,32 @@ func _on_ctrl_key(e: InputEventKey) -> void:
 				_refresh_stats()
 
 
-## Pressing LMB or RMB on an object and moving the mouse drags it (see the motion
-## handler); a double click picks it up. On the floor, dragging moves the camera;
-## a plain LMB click selects.
+## Pressing LMB on an object and moving the mouse drags it (see the motion handler);
+## a double click picks it up. LMB dragged on the floor draws a selection box; RMB
+## (or MMB) dragged anywhere moves the camera.
 func _on_button_down(mb: InputEventMouseButton) -> void:
 	_press_obj = null
-	# Shift+LMB: a click adds or removes an object, a drag on the floor draws a selection box.
-	if mb.button_index == MOUSE_BUTTON_LEFT and mb.shift_pressed and not _any_mode():
+	# LMB on empty floor: a drag draws a selection box, a click selects the hall (on
+	# release). Shift/Ctrl+click on an object adds it to the selection or takes it out.
+	if mb.button_index == MOUSE_BUTTON_LEFT and not _any_mode():
 		var hit := _object_under_mouse()
-		if hit != null:
-			var list: Array[Placeable] = _group.duplicate()
-			if list.is_empty() and _selected:
-				list.append(_selected)
+		var additive := mb.shift_pressed or mb.ctrl_pressed
+		if hit != null and additive:
+			var list := _selection()
 			if hit in list:
 				list.erase(hit)
 			else:
 				list.append(hit)
 			_set_group(list)
-		else:
-			_box_from = _mouse_cell()
-			_cam.drag_blocked = _box_from != null
-		return
-	if not _any_mode():
+			return
+		if hit == null:
+			_box_from = mb.position
+			_box_active = false
+			_box_add = additive
+			_cam.drag_blocked = true
+			return
+	# Only LMB grabs objects: RMB always moves the camera (a plain RMB click cancels).
+	if mb.button_index == MOUSE_BUTTON_LEFT and not _any_mode():
 		var obj := _object_under_mouse()
 		if obj != null:
 			_press_obj = obj
@@ -1719,12 +1744,24 @@ func _on_button_up(mb: InputEventMouseButton) -> void:
 		_press_obj = null
 		_cam.drag_blocked = false
 	if _box_from != null and mb.button_index == MOUSE_BUTTON_LEFT:
-		var to: Variant = _mouse_cell()
-		if to != null:
-			_set_group(_objects_in_box(_box_from, to))
+		var from: Vector2 = _box_from
+		var was_box := _box_active
 		_box_from = null
+		_box_active = false
 		_cam.drag_blocked = false
-		return
+		_hud.show_select_box(Rect2())
+		if was_box:
+			var list := _selection() if _box_add else ([] as Array[Placeable])
+			for o in _objects_in_screen_box(Rect2(from, mb.position - from).abs()):
+				if o not in list:
+					list.append(o)
+			_set_group(list)
+			return
+		# A plain click on the floor drops the selection and picks the hall below;
+		# with Shift/Ctrl it does nothing (the player is adding to the selection).
+		if _box_add:
+			return
+		_select(null)
 	if _drag_move:
 		if mb.button_index == _drag_button:
 			var placed := _drop_group() if not _group_moving.is_empty() else _drop_moving()
@@ -1743,7 +1780,7 @@ func _on_button_up(mb: InputEventMouseButton) -> void:
 	# A plain click on a hall's floor or wall (no object, no camera drag) selects
 	# that hall; on the plot next to the casino it offers the next hall.
 	if mb.button_index == MOUSE_BUTTON_LEFT and not _cam.was_dragging() and not _any_mode() \
-			and _selected == null and get_viewport().gui_get_hovered_control() == null:
+			and _selected == null and _group.is_empty() and get_viewport().gui_get_hovered_control() == null:
 		_select_hall(_hall_under_mouse())
 
 
@@ -1944,12 +1981,13 @@ func _update_spawning(delta: float) -> void:
 		_spawn_visitor()
 
 
-func _spawn_visitor(kind := "") -> Visitor:
+## A guest walks in along the sidewalk, or from `from` (e.g. off the tour bus).
+func _spawn_visitor(kind := "", from: Variant = null) -> Visitor:
 	var v := Visitor.new()
 	var x: int = door_x.pick_random()
 	add_child(v)
-	v.setup(self, Vector3(x + 0.5 + randf_range(-0.3, 0.3), 0, H + 7.5), kind if kind != "" else _roll_guest_kind())
-	v.enter(Vector2i(x, H + 1))
+	v.setup(self, from if from != null else sidewalk_point(x + 0.5), kind if kind != "" else _roll_guest_kind())
+	v.enter(Vector2i(x, H + 1), Vector3(x + 0.5 + randf_range(-0.3, 0.3), 0, H + 2.8))
 	if v.kind == "inspector":
 		return v
 	visitors.append(v)
@@ -2011,6 +2049,15 @@ func _update_walls() -> void:
 
 func _update_cursor() -> void:
 	_cam.zoom_blocked = _ghost != null or not _group_moving.is_empty()
+	# A release over the UI never reaches _unhandled_input: drop the box or the press
+	# then, or the camera would stay blocked.
+	if (_box_from != null or _press_obj != null) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_box_from = null
+		_box_active = false
+		_press_obj = null
+		_hud.show_select_box(Rect2())
+		if not _drag_move:
+			_cam.drag_blocked = false
 	var shown: Array = []  # [cell, color]
 	var hovered := get_viewport().gui_get_hovered_control()
 	var floor_p: Variant = null if hovered else _mouse_on_plane(0.0)
@@ -2019,9 +2066,15 @@ func _update_cursor() -> void:
 		if floor_p != null:
 			var gp: Variant = _mouse_on_plane(0.0)
 			_update_group_ghosts(Vector2((gp as Vector3).x, (gp as Vector3).z), shown)
-	elif _box_from != null:
-		if c != null:
-			for oc in _box_cells(_box_from, c):
+	elif _box_active:
+		# Live preview of what the box will select.
+		var mp := get_viewport().get_mouse_position()
+		var list := _selection() if _box_add else ([] as Array[Placeable])
+		for o in _objects_in_screen_box(Rect2(_box_from, mp - (_box_from as Vector2)).abs()):
+			if o not in list:
+				list.append(o)
+		for o in list:
+			for oc in o.cells:
 				shown.append([oc, COLOR_SELECT])
 	elif not _group.is_empty():
 		for o in _group:
@@ -2060,15 +2113,6 @@ func _update_cursor() -> void:
 		for s in _selected.seats:
 			shown.append([s.access, COLOR_ACCESS])
 	_show_quads(shown)
-
-
-func _box_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 1):
-		for z in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
-			if _floor.has(Vector2i(x, z)):
-				out.append(Vector2i(x, z))
-	return out
 
 
 func _show_quads(list: Array) -> void:
@@ -2640,8 +2684,7 @@ func _plan_star_guests() -> void:
 
 func _tour_group() -> void:
 	var n := randi_range(TOUR_SIZE[0], TOUR_SIZE[1])
-	for i in n:
-		_spawn_visitor("tourist")
+	_city.tour_bus((door_x[0] + door_x[-1] + 1) * 0.5, n, func(at: Vector3) -> void: _spawn_visitor("tourist", at))
 	_hud.notify("tour", Hud.GOLD, "guest:75:happy", tr("EVT_TOUR_TITLE"), tr("EVT_TOUR") % n, "", 5.0)
 
 
