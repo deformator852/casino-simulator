@@ -8,6 +8,8 @@ extends Node3D
 enum State { WALK, SIT_IN, PLAY, SIT_OUT, IDLE }
 
 const SPEED := 1.35
+## Guests hurry to a show that has already started.
+const SHOW_SPEED := 2.2
 const MODELS := ["36", "75"]
 ## kind -> wallet range, rounds range, models. Bets and seat choice depend on the
 ## kind too (see Main.pick_seat and _bet()).
@@ -52,6 +54,7 @@ var _jitter := Vector3.ZERO
 var _tween: Tween
 var _inspect_queue: Array[Placeable] = []
 var _oriental_bonus := false  # longer stay in an oriental hall is granted once
+var _watching := false  # walking to or standing at a spot in front of the stage
 
 
 func setup(m: Node, start: Vector3, guest_kind := "tourist") -> void:
@@ -114,6 +117,11 @@ func _decide() -> void:
 	if rounds_left <= 0:
 		_go_home()
 		return
+	var spot: Variant = main.take_show_spot(self)
+	if spot != null:
+		_watching = true
+		_walk_to(spot, _watch)
+		return
 	if wallet < main.min_bet():
 		if not _used_atm and randf() < 0.7 and _try_reserve("atm"):
 			_walk_to(_target.seats[_seat].access, _on_reach_seat)
@@ -157,8 +165,43 @@ func _inspect_next() -> void:
 			_inspect_next())
 
 
+## A show started: leave the game (or the way to it) to watch.
+func join_show() -> void:
+	if leaving or kind == "inspector" or _watching:
+		return
+	match state:
+		State.SIT_IN, State.PLAY:
+			_stand_up(true)
+		State.WALK, State.IDLE:
+			_release_seat()
+			_decide()
+
+
+func _watch() -> void:
+	if not _watching:
+		_decide()
+		return
+	var stage: Vector3 = main.show_stage_position()
+	_yaw_goal = atan2(stage.x - position.x, stage.z - position.z)
+	rotation.y = _yaw_goal
+	state = State.IDLE
+	_timer = INF
+	CharUtil.play(_ap, ["_Clap", "_Happy", "_TalkGestureListen"].pick_random(), 0.3, true, true)
+
+
+## The show is over: back to the games (a guest still on the way turns back on arrival).
+func stop_watching() -> void:
+	if not _watching:
+		return
+	_watching = false
+	if state == State.IDLE:
+		_decide()
+
+
 func _try_reserve(seat_kind: String) -> bool:
-	var pick: Dictionary = main.pick_seat(self, seat_kind, _last_target)
+	# The last game may have been sold or moved since (a moved one is a new object).
+	var avoid: Placeable = _last_target if is_instance_valid(_last_target) else null
+	var pick: Dictionary = main.pick_seat(self, seat_kind, avoid)
 	if pick.is_empty():
 		return false
 	_target = pick.obj
@@ -171,7 +214,7 @@ func _release_seat() -> void:
 	if _target != null and is_instance_valid(_target) and _seat >= 0:
 		if _target.seats[_seat].occupant == self:
 			_target.seats[_seat].occupant = null
-	_last_target = _target
+	_last_target = _target if is_instance_valid(_target) else null
 
 
 func _go_home() -> void:
@@ -335,7 +378,7 @@ func _set_path(p: PackedVector3Array) -> void:
 		_path[i] += _jitter
 	_path_i = 0
 	state = State.WALK
-	CharUtil.play(_ap, "_Walk")
+	CharUtil.play(_ap, "_WalkFast" if _watching else "_Walk")
 
 
 ## Re-plans the current walk after the grid changed.
@@ -379,7 +422,7 @@ func _move(delta: float) -> void:
 	var to := goal - position
 	to.y = 0.0
 	var dist := to.length()
-	var step := SPEED * delta
+	var step := (SHOW_SPEED if _watching else SPEED) * delta
 	if dist <= step:
 		position = goal
 		_path_i += 1

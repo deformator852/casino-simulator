@@ -16,6 +16,7 @@ signal hall_expand_pressed
 signal hall_new_pressed
 signal hall_panel_closed
 signal rtp_change_requested(delta: float)
+signal show_requested
 
 const GOLD := Color(1.0, 0.8, 0.35)
 const TEXT := Color(0.95, 0.92, 0.86)
@@ -41,7 +42,7 @@ const PANEL_DARK := Color(0.07, 0.06, 0.09, 0.94)
 ## Portraits for cards ("guest:<key>"): key, character model, animation pose.
 const PORTRAITS := [["36", "36", "_Sad"], ["75", "75", "_Sad"], ["75:happy", "75", "_Happy"],
 	["inspector", "1_Cashier", "_TalkGestureActive"], ["inspector:happy", "1_Cashier", "_Clap"],
-	["security", "18_Security", "_Security_Call"]]
+	["security", "18_Security", "_Security_Call"], ["showgirl", "20_Showgirl", "_Happy"]]
 ## "How to play" page of the menu: columns of [section title, [[keys, action], ...]].
 ## All texts are translation keys; plain key names like "WASD" translate to themselves.
 const HELP := [
@@ -100,6 +101,7 @@ var _info_body: Label
 var _info_sell: Button
 var _info_move: Button
 var _info_sell_price := 0
+var _info_show: Button
 var _info_rtp_row: HBoxContainer
 var _info_rtp: Label
 var _events: VBoxContainer
@@ -314,6 +316,14 @@ func show_info(title: String, body: String, sell_price: int, can_move := true, r
 	_info_sell_price = sell_price
 	_info_sell.visible = sell_price >= 0
 	_info_sell.text = tr("HUD_SELL_FOR") % money_str(maxi(sell_price, 0))
+
+
+## The stage's "host a show" button: `text` is its label or why it is unavailable;
+## an empty text hides it.
+func set_info_show(text: String, enabled: bool) -> void:
+	_info_show.visible = text != ""
+	_info_show.text = text
+	_info_show.disabled = not enabled
 
 
 func hide_info() -> void:
@@ -1027,6 +1037,10 @@ func _build_info_panel(root: Control) -> void:
 	plus.custom_minimum_size = Vector2(40, 40)
 	plus.pressed.connect(func() -> void: rtp_change_requested.emit(Main.RTP_STEP))
 	_info_rtp_row.add_child(plus)
+	_info_show = Button.new()
+	_info_show.visible = false
+	_info_show.pressed.connect(func() -> void: show_requested.emit())
+	vb.add_child(_info_show)
 	_info_move = Button.new()
 	_info_move.pressed.connect(func() -> void: move_selected_requested.emit())
 	vb.add_child(_info_move)

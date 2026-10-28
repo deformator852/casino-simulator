@@ -173,7 +173,7 @@ EVT_HIGH_ROLLER_HINT,Plays big and looks for a free seat,Ставить по-к�
 EVT_JACKPOT_TITLE,JACKPOT!,ДЖЕКПОТ!,ДЖЕКПОТ!
 EVT_JACKPOT,A guest won %s,Гість виграв %s,Гость выиграл %s
 EVT_CHEATER_TITLE,Cheater caught,Шахрая спіймано,Шулер пойман
-EVT_CHEATER,Security took back %s,Охорона забрала %s,Охрана забрала %s
+EVT_CHEATER,Security took all their chips: %s,Охорона забрала всі фішки: %s,Охрана забрала все фишки: %s
 EVT_REP_UP,Reputation +%s,Репутація +%s,Репутация +%s
 EVT_REP_DOWN,Reputation -%s,Репутація -%s,Репутация -%s
 EVT_INSPECTOR_TITLE,The inspector came in,Прийшов інспектор,Пришёл инспектор
@@ -183,6 +183,20 @@ EVT_FINE_TITLE,Fine %s,Штраф %s,Штраф %s
 EVT_FINE,"%s pays too little, payout reset","%s віддає замало, віддачу скинуто","%s отдаёт слишком мало, отдача сброшена"
 EVT_INSPECTOR_OK_TITLE,Inspection passed,Перевірку пройдено,Проверка пройдена
 EVT_INSPECTOR_OK,The inspector left satisfied,Інспектор пішов задоволеним,Инспектор ушёл довольным
+ITEM_STAGE,Stage,Сцена,Сцена
+ITEM_STAGE_DESC,"Once a week you can host a show here: guests stop playing to watch it, and the casino's reputation grows.","Раз на тиждень тут можна влаштувати шоу: гості кидають гру, щоб подивитися, а репутація казино зростає.","Раз в неделю здесь можно устроить шоу: гости бросают игру, чтобы посмотреть, а репутация казино растёт."
+HUD_SHOW_BOOK,Host a show for %s,Влаштувати шоу за %s,Устроить шоу за %s
+HUD_SHOW_RUNNING,The show is on,Шоу триває,Шоу идёт
+HUD_SHOW_BOOKED,Show today at %d:00,Шоу сьогодні о %d:00,Шоу сегодня в %d:00
+HUD_SHOW_NEXT_WEEK,Next show: next week,Наступне шоу — наступного тижня,Следующее шоу — на следующей неделе
+EVT_SHOW_BOOKED_TITLE,Show booked,Шоу заплановано,Шоу назначено
+EVT_SHOW_BOOKED,Starts today at %d:00,Почнеться сьогодні о %d:00,Начнётся сегодня в %d:00
+EVT_SHOW_TITLE,The show has started!,Шоу почалося!,Шоу началось!
+EVT_SHOW,Guests gather at the stage instead of playing,Гості збираються біля сцени замість гри,Гости собираются у сцены вместо игры
+EVT_SHOW_END_TITLE,The show is over,Шоу завершилося,Шоу окончено
+EVT_SHOW_END,Guests watched: %d,Дивилися гостей: %d,Смотрели гостей: %d
+EVT_SHOW_CANCELLED_TITLE,Show cancelled,Шоу скасовано,Шоу отменено
+EVT_SHOW_CANCELLED,"There is no stage, %s refunded","Сцени немає, %s повернуто","Сцены нет, %s возвращено"
 FLOAT_NO_SEATS,No free seats!,Немає місць!,Нет мест!
 HUD_MENU,Menu,Меню,Меню
 MENU_TITLE,Menu,Меню,Меню

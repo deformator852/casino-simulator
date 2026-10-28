@@ -20,12 +20,29 @@ const HALL_DOOR_ROWS: Array[int] = [H - 3, H - 4]
 ## Rigging: the player sets each game's payout rate within these limits.
 ## Below LEGAL_RTP it is illegal, and the inspector fines it.
 const RTP_MIN := 0.6
+## A win of this many bets counts as a jackpot (the top slot prize).
+const JACKPOT_MULT := 20
 const RTP_MAX := 0.98
 const RTP_STEP := 0.02
 const LEGAL_RTP := 0.8
 ## Inspector visits per week: from, to (inspection-day events count too).
 const INSPECTIONS_PER_WEEK := [2, 3]
-const INSPECTOR_FINE := 1500
+const INSPECTOR_FINE := 3000
+const INSPECTOR_FINE_REP := 15.0
+## Share of the distance to neutral (REP_NEUTRAL) that reputation loses every day:
+## a good name fades without upkeep, a bad one is slowly forgotten.
+const REP_DECAY := 0.25
+const REP_NEUTRAL := 50.0
+## Stage shows (once a week): price, start hour, length in game hours, reputation
+## for the show plus per guest who watched (capped), share of players who leave
+## their games to watch when it starts.
+const SHOW_PRICE := 3000
+const SHOW_HOUR := 20
+const SHOW_HOURS := 3.0
+const SHOW_REP := 4.0
+const SHOW_REP_PER_GUEST := 0.5
+const SHOW_REP_MAX := 15.0
+const SHOW_PULL := 0.6
 ## Hall themes: price to redecorate and tagged items needed for the bonus.
 const THEME_PRICE := 3000
 const THEME_MIN_ITEMS := 3
@@ -79,7 +96,18 @@ var today := _empty_stats()
 var week_events: Array[String] = DayEvents.plan_week(1)
 ## Days of this week (0-based) when the inspector comes, see _plan_inspections().
 var inspection_days: Array[int] = []
-## Sums of `today` over the current week, plus "expenses"; shown in the week report.
+## Week of the last booked show; a show can be booked once a week.
+var _show_week := 0
+## Hour today when the booked show starts, -1 if none is booked.
+var _show_at := -1.0
+## Seconds left of the running show (0 when there is none).
+var _show_left := 0.0
+var _show_stage: Placeable
+## Spots in front of the stage: cell -> guest watching there (null if free).
+var _show_spots := {}
+## Guests who came to watch the current show.
+var _show_watchers := {}
+## Sums of `today` over the current week; shown in the week report.
 var week := _empty_stats()
 
 var objects: Array[Placeable] = []
@@ -182,6 +210,7 @@ func _ready() -> void:
 	_hud.hall_new_pressed.connect(func() -> void: apply_upgrade("new_hall"))
 	_hud.hall_panel_closed.connect(func() -> void: _select_hall(-1))
 	_hud.rtp_change_requested.connect(func(delta: float) -> void: change_rtp(_selected, delta))
+	_hud.show_requested.connect(func() -> void: book_show(_selected))
 
 	_cam.set_bounds(_camera_bounds())
 	_place_starter()
@@ -1001,6 +1030,8 @@ func sell_object(obj: Placeable) -> void:
 
 ## Removes `obj` from the grid and the scene; guests using it get up.
 func _detach(obj: Placeable) -> void:
+	if obj == _show_stage and show_running():
+		_end_show()
 	obj.removed = true
 	obj.kick_all()
 	for c in obj.cells:
@@ -1451,6 +1482,7 @@ func _mouse_on_plane(y: float) -> Variant:
 
 func _process(delta: float) -> void:
 	_update_day(delta)
+	_update_show(delta)
 	_update_spawning(delta)
 	_update_walls()
 	_update_cursor()
@@ -1464,6 +1496,7 @@ func _process(delta: float) -> void:
 
 func _update_day(delta: float) -> void:
 	day_time += delta
+	reputation += (REP_NEUTRAL - reputation) * REP_DECAY * delta / DAY_LENGTH
 	if day_time >= DAY_LENGTH:
 		day_time -= DAY_LENGTH
 		_end_day()
@@ -1474,10 +1507,10 @@ func _end_day() -> void:
 	for o in objects:
 		upkeep += int(o.def.upkeep)
 	money -= upkeep
+	today.expenses += upkeep
 	for k: String in today:
 		week[k] += today[k]
-	week.expenses += upkeep
-	var net := _net(today) - upkeep
+	var net := _net(today)
 	var guests: int = today.guests
 	var weekday := (day - 1) % WEEK_DAYS + 1
 	var last_of_week := weekday == WEEK_DAYS
@@ -1511,9 +1544,10 @@ static func _empty_stats() -> Dictionary:
 		"fines": 0, "confiscated": 0, "caught": 0, "cheat_loss": 0, "rig_noticed": 0}
 
 
-## Casino income from the given stats, before rent and upkeep.
+## Casino profit from the given stats; expenses are rent, upkeep (added at the
+## end of the day) and shows.
 static func _net(s: Dictionary) -> int:
-	return s.bets - s.payouts + s.fees + s.confiscated - s.fines
+	return s.bets - s.payouts + s.fees + s.confiscated - s.fines - s.expenses
 
 
 func _update_spawning(delta: float) -> void:
@@ -1739,14 +1773,19 @@ func on_round(obj: Placeable, bet: int, payout: int, _v: Visitor) -> void:
 	today.payouts += payout
 	var pos := obj.position + Vector3.UP * 2.4
 	var delay: float = obj.def.game.get("reveal", 1.4 if obj.def.game.type == "slot" else 0.2)
+	# The game may be sold before the result shows, so keep what the card needs.
+	var item_id := obj.id
+	var item_name: String = obj.def.name
 	get_tree().create_timer(delay).timeout.connect(func() -> void:
+		# The guest's winnings over the bet, as the casino loses them.
 		if payout > 0:
-			float_text(pos, tr("FLOAT_WIN") % Hud.money_str(payout), Hud.RED if payout >= bet * 5 else Color(1, 0.7, 0.5), 56 if payout >= bet * 5 else 40)
+			var big := payout >= bet * Placeable.BIG_WIN
+			float_text(pos, tr("FLOAT_WIN") % Hud.money_str(payout - bet), Hud.RED if big else Color(1, 0.7, 0.5), 56 if big else 40)
 		else:
 			float_text(pos, "+" + Hud.money_str(bet), Hud.GREEN, 36)
-		if payout >= bet * 50:
-			_hud.notify("jackpot", Hud.GOLD, "item:" + obj.id, tr("EVT_JACKPOT_TITLE"), tr("EVT_JACKPOT") % Hud.money_str(payout),
-				tr(obj.def.name), 3.5)
+		if payout >= bet * JACKPOT_MULT:
+			_hud.notify("jackpot", Hud.GOLD, "item:" + item_id, tr("EVT_JACKPOT_TITLE"), tr("EVT_JACKPOT") % Hud.money_str(payout),
+				tr(item_name), 3.5)
 	)
 
 
@@ -1770,11 +1809,12 @@ func try_catch_cheater(v: Visitor, obj: Placeable) -> bool:
 			guards += 1
 	if randf() >= minf(0.5, 0.05 * guards):
 		return false
-	var taken := maxi(0, v.won_total - v.spent_total)
+	# Security takes all of the cheater's chips: the winnings and the rest of the stake.
+	var taken := v.wallet
 	money += taken
 	today.confiscated += taken
 	today.caught += 1
-	v.wallet -= mini(taken, v.wallet)
+	v.wallet = 0
 	v.won_total = v.spent_total
 	change_reputation(1.0)
 	float_text(obj.position + Vector3.UP * 2.6, tr("FLOAT_CHEATER"), Hud.GOLD, 44)
@@ -1852,10 +1892,10 @@ func inspector_check(_v: Visitor, obj: Placeable) -> void:
 	money -= INSPECTOR_FINE
 	today.fines += INSPECTOR_FINE
 	obj.rtp = obj.def.game.rtp
-	change_reputation(-8.0)
+	change_reputation(-INSPECTOR_FINE_REP)
 	float_text(pos, tr("FLOAT_FINE") % Hud.money_str(INSPECTOR_FINE), Hud.RED, 48)
 	_hud.notify("fine", Hud.RED, "item:" + obj.id, tr("EVT_FINE_TITLE") % Hud.money_str(INSPECTOR_FINE),
-		tr("EVT_FINE") % tr(obj.def.name), tr("EVT_REP_DOWN") % "8", 4.0)
+		tr("EVT_FINE") % tr(obj.def.name), tr("EVT_REP_DOWN") % String.num(INSPECTOR_FINE_REP), 4.0)
 	if obj == _selected:
 		_refresh_info()
 
@@ -1884,9 +1924,9 @@ func visitor_left(v: Visitor) -> void:
 		return
 	today.guests += 1
 	if v.won_total >= v.spent_total:
-		change_reputation(1.0)
+		change_reputation(0.5)
 	else:
-		change_reputation(0.4)
+		change_reputation(0.2)
 
 
 func float_text(pos: Vector3, text: String, color: Color, size := 40) -> void:
@@ -1944,11 +1984,141 @@ func _refresh_info() -> void:
 			lines.append(tr("INFO_ILLEGAL") % roundi(LEGAL_RTP * 100))
 		elif _selected.rigging() > 0.0:
 			lines.append(tr("INFO_RIGGED"))
+	if not carrying and d.has("show"):
+		var reason := _show_block()
+		_hud.set_info_show(tr("HUD_SHOW_BOOK") % Hud.money_str(SHOW_PRICE) if reason == "" else reason, reason == "")
+	else:
+		_hud.set_info_show("", false)
 	if not carrying:
 		var tags: Array = d.get("tags", [])
 		if not tags.is_empty():
 			lines.append(tr("INFO_THEME") % tr(_theme_name(tags[0])))
 	_hud.show_info(tr(d.name), "\n".join(lines), sell_price, not carrying, rtp, LEGAL_RTP)
+
+
+# --- stage shows ---------------------------------------------------------------
+
+func show_running() -> bool:
+	return _show_left > 0.0
+
+
+func current_week() -> int:
+	return (day - 1) / WEEK_DAYS + 1
+
+
+## Why a show can't be booked now (a translated text), "" if it can.
+func _show_block() -> String:
+	if show_running():
+		return tr("HUD_SHOW_RUNNING")
+	if _show_at >= 0.0:
+		return tr("HUD_SHOW_BOOKED") % SHOW_HOUR
+	if _show_week == current_week():
+		return tr("HUD_SHOW_NEXT_WEEK")
+	return ""
+
+
+## Pays for a show on `stage`: it starts at once in the evening, otherwise at SHOW_HOUR.
+func book_show(stage: Placeable) -> void:
+	if stage == null or not stage.def.has("show") or _show_block() != "":
+		return
+	if money < SHOW_PRICE:
+		_notify_no_money("item:" + stage.id, SHOW_PRICE)
+		return
+	money -= SHOW_PRICE
+	today.expenses += SHOW_PRICE
+	_show_week = current_week()
+	_show_stage = stage
+	var h := hour()
+	if h >= SHOW_HOUR or h < 2.0:
+		_start_show()
+	else:
+		_show_at = SHOW_HOUR
+		_hud.notify("show", Hud.GOLD, "item:" + stage.id, tr("EVT_SHOW_BOOKED_TITLE"), tr("EVT_SHOW_BOOKED") % SHOW_HOUR)
+	_refresh_info()
+
+
+func _update_show(delta: float) -> void:
+	if _show_at >= 0.0 and hour() >= _show_at:
+		_show_at = -1.0
+		_start_show()
+	if _show_left > 0.0:
+		_show_left -= delta
+		if _show_left <= 0.0:
+			_end_show()
+
+
+func _start_show() -> void:
+	# The booked stage may have been moved (it is a new object then) or sold.
+	if _show_stage == null or not is_instance_valid(_show_stage) or _show_stage.removed:
+		_show_stage = null
+		for o in objects:
+			if o.def.has("show"):
+				_show_stage = o
+				break
+	if _show_stage == null:
+		money += SHOW_PRICE
+		today.expenses -= SHOW_PRICE
+		_show_week = 0
+		_hud.notify("show", Hud.RED, "guest:showgirl", tr("EVT_SHOW_CANCELLED_TITLE"), tr("EVT_SHOW_CANCELLED") % Hud.money_str(SHOW_PRICE))
+		return
+	_show_left = SHOW_HOURS / 24.0 * DAY_LENGTH
+	_show_spots.clear()
+	_show_watchers.clear()
+	for c in _audience_cells(_show_stage):
+		_show_spots[c] = null
+	_show_stage.set_show(true)
+	_hud.notify("show", Hud.GOLD, "guest:showgirl", tr("EVT_SHOW_TITLE"), tr("EVT_SHOW"), "", 4.0)
+	for v in visitors.duplicate():
+		if randf() < SHOW_PULL:
+			v.join_show()
+	_refresh_info()
+
+
+func _end_show() -> void:
+	_show_left = 0.0
+	var rep := minf(SHOW_REP + SHOW_REP_PER_GUEST * _show_watchers.size(), SHOW_REP_MAX)
+	change_reputation(rep)
+	if is_instance_valid(_show_stage):
+		_show_stage.set_show(false)
+	_hud.notify("show_end", Hud.GREEN, "guest:showgirl", tr("EVT_SHOW_END_TITLE"), tr("EVT_SHOW_END") % _show_watchers.size(),
+		tr("EVT_REP_UP") % String.num(rep, 1), 4.0)
+	var watching := _show_spots.values()
+	_show_spots.clear()
+	_show_watchers.clear()
+	_show_stage = null
+	for v: Variant in watching:
+		if v != null and is_instance_valid(v):
+			(v as Visitor).stop_watching()
+	_refresh_info()
+
+
+## Free cells in the three rows in front of the stage, front row first.
+func _audience_cells(stage: Placeable) -> Array[Vector2i]:
+	var s: Vector2i = stage.def.size
+	var out: Array[Vector2i] = []
+	for row in 3:
+		for x in range(-1, s.x + 1):
+			var local := Vector3(x + 0.5 - s.x * 0.5, 0, s.y * 0.5 + 0.5 + row)
+			var c := world_to_cell(stage.position + stage.basis * local)
+			if _floor.has(c) and not _astar.is_point_solid(c) and c not in out:
+				out.append(c)
+	return out
+
+
+## A spot to watch the running show from, or null when there is none.
+func take_show_spot(v: Visitor) -> Variant:
+	if not show_running():
+		return null
+	for c: Vector2i in _show_spots:
+		if _show_spots[c] == null:
+			_show_spots[c] = v
+			_show_watchers[v] = true
+			return c
+	return null
+
+
+func show_stage_position() -> Vector3:
+	return _show_stage.position if is_instance_valid(_show_stage) else position
 
 
 func _theme_name(theme: String) -> String:
