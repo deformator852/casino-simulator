@@ -42,10 +42,14 @@ const THEME_STYLE := {
 }
 const DOOR_X: Array[int] = [W / 2 - 1, W / 2]
 const DAY_LENGTH := 240.0
+## Days run on their own; the casino closes for the report only after the last day of a week.
+const WEEK_DAYS := 7
 ## Part of the day after which the doors close: no new guests, the others
 ## finish their round and leave; whoever is left goes home at the end of the day.
 const LAST_CALL := 0.94
 const RENT := 100
+## Reputation lost for each guest who leaves without a free seat.
+const LOST_GUEST_REP := 0.5
 const START_MONEY := 6000
 const WALL_HEIGHT := 3.0
 ## Temporary: logs object drags to the console/log while the controls are being tuned.
@@ -62,8 +66,11 @@ var money := START_MONEY
 var reputation := 50.0
 var day := 1
 var day_time := 0.0
-var today := {"bets": 0, "payouts": 0, "fees": 0, "lost": 0, "guests": 0,
-		"fines": 0, "confiscated": 0, "caught": 0, "cheat_loss": 0, "rig_noticed": 0}
+var today := _empty_stats()
+## Event of each day of the current week ("" for an ordinary day), see DayEvents.
+var week_events: Array[String] = DayEvents.plan_week(1)
+## Sums of `today` over the current week, plus "expenses"; shown in the week report.
+var week := _empty_stats()
 
 var objects: Array[Placeable] = []
 ## Halls from left to right; neighbours share a partition with a doorway.
@@ -119,16 +126,12 @@ var _drag_button := MOUSE_BUTTON_NONE  # button held while dragging an object
 var _speed_before_menu := 1.0
 var _speed_before_pause := 1.0
 var _speed_before_report := 1.0
-## Between days: the game is paused until the player starts the next day.
+## Between weeks: the game is paused until the player starts the next week.
 var _day_break := false
 var _closing := false
-var _rep_at_day_start := 50.0
+var _rep_at_week_start := 50.0
 var _selected: Placeable
 var _spawn_timer := 2.0
-## Guests who left for lack of seats since the last "no seats" toast, see visitor_turned_away().
-var _lost_unreported := 0
-var _lost_toast_ms := -100000
-var _lost_toast_queued := false
 ## Today's inspector visit: day fraction when he comes (-1: no visit), and the
 ## inspector himself while he is in the casino.
 var _inspector_at := -1.0
@@ -174,6 +177,8 @@ func _ready() -> void:
 	_cam.set_bounds(_camera_bounds())
 	_place_starter()
 	_hud.toast(tr("MSG_WELCOME"))
+	_hud.toast(tr("MSG_HELP_WHERE"), Hud.HINT, 4.0)
+	_announce_day()
 
 
 # --- world setup -------------------------------------------------------------
@@ -464,6 +469,7 @@ func apply_upgrade(id: String) -> bool:
 		_hud.toast(tr("MSG_NO_MONEY"), Hud.RED)
 		return false
 	var change := _expansion_change(id)
+	var added := _added_area(id)
 	if change.hall == halls.size():
 		halls.append(change.after)
 		hall_themes.append("")
@@ -479,9 +485,15 @@ func apply_upgrade(id: String) -> bool:
 	_cam.set_bounds(_camera_bounds())
 	_check_themes()
 	if id.begins_with("theme:"):
-		_hud.toast(tr("MSG_THEME_SET") % THEME_MIN_ITEMS, Hud.GREEN, 6.0)
+		_hud.toast(tr("MSG_THEME_SET") % THEME_MIN_ITEMS, Hud.GREEN, 4.0)
+		return true
+	var r := halls[change.hall]
+	if id == "new_hall":
+		_hud.notify_hall_opened(change.hall + 1, r.get_area(), rent())
+		Confetti.burst(self, Vector3(r.get_center().x, 3.0, r.get_center().y), Vector2(r.size), 260)
 	else:
-		_hud.toast(tr("MSG_EXPANDED") % [floor_area(), Hud.money_str(rent())], Hud.GREEN)
+		_hud.notify_hall_expanded(change.hall + 1, floor_area(), rent())
+		Confetti.burst(self, Vector3(added.get_center().x, 2.5, added.get_center().y), Vector2(added.size), 90)
 	return true
 
 
@@ -792,7 +804,7 @@ func _check_themes() -> void:
 		if on != _theme_active[i]:
 			_theme_active[i] = on
 			if on:
-				_hud.toast(tr("MSG_THEME_ON_" + hall_themes[i].to_upper()) % (i + 1), Hud.GOLD, 6.0)
+				_hud.toast(tr("MSG_THEME_ON_" + hall_themes[i].to_upper()) % (i + 1), Hud.GOLD, 4.0)
 			else:
 				_hud.toast(tr("MSG_THEME_OFF") % (i + 1), Hud.RED)
 	if _hud:
@@ -1141,7 +1153,7 @@ func _select(obj: Placeable) -> void:
 
 
 func _set_speed(scale: float) -> void:
-	# Between days the speed buttons and keys start the next day.
+	# Between weeks the speed buttons and keys start the next week.
 	if _day_break:
 		if scale == 0.0:
 			_hud.set_speed(0.0)
@@ -1155,17 +1167,33 @@ func _set_speed(scale: float) -> void:
 	_hud.set_speed(scale)
 
 
+## The player closed the week report: the first day of the next week begins.
 func _start_next_day() -> void:
 	if not _day_break:
 		return
 	_day_break = false
+	Engine.time_scale = _speed_before_report
+	_hud.set_speed(Engine.time_scale)
+	_begin_day()
+
+
+func _begin_day() -> void:
 	_closing = false
 	_plan_inspection()
 	_spawn_timer = 1.0
-	Engine.time_scale = _speed_before_report
-	_hud.set_speed(Engine.time_scale)
 	if money < 0:
-		_hud.toast(tr("MSG_DEBT"), Hud.RED, 6.0)
+		_hud.toast(tr("MSG_DEBT"), Hud.RED, 4.0)
+	_announce_day()
+
+
+## Today's event ("" on an ordinary day).
+func day_event() -> String:
+	return week_events[(day - 1) % WEEK_DAYS]
+
+
+func _announce_day() -> void:
+	if day_event() != "":
+		_hud.notify_day_event((day - 1) % WEEK_DAYS + 1, day_event())
 
 
 func _on_menu_toggled(open: bool) -> void:
@@ -1429,23 +1457,42 @@ func _end_day() -> void:
 	if _inspector:
 		_inspector.leave_now()
 	_inspector_at = -1.0
-	# The game pauses until the player starts the next day (see _start_next_day).
+	for k: String in today:
+		week[k] += today[k]
+	week.expenses += upkeep
+	var net := _net(today) - upkeep
+	var last_of_week := day % WEEK_DAYS == 0
+	day += 1
+	today = _empty_stats()
+	if not last_of_week:
+		_hud.toast(tr("MSG_DAY_DONE") % [day - 1, ("+" if net >= 0 else "") + Hud.money_str(net)],
+			Hud.GREEN if net >= 0 else Hud.RED)
+		_begin_day()
+		return
+	# The game pauses until the player starts the next week (see _start_next_day).
 	_cancel_modes()
 	_day_break = true
 	_speed_before_report = maxf(Engine.time_scale, _speed_before_pause)
 	Engine.time_scale = 0.0
 	_hud.set_speed(0.0)
-	_hud.show_day_report({
-		"day": day, "bets": today.bets, "payouts": today.payouts, "fees": today.fees,
-		"expenses": upkeep, "guests": today.guests, "lost": today.lost,
-		"fines": today.fines, "confiscated": today.confiscated, "caught": today.caught,
-		"cheat_loss": today.cheat_loss, "rig_noticed": today.rig_noticed,
-		"rep_delta": reputation - _rep_at_day_start,
-	})
-	_rep_at_day_start = reputation
-	day += 1
-	today = {"bets": 0, "payouts": 0, "fees": 0, "lost": 0, "guests": 0,
+	var report := week.duplicate()
+	report.week = (day - 1) / WEEK_DAYS
+	report.rep_delta = reputation - _rep_at_week_start
+	week_events = DayEvents.plan_week(report.week + 1)
+	report.forecast = week_events
+	_hud.show_day_report(report)
+	_rep_at_week_start = reputation
+	week = _empty_stats()
+
+
+static func _empty_stats() -> Dictionary:
+	return {"bets": 0, "payouts": 0, "fees": 0, "lost": 0, "guests": 0, "expenses": 0,
 		"fines": 0, "confiscated": 0, "caught": 0, "cheat_loss": 0, "rig_noticed": 0}
+
+
+## Casino income from the given stats, before rent and upkeep.
+static func _net(s: Dictionary) -> int:
+	return s.bets - s.payouts + s.fees + s.confiscated - s.fines
 
 
 func _update_spawning(delta: float) -> void:
@@ -1465,7 +1512,8 @@ func _update_spawning(delta: float) -> void:
 		return
 	# Busier around midnight.
 	var rush := 0.5 + sin(PI * day_time / DAY_LENGTH)
-	_spawn_timer = clampf(9.0 / ((0.4 + attraction() / 25.0) * rush), 1.2, 20.0)
+	var flow := DayEvents.spawn_multiplier(day_event())
+	_spawn_timer = clampf(9.0 / ((0.4 + attraction() / 25.0) * rush * flow), 1.2 / flow, 20.0)
 	# Guests keep coming when every seat is taken; they wait a bit and leave.
 	if visitors.size() < capacity() + 2 + capacity() / 3:
 		_spawn_visitor()
@@ -1497,6 +1545,8 @@ func _roll_guest_kind() -> String:
 		"high_roller": 2.0 + reputation / 25.0 + 6.0 * vip_halls,
 		"cheater": 6.0 if day >= 2 else 0.0,
 	}
+	for k: String in weights:
+		weights[k] *= DayEvents.kind_multiplier(day_event(), k)
 	var total := 0.0
 	for k: String in weights:
 		total += weights[k]
@@ -1674,7 +1724,7 @@ func on_round(obj: Placeable, bet: int, payout: int, _v: Visitor) -> void:
 		else:
 			float_text(pos, "+" + Hud.money_str(bet), Hud.GREEN, 36)
 		if payout >= bet * 50:
-			_hud.toast(tr("MSG_JACKPOT") % Hud.money_str(payout), Hud.GOLD, 5.0)
+			_hud.toast(tr("MSG_JACKPOT") % Hud.money_str(payout), Hud.GOLD, 3.5)
 	)
 
 
@@ -1732,7 +1782,7 @@ func _plan_inspection() -> void:
 	for o in objects:
 		if o.rtp > 0.0 and o.rtp < LEGAL_RTP - 0.001:
 			illegal += 1
-	var chance := minf(0.9, 0.15 + 0.2 * illegal)
+	var chance := 1.0 if DayEvents.sure_inspection(day_event()) else minf(0.9, 0.15 + 0.2 * illegal)
 	_inspector_at = randf_range(0.2, 0.7) if randf() < chance else -1.0
 
 
@@ -1755,7 +1805,7 @@ func _send_inspector() -> void:
 	_inspector_fined = false
 	_inspector = _spawn_visitor("inspector")
 	_inspector.start_inspection(order.slice(0, 3))
-	_hud.toast(tr("MSG_INSPECTOR_IN"), Color(0.55, 0.8, 1.0), 6.0)
+	_hud.toast(tr("MSG_INSPECTOR_IN"), Color(0.55, 0.8, 1.0), 4.0)
 
 
 func inspector_check(_v: Visitor, obj: Placeable) -> void:
@@ -1769,36 +1819,18 @@ func inspector_check(_v: Visitor, obj: Placeable) -> void:
 	obj.rtp = obj.def.game.rtp
 	change_reputation(-8.0)
 	float_text(pos, tr("FLOAT_FINE") % Hud.money_str(INSPECTOR_FINE), Hud.RED, 48)
-	_hud.toast(tr("MSG_INSPECTOR_FINE") % [tr(obj.def.name), Hud.money_str(INSPECTOR_FINE)], Hud.RED, 6.0)
+	_hud.toast(tr("MSG_INSPECTOR_FINE") % [tr(obj.def.name), Hud.money_str(INSPECTOR_FINE)], Hud.RED, 4.0)
 	if obj == _selected:
 		_refresh_info()
 
 
-## A guest gave up waiting for a free seat. Toasts are merged so a crowd
-## leaving at once shows one message.
+## A guest gave up waiting for a free seat. The HUD merges a crowd leaving
+## at once into one card.
 func visitor_turned_away(v: Visitor) -> void:
 	today.lost += 1
-	change_reputation(-0.5)
+	change_reputation(-LOST_GUEST_REP)
 	float_text(v.global_position + Vector3.UP * 2.1, tr("FLOAT_NO_SEATS"), Color(1, 0.4, 0.4))
-	_lost_unreported += 1
-	var now := Time.get_ticks_msec()
-	if now - _lost_toast_ms >= 3000:
-		_report_lost()
-	elif not _lost_toast_queued:
-		_lost_toast_queued = true
-		get_tree().create_timer(3.0, true, false, true).timeout.connect(_report_lost)
-
-
-func _report_lost() -> void:
-	_lost_toast_queued = false
-	if _lost_unreported == 0:
-		return
-	if _lost_unreported == 1:
-		_hud.toast(tr("MSG_GUEST_NO_SEAT"), Hud.RED)
-	else:
-		_hud.toast(tr("MSG_GUESTS_NO_SEAT") % _lost_unreported, Hud.RED)
-	_lost_unreported = 0
-	_lost_toast_ms = Time.get_ticks_msec()
+	_hud.notify_guest_lost(v.model_id, LOST_GUEST_REP)
 
 
 func visitor_left(v: Visitor) -> void:
@@ -1841,13 +1873,15 @@ func _refresh_stats() -> void:
 	var minutes := int(18 * 60 + day_time / DAY_LENGTH * 12 * 60) % (24 * 60)
 	_hud.update_stats({
 		"money": money,
-		"day": day,
+		"week": (day - 1) / WEEK_DAYS + 1,
+		"week_day": (day - 1) % WEEK_DAYS + 1,
+		"event": day_event(),
 		"clock": "%02d:%02d" % [minutes / 60, minutes % 60],
 		"visitors": visitors.size(),
 		"capacity": capacity(),
 		"reputation": reputation,
 		"attraction": attraction(),
-		"today_net": today.bets - today.payouts + today.fees + today.confiscated - today.fines,
+		"today_net": _net(today),
 	})
 
 

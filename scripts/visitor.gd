@@ -30,6 +30,8 @@ var won_total := 0
 var rounds_left := 0
 var leaving := false
 var kind := "tourist"
+## Character model file name (without .glb), used for its portrait in the HUD.
+var model_id := ""
 
 var _ap: AnimationPlayer
 var _path := PackedVector3Array()
@@ -57,7 +59,8 @@ func setup(m: Node, start: Vector3, guest_kind := "tourist") -> void:
 	position = start
 	kind = guest_kind
 	var k: Dictionary = KINDS[kind]
-	var model := (load(Catalog.CHAR_DIR + (k.models as Array).pick_random() + ".glb") as PackedScene).instantiate()
+	model_id = (k.models as Array).pick_random()
+	var model := (load(Catalog.CHAR_DIR + model_id + ".glb") as PackedScene).instantiate()
 	add_child(model)
 	_ap = CharUtil.get_player(model)
 	_ap.animation_finished.connect(_on_anim_finished)

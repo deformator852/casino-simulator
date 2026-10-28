@@ -31,7 +31,29 @@ const THEME_PREVIEW_ITEMS := {
 	"retro": [["arcade_machine", Vector3(-0.8, 0, -0.6)], ["record_player", Vector3(0.9, 0, -1.0)], ["fortune_teller", Vector3(0.2, 0, -0.8)]],
 	"oriental": [["stone_lantern", Vector3(-1.0, 0, -1.0)], ["bamboo", Vector3(0.9, 0, -1.0)], ["red_lantern", Vector3(-1.0, 0, 0.5), PI * 0.5], ["vases", Vector3(0, 0, -1.0)]],
 }
-## Seconds before the day report closes by itself when "auto next day" is on.
+## Event cards (left column) and the hall opening banner.
+const EVENT_WIDTH := 340.0
+const EVENT_MAX := 4
+const PORTRAIT_SIZE := Vector2i(96, 96)
+const HALL_PICTURE_SIZE := Vector2i(320, 180)
+const BANNER_TIME := 2.0
+const PANEL_DARK := Color(0.07, 0.06, 0.09, 0.94)
+## "How to play" page of the menu: columns of [section title, [[keys, action], ...]].
+## All texts are translation keys; plain key names like "WASD" translate to themselves.
+const HELP := [
+	[
+		["HELP_CAMERA", [["WASD", "HELP_CAM_MOVE"], ["Q / E", "HELP_CAM_ROTATE"], ["HELP_KEY_WHEEL", "HELP_CAM_ZOOM"],
+			["HELP_KEY_DRAG_FLOOR", "HELP_CAM_PAN"]]],
+		["HELP_OBJECTS", [["HELP_KEY_LMB", "HELP_OBJ_SELECT"], ["HELP_KEY_HOLD", "HELP_OBJ_DRAG"],
+			["HELP_KEY_DOUBLE", "HELP_OBJ_PICK"], ["R", "HELP_OBJ_ROTATE"], ["M", "HELP_OBJ_MOVE"], ["X", "HELP_OBJ_SELL"]]],
+	],
+	[
+		["HELP_HALLS", [["HELP_KEY_CLICK_HALL", "HELP_HALL_PANEL"], ["HELP_KEY_CLICK_PLOT", "HELP_HALL_BUY"]]],
+		["HELP_GAME", [["HELP_KEY_SPACE", "HELP_GAME_PAUSE"], ["1 / 2", "HELP_GAME_SPEED"], ["Esc", "HELP_GAME_MENU"],
+			["F11", "HELP_GAME_FULLSCREEN"]]],
+	],
+]
+## Seconds before the week report closes by itself when "auto next week" is on.
 const AUTO_NEXT_DAY_DELAY := 5.0
 ## UI art: Wenrexa "UI Casual Free #5" (CC0, recolored to graphite/gold), fonts Rubik and Russo One (OFL).
 const UI_DIR := "res://assets/ui/"
@@ -47,6 +69,9 @@ const UI_THEMES := [
 
 var _money: Label
 var _day: Label
+## Today's event in the top bar (hidden on ordinary days); its tooltip explains it.
+var _event_chip: PanelContainer
+var _event_label: Label
 var _visitors: Label
 var _rep: Label
 var _today: Label
@@ -74,10 +99,22 @@ var _info_sell_price := 0
 var _info_rtp_row: HBoxContainer
 var _info_rtp: Label
 var _toasts: VBoxContainer
+var _events: VBoxContainer
+## The "no free seats" card while it is shown: {slot, card, count, ...}, see notify_guest_lost().
+var _lost_card := {}
+var _banner: Control
+var _banner_tween: Tween
+## Rendered guest faces by character model id, and the hall picture for hall events.
+var _portraits := {}
+var _hall_picture: Texture2D
 var _menu: ColorRect
 var _menu_title: Label
 var _menu_main: VBoxContainer
 var _menu_settings: VBoxContainer
+var _menu_help: VBoxContainer
+var _help_grid: HBoxContainer
+var _help_button: Button
+var _help_back_button: Button
 var _resume_button: Button
 var _settings_button: Button
 var _quit_button: Button
@@ -90,10 +127,12 @@ var _report: ColorRect
 var _report_title: Label
 var _report_rows: GridContainer
 var _report_tip: Label
+## Next week's events, see Main.week_events.
+var _report_forecast: VBoxContainer
 var _report_next: Button
 var _report_stay: Button
 var _start_day_button: Button
-var _next_day := 0
+var _next_week := 0
 var _report_auto: CheckBox
 var _report_data := {}
 var _report_deadline_ms := 0  # 0 when the report waits for the player
@@ -136,7 +175,15 @@ func _ready() -> void:
 	_toasts.offset_left = 310
 	_toasts.offset_right = -310
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toasts.add_theme_constant_override("separation", 6)
 	root.add_child(_toasts)
+
+	_events = VBoxContainer.new()
+	_events.position = Vector2(12, 68)
+	_events.custom_minimum_size.x = EVENT_WIDTH
+	_events.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_events.add_theme_constant_override("separation", 8)
+	root.add_child(_events)
 
 	_build_day_report(root)
 	_build_menu(root)
@@ -157,7 +204,23 @@ func update_stats(s: Dictionary) -> void:
 	_stats = s
 	_money.text = money_str(s.money)
 	_money.add_theme_color_override("font_color", GOLD if s.money >= 0 else RED)
-	_day.text = tr("HUD_DAY") % [s.day, s.clock]
+	_day.text = tr("HUD_DAY") % [s.week, tr("WEEKDAY_FULL_%d" % s.week_day), s.clock]
+	_event_chip.visible = s.event != ""
+	if s.event != "":
+		var accent := DayEvents.color(s.event)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(accent, 0.18)
+		sb.border_color = accent
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(12)
+		sb.content_margin_left = 10
+		sb.content_margin_right = 10
+		sb.content_margin_top = 2
+		sb.content_margin_bottom = 3
+		_event_chip.add_theme_stylebox_override("panel", sb)
+		_event_label.text = tr("EVENT_" + String(s.event).to_upper())
+		_event_label.add_theme_color_override("font_color", accent)
+		_event_chip.tooltip_text = tr("EVENT_%s_DESC" % String(s.event).to_upper())
 	_visitors.text = tr("HUD_GUESTS") % [s.visitors, s.capacity]
 	_rep.text = tr("HUD_REP") % [roundi(s.reputation), s.attraction]
 	var net: int = s.today_net
@@ -263,29 +326,348 @@ func hide_info() -> void:
 	_info.visible = false
 
 
-func toast(text: String, color := GOLD, duration := 4.0) -> void:
-	var l := Label.new()
+## Short message in a pill at the top of the screen; `color` marks its kind.
+func toast(text: String, color := GOLD, duration := 2.5) -> void:
+	var pill := PanelContainer.new()
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(PANEL_DARK, 0.88)
+	sb.border_color = Color(color, 0.85)
+	sb.border_width_bottom = 2
+	sb.set_corner_radius_all(16)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 18
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 6
+	pill.add_theme_stylebox_override("panel", sb)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	pill.add_child(row)
+	row.add_child(_dot(color, 10))
+	var l := _label(row, 18, TEXT)
 	l.text = text
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.add_theme_font_size_override("font_size", 20)
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_constant_override("outline_size", 8)
-	_toasts.add_child(l)
-	var tw := l.create_tween().set_ignore_time_scale(true)
+	_toasts.add_child(pill)
+	pill.modulate.a = 0.0
+	var tw := pill.create_tween().set_ignore_time_scale(true)
+	tw.tween_property(pill, "modulate:a", 1.0, 0.2)
 	tw.tween_interval(duration)
-	tw.tween_property(l, "modulate:a", 0.0, 0.6)
-	tw.tween_callback(l.queue_free)
+	tw.tween_property(pill, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(pill.queue_free)
 	if _toasts.get_child_count() > 5:
 		_toasts.get_child(0).queue_free()
 
 
-## Shows the end-of-day summary. data: day, bets, payouts, fees, expenses,
-## guests, lost, rep_delta. The player either starts the next day right away
+## A guest left without a free seat. While the card is shown, further losses
+## update it (counter, total reputation loss) instead of adding new cards.
+func notify_guest_lost(model_id: String, rep_loss: float) -> void:
+	var c := _lost_card
+	if c.is_empty() or not is_instance_valid(c.slot) or c.closing:
+		c = _event_card(RED, _portraits.get(model_id), tr("EVT_NO_SEAT_TITLE"), 4.5)
+		c.count = 0
+		c.rep = 0.0
+		_lost_card = c
+	else:
+		_restart_event(c)
+		_pop(c.badge)
+		(c.picture as TextureRect).texture = _portraits.get(model_id)
+	c.count += 1
+	c.rep += rep_loss
+	(c.body as Label).text = tr("EVT_NO_SEAT_ONE") if c.count == 1 else tr("EVT_NO_SEAT_MANY") % c.count
+	(c.hint as Label).text = tr("EVT_NO_SEAT_HINT") % String.num(c.rep, 1)
+	(c.badge as Control).visible = c.count > 1
+	(c.badge.get_child(0) as Label).text = "×%d" % c.count
+
+
+## A new hall was bought: a banner in the middle of the screen.
+func notify_hall_opened(number: int, area: int, rent: int) -> void:
+	var box := _open_banner(GOLD, true)
+	var caption := _label(box, 15, GOLD)
+	caption.text = tr("EVT_GRAND_OPENING")
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption.add_theme_constant_override("outline_size", 0)
+	var title := _label(box, 34, Color.WHITE)
+	title.add_theme_font_override("font", _title_font)
+	title.add_theme_constant_override("outline_size", 10)
+	title.text = tr("EVT_HALL_OPENED") % number
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_rounded_picture(_hall_picture, Vector2(HALL_PICTURE_SIZE), 10, GOLD))
+	var stats := _label(box, 17, TEXT)
+	stats.text = tr("EVT_HALL_STATS") % [area, money_str(rent)]
+	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var hint := _label(box, 14, HINT)
+	hint.text = tr("EVT_HALL_OPENED_HINT")
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+## A day with an event begins: weekday, event name and what it does.
+func notify_day_event(weekday: int, id: String) -> void:
+	var accent := DayEvents.color(id)
+	var box := _open_banner(accent, false)
+	var caption := _label(box, 15, accent)
+	caption.text = tr("WEEKDAY_FULL_%d" % weekday).to_upper()
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption.add_theme_constant_override("outline_size", 0)
+	var title := _label(box, 30, Color.WHITE)
+	title.add_theme_font_override("font", _title_font)
+	title.add_theme_constant_override("outline_size", 10)
+	title.text = tr("EVENT_" + id.to_upper())
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var desc := _label(box, 17, TEXT)
+	desc.text = tr("EVENT_%s_DESC" % id.to_upper())
+	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+## Framed panel in the middle of the screen that pops in, holds and fades;
+## any click or Escape closes it. Returns the box for its contents.
+func _open_banner(accent: Color, with_rays: bool) -> VBoxContainer:
+	if is_instance_valid(_banner):
+		_banner.queue_free()
+	_banner = CenterContainer.new()
+	_banner.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_banner.offset_top = 90
+	_banner.custom_minimum_size.y = 460
+	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_banner)
+	if with_rays:
+		var rays := Rays.new()
+		rays.custom_minimum_size = Vector2(640, 640)
+		rays.pivot_offset = rays.custom_minimum_size * 0.5
+		rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_banner.add_child(rays)
+		var spin := rays.create_tween().set_ignore_time_scale(true)
+		spin.tween_property(rays, "rotation", 1.2, BANNER_TIME + 1.4)
+
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = PANEL_DARK
+	sb.border_color = accent
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(16)
+	sb.shadow_color = Color(0, 0, 0, 0.5)
+	sb.shadow_size = 14
+	sb.set_content_margin_all(18)
+	panel.add_theme_stylebox_override("panel", sb)
+	_banner.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	panel.add_child(box)
+
+	# Pop in with a bounce, hold, then float up and fade.
+	var banner := _banner
+	banner.modulate.a = 0.0
+	panel.resized.connect(func() -> void: panel.pivot_offset = panel.size * 0.5)
+	panel.scale = Vector2(0.6, 0.6)
+	var tw := banner.create_tween().set_ignore_time_scale(true)
+	_banner_tween = tw
+	tw.tween_property(banner, "modulate:a", 1.0, 0.25)
+	tw.parallel().tween_property(panel, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(BANNER_TIME)
+	tw.tween_property(banner, "modulate:a", 0.0, 0.6)
+	tw.parallel().tween_property(banner, "offset_top", banner.offset_top - 40, 0.6)
+	tw.tween_callback(banner.queue_free)
+	return box
+
+
+## Quick fade-out of the banner (any click or Escape, see _input()).
+func _dismiss_banner() -> void:
+	_banner_tween.kill()
+	var banner := _banner
+	_banner = null
+	var tw := banner.create_tween().set_ignore_time_scale(true)
+	tw.tween_property(banner, "modulate:a", 0.0, 0.15)
+	tw.tween_callback(banner.queue_free)
+
+
+func _input(event: InputEvent) -> void:
+	if not is_instance_valid(_banner):
+		return
+	var click := event as InputEventMouseButton
+	var key := event as InputEventKey
+	if (click and click.pressed and click.button_index <= MOUSE_BUTTON_MIDDLE) \
+			or (key and key.pressed and key.physical_keycode == KEY_ESCAPE):
+		_dismiss_banner()
+		get_viewport().set_input_as_handled()
+
+
+## A hall got bigger: a card with the new casino area and rent.
+func notify_hall_expanded(number: int, area: int, rent: int) -> void:
+	var c := _event_card(GOLD, _hall_picture, tr("EVT_HALL_EXPANDED") % number, 3.5)
+	(c.body as Label).text = tr("MSG_EXPANDED") % [area, money_str(rent)]
+	(c.hint as Label).visible = false
+
+
+## Card in the left column: picture, title, text and a hint line, with a bar
+## running down until it hides. Returns its parts for updates.
+func _event_card(accent: Color, picture: Texture2D, title: String, duration: float) -> Dictionary:
+	while _events.get_child_count() >= EVENT_MAX:
+		var old := _events.get_child(0)
+		_events.remove_child(old)
+		old.queue_free()
+	# The card moves freely inside its slot (slide in); the slot takes its place in the column.
+	var slot := Control.new()
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_events.add_child(slot)
+	var card := PanelContainer.new()
+	card.custom_minimum_size.x = EVENT_WIDTH
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = PANEL_DARK
+	sb.border_color = accent
+	sb.border_width_left = 5
+	sb.set_corner_radius_all(10)
+	sb.shadow_color = Color(0, 0, 0, 0.45)
+	sb.shadow_size = 8
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 8
+	card.add_theme_stylebox_override("panel", sb)
+	slot.add_child(card)
+	card.resized.connect(func() -> void: slot.custom_minimum_size.y = card.size.y)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	card.add_child(col)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	col.add_child(row)
+	var wide := picture != null and picture.get_width() > picture.get_height()
+	var frame := _rounded_picture(picture, Vector2(104, 60) if wide else Vector2(64, 64), 8 if wide else 32, accent)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(frame)
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.add_theme_constant_override("separation", 2)
+	row.add_child(text)
+	var title_label := _label(text, 17, accent)
+	title_label.add_theme_font_override("font", _title_font)
+	title_label.text = title
+	var body := _label(text, 14, TEXT)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var hint := _label(text, 13, HINT)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var bar := ColorRect.new()
+	bar.color = Color(accent, 0.7)
+	bar.custom_minimum_size.y = 3
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(bar)
+
+	# Counter in the top-right corner, used by merged cards.
+	var badge := PanelContainer.new()
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = accent
+	bsb.set_corner_radius_all(11)
+	bsb.content_margin_left = 8
+	bsb.content_margin_right = 8
+	badge.add_theme_stylebox_override("panel", bsb)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var count := _label(badge, 15, Color.WHITE)
+	count.add_theme_font_override("font", _title_font)
+	badge.visible = false
+	badge.position = Vector2(EVENT_WIDTH - 46, -8)
+	badge.pivot_offset = Vector2(20, 11)
+	slot.add_child(badge)
+
+	var c := {"slot": slot, "card": card, "picture": frame.get_child(0), "body": body, "hint": hint,
+		"bar": bar, "badge": badge, "duration": duration, "closing": false, "tween": null}
+	card.position.x = -EVENT_WIDTH - 20
+	var tw := card.create_tween().set_ignore_time_scale(true)
+	tw.tween_property(card, "position:x", 0.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_restart_event(c)
+	return c
+
+
+## (Re)starts the countdown of an event card; when it runs out the card fades and its slot collapses.
+func _restart_event(c: Dictionary) -> void:
+	if c.tween:
+		(c.tween as Tween).kill()
+	var bar := c.bar as Control
+	var slot := c.slot as Control
+	bar.scale.x = 1.0
+	slot.modulate.a = 1.0
+	var tw := slot.create_tween().set_ignore_time_scale(true)
+	tw.tween_property(bar, "scale:x", 0.0, c.duration)
+	tw.tween_callback(func() -> void: c.closing = true)
+	tw.tween_property(slot, "modulate:a", 0.0, 0.4)
+	tw.tween_property(slot, "custom_minimum_size:y", 0.0, 0.25)
+	tw.tween_callback(slot.queue_free)
+	c.tween = tw
+
+
+func _pop(node: Control) -> void:
+	node.scale = Vector2(1.35, 1.35)
+	node.create_tween().set_ignore_time_scale(true).tween_property(node, "scale", Vector2.ONE, 0.25) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## A picture clipped to a rounded frame with an accent border.
+func _rounded_picture(texture: Texture2D, picture_size: Vector2, radius: int, accent: Color) -> PanelContainer:
+	var frame := PanelContainer.new()
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = accent.darkened(0.72)
+	sb.border_color = accent
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(radius)
+	frame.add_theme_stylebox_override("panel", sb)
+	var pic := TextureRect.new()
+	pic.texture = texture
+	pic.custom_minimum_size = picture_size
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(pic)
+	return frame
+
+
+func _dot(color: Color, diameter: int) -> Control:
+	var dot := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = color
+	sb.set_corner_radius_all(diameter)
+	dot.add_theme_stylebox_override("panel", sb)
+	dot.custom_minimum_size = Vector2(diameter, diameter)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return dot
+
+
+## Soft gold rays behind the hall opening banner.
+class Rays extends Control:
+	const COUNT := 18
+
+	func _init() -> void:
+		var mat := CanvasItemMaterial.new()
+		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		material = mat
+
+	## Each ray stays bright up to 60% of the radius, then fades out.
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.5
+		var mid := Color(Hud.GOLD, 0.35)
+		for i in COUNT:
+			var a := TAU * i / COUNT
+			var w := 0.07
+			var m1 := c + Vector2.from_angle(a - w) * r * 0.6
+			var m2 := c + Vector2.from_angle(a + w) * r * 0.6
+			draw_polygon(PackedVector2Array([c, m1, m2]), PackedColorArray([Color(Hud.GOLD, 0.6), mid, mid]))
+			draw_polygon(PackedVector2Array([m1, c + Vector2.from_angle(a - w) * r, c + Vector2.from_angle(a + w) * r, m2]),
+				PackedColorArray([mid, Color(Hud.GOLD, 0.0), Color(Hud.GOLD, 0.0), mid]))
+
+
+## Shows the end-of-week summary. data: week, bets, payouts, fees, expenses,
+## guests, lost, rep_delta, ... (see Main._empty_stats). The player either starts the next week right away
 ## (next_day_requested) or stays to rearrange the casino and starts it later
 ## with the button in the top bar.
 func show_day_report(data: Dictionary) -> void:
-	_next_day = data.day + 1
+	_next_week = data.week + 1
+	# A banner would cover the report.
+	if is_instance_valid(_banner):
+		_banner.queue_free()
 	_report_data = data
 	_report_auto.set_pressed_no_signal(Settings.get_value("auto_next_day", false))
 	_restart_countdown()
@@ -298,7 +680,7 @@ func is_day_report_open() -> bool:
 	return _report.visible
 
 
-## Closes the report and stays in the paused casino between days.
+## Closes the report and stays in the paused casino between weeks.
 func close_day_report() -> void:
 	if not _report.visible:
 		return
@@ -331,7 +713,7 @@ func open_menu() -> void:
 func close_menu() -> void:
 	if not _menu.visible:
 		return
-	if _menu_settings.visible:
+	if _menu_settings.visible or _menu_help.visible:
 		_show_menu_page(_menu_main)
 		return
 	_menu.visible = false
@@ -356,8 +738,11 @@ func _retranslate() -> void:
 		(_speed_buttons[k] as Button).tooltip_text = tip
 	_info_move.text = tr("HUD_MOVE_OBJECT") + " (M)"
 	_info_sell.text = tr("HUD_SELL_FOR") % money_str(maxi(_info_sell_price, 0))
-	_menu_title.text = tr("MENU_TITLE") if _menu_main.visible else tr("MENU_SETTINGS")
+	_update_menu_title()
 	_resume_button.text = tr("MENU_RESUME")
+	_help_button.text = tr("MENU_HELP")
+	_help_back_button.text = tr("MENU_BACK")
+	_fill_help()
 	_settings_button.text = tr("MENU_SETTINGS")
 	_quit_button.text = tr("MENU_QUIT")
 	_back_button.text = tr("MENU_BACK")
@@ -369,8 +754,8 @@ func _retranslate() -> void:
 	if not _hall_data.is_empty():
 		_fill_hall_panel()
 	_report_stay.text = tr("REPORT_STAY")
-	_start_day_button.text = tr("HUD_START_DAY") % _next_day
-	_start_day_button.tooltip_text = tr("HUD_START_DAY_TIP")
+	_start_day_button.text = tr("HUD_START_WEEK") % _next_week
+	_start_day_button.tooltip_text = tr("HUD_START_WEEK_TIP")
 	if _report.visible:
 		_fill_day_report()
 	_update_hint()
@@ -393,10 +778,10 @@ func _update_hint() -> void:
 			_hint.text = tr("MODE_SELL")
 		"expand":
 			_hint.text = tr("MODE_EXPAND")
-		_:
-			_hint.text = tr("HUD_HELP")
-	_hint.add_theme_color_override("font_color", HINT if _mode == "" else GOLD)
-	_hint.add_theme_font_size_override("font_size", 12 if _mode == "" else 14)
+	# Only modes get a hint line; the controls are on the menu's "How to play" page.
+	_hint.visible = _mode != ""
+	_hint.add_theme_color_override("font_color", GOLD)
+	_hint.add_theme_font_size_override("font_size", 14)
 
 
 # --- construction ------------------------------------------------------------
@@ -413,6 +798,11 @@ func _build_top_bar(root: Control) -> void:
 	_money = _label(hb, 26, GOLD)
 	_money.add_theme_font_override("font", _title_font)
 	_day = _label(hb, 16, TEXT)
+	_event_chip = PanelContainer.new()
+	_event_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_event_chip.visible = false
+	hb.add_child(_event_chip)
+	_event_label = _label(_event_chip, 14, TEXT)
 	_visitors = _label(hb, 16, TEXT)
 	_rep = _label(hb, 16, TEXT)
 	_today = _label(hb, 16, GREEN)
@@ -628,6 +1018,7 @@ func _build_menu(root: Control) -> void:
 	_menu_main.add_theme_constant_override("separation", 10)
 	vb.add_child(_menu_main)
 	_resume_button = _menu_entry(_menu_main, close_menu)
+	_help_button = _menu_entry(_menu_main, func() -> void: _show_menu_page(_menu_help))
 	_settings_button = _menu_entry(_menu_main, func() -> void: _show_menu_page(_menu_settings))
 	_quit_button = _menu_entry(_menu_main, func() -> void: get_tree().quit())
 
@@ -660,6 +1051,60 @@ func _build_menu(root: Control) -> void:
 	theme_row.add_child(_theme_option)
 	_back_button = _menu_entry(_menu_settings, func() -> void: _show_menu_page(_menu_main))
 
+	# "How to play" page, filled in _fill_help().
+	_menu_help = VBoxContainer.new()
+	_menu_help.add_theme_constant_override("separation", 14)
+	vb.add_child(_menu_help)
+	_help_grid = HBoxContainer.new()
+	_help_grid.add_theme_constant_override("separation", 36)
+	_menu_help.add_child(_help_grid)
+	_help_back_button = _menu_entry(_menu_help, func() -> void: _show_menu_page(_menu_main))
+
+
+func _fill_help() -> void:
+	for c in _help_grid.get_children():
+		c.free()
+	# One grid per column, so all actions in a column line up; section titles take the key cell.
+	for column: Array in HELP:
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 12)
+		grid.add_theme_constant_override("v_separation", 6)
+		_help_grid.add_child(grid)
+		for section: Array in column:
+			if grid.get_child_count() > 0:
+				grid.add_child(Control.new())  # gap between sections
+				grid.add_child(Control.new())
+			var title := _label(grid, 17, GOLD)
+			title.add_theme_font_override("font", _title_font)
+			title.text = tr(section[0])
+			grid.add_child(Control.new())
+			for row: Array in section[1]:
+				var key := _keycap(tr(row[0]))
+				key.size_flags_horizontal = Control.SIZE_SHRINK_END
+				grid.add_child(key)
+				var action := _label(grid, 15, TEXT)
+				action.text = tr(row[1])
+
+
+## Key name in a small framed box, like a keyboard key.
+func _keycap(text: String) -> PanelContainer:
+	var cap := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.16, 0.15, 0.19)
+	sb.border_color = Color(0.45, 0.43, 0.5)
+	sb.set_border_width_all(1)
+	sb.border_width_bottom = 3
+	sb.set_corner_radius_all(5)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 1
+	sb.content_margin_bottom = 2
+	cap.add_theme_stylebox_override("panel", sb)
+	var l := _label(cap, 14, Color.WHITE)
+	l.text = text
+	return cap
+
 
 func _build_day_report(root: Control) -> void:
 	_report = ColorRect.new()
@@ -688,6 +1133,9 @@ func _build_day_report(root: Control) -> void:
 	_report_tip = _label(vb, 15, RED)
 	_report_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_report_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_report_forecast = VBoxContainer.new()
+	_report_forecast.add_theme_constant_override("separation", 4)
+	vb.add_child(_report_forecast)
 	_report_next = _menu_entry(vb, start_next_day)
 	_report_stay = _menu_entry(vb, close_day_report)
 	_report_auto = CheckBox.new()
@@ -701,7 +1149,7 @@ func _build_day_report(root: Control) -> void:
 
 func _fill_day_report() -> void:
 	var d := _report_data
-	_report_title.text = tr("REPORT_TITLE") % d.day
+	_report_title.text = tr("REPORT_TITLE") % d.week
 	for c in _report_rows.get_children():
 		c.free()
 	var net: int = d.bets - d.payouts + d.fees + d.confiscated - d.fines - d.expenses
@@ -736,7 +1184,31 @@ func _fill_day_report() -> void:
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_report_tip.text = tr("REPORT_LOST_TIP") if d.lost > 0 else ""
 	_report_tip.visible = d.lost > 0
+	_fill_forecast(d.get("forecast", []))
 	_update_report_button()
+
+
+## "Next week" list in the report: weekday and event, ordinary days left out.
+func _fill_forecast(events: Array) -> void:
+	for c in _report_forecast.get_children():
+		c.free()
+	_report_forecast.add_child(HSeparator.new())
+	var title := _label(_report_forecast, 17, GOLD)
+	title.add_theme_font_override("font", _title_font)
+	title.text = tr("REPORT_FORECAST")
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 4)
+	_report_forecast.add_child(grid)
+	for i in events.size():
+		var id: String = events[i]
+		if id == "":
+			continue
+		var day_label := _label(grid, 15, HINT)
+		day_label.text = tr("WEEKDAY_%d" % (i + 1))
+		var text := _label(grid, 15, DayEvents.color(id))
+		text.text = "%s: %s" % [tr("EVENT_" + id.to_upper()), tr("EVENT_%s_DESC" % id.to_upper())]
 
 
 ## Counts down in real time, since the game is paused while the report is open.
@@ -790,9 +1262,15 @@ func _menu_entry(parent: Control, cb: Callable) -> Button:
 func _show_menu_page(page: Control) -> void:
 	_menu_main.visible = page == _menu_main
 	_menu_settings.visible = page == _menu_settings
+	_menu_help.visible = page == _menu_help
 	_language_option.select(Lang.current_index())
 	_theme_option.select(_theme_index(Settings.get_value("ui_theme", "graphite")))
-	_menu_title.text = tr("MENU_TITLE") if _menu_main.visible else tr("MENU_SETTINGS")
+	_update_menu_title()
+
+
+func _update_menu_title() -> void:
+	_menu_title.text = tr("MENU_SETTINGS") if _menu_settings.visible else tr("MENU_HELP") if _menu_help.visible \
+		else tr("MENU_TITLE")
 
 
 func _select_category(cat: String) -> void:
@@ -825,7 +1303,8 @@ func _label(parent: Control, size: int, color: Color) -> Label:
 
 # --- model previews ----------------------------------------------------------
 
-## Renders each shop item once in an offscreen viewport and uses it as the button icon.
+## Renders the event pictures, then each shop item once in an offscreen viewport
+## (used as the button icon), then the theme previews.
 func _render_thumbnails() -> void:
 	var vp := SubViewport.new()
 	vp.size = THUMB_SIZE
@@ -851,6 +1330,38 @@ func _render_thumbnails() -> void:
 	cam.fov = 30.0
 	vp.add_child(cam)
 
+	# Event pictures: sad guest faces and a hall with an opening ribbon.
+	vp.size = PORTRAIT_SIZE
+	for model_id: String in ["36", "75"]:
+		var guest := (load(Catalog.CHAR_DIR + model_id + ".glb") as PackedScene).instantiate() as Node3D
+		vp.add_child(guest)
+		var ap := CharUtil.get_player(guest)
+		var sad := CharUtil.find_anim(ap, "_Sad")
+		if sad != &"":
+			ap.play(sad)
+			ap.seek(ap.get_animation(sad).length * 0.45, true)
+			ap.pause()
+		await get_tree().process_frame
+		var head := Vector3(0, _bounds(guest).end.y - 0.24, 0)
+		cam.position = head + Vector3(0.35, 0.1, 1.0).normalized() * 1.45
+		cam.look_at(head)
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		_portraits[model_id] = ImageTexture.create_from_image(vp.get_texture().get_image())
+		guest.free()
+	vp.size = HALL_PICTURE_SIZE
+	var hall := _theme_room("")
+	_add_ribbon(hall)
+	vp.add_child(hall)
+	var hall_center := Vector3(0, 0.6, 0)
+	cam.position = hall_center + Vector3(0.9, 0.7, 1.0).normalized() * 6.4
+	cam.look_at(hall_center)
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	_hall_picture = ImageTexture.create_from_image(vp.get_texture().get_image())
+	hall.free()
+
+	vp.size = THUMB_SIZE
 	for item_id: String in _item_buttons:
 		var model := Placeable.new()
 		vp.add_child(model)
@@ -878,7 +1389,46 @@ func _render_thumbnails() -> void:
 		await RenderingServer.frame_post_draw
 		(_hall_theme_buttons[t[0]] as Button).icon = ImageTexture.create_from_image(vp.get_texture().get_image())
 		room.free()
+
 	vp.queue_free()
+
+
+## Red ribbon with a bow between two gold posts across the open side of a preview hall.
+func _add_ribbon(room: Node3D) -> void:
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(1.0, 0.78, 0.3)
+	gold.metallic = 0.8
+	gold.roughness = 0.3
+	var red := StandardMaterial3D.new()
+	red.albedo_color = Color(0.85, 0.08, 0.12)
+	red.roughness = 0.5
+	var add := func(mesh: Mesh, pos: Vector3, mat: Material, rot := Vector3.ZERO) -> void:
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.position = pos
+		mi.rotation = rot
+		mi.material_override = mat
+		room.add_child(mi)
+	for x in [-1.3, 1.3]:
+		var post := CylinderMesh.new()
+		post.top_radius = 0.05
+		post.bottom_radius = 0.08
+		post.height = 0.9
+		add.call(post, Vector3(x, 0.45, 1.25), gold)
+		var knob := SphereMesh.new()
+		knob.radius = 0.08
+		knob.height = 0.16
+		add.call(knob, Vector3(x, 0.94, 1.25), gold)
+	var band := BoxMesh.new()
+	band.size = Vector3(2.6, 0.12, 0.02)
+	add.call(band, Vector3(0, 0.8, 1.25), red)
+	for s: int in [-1, 1]:
+		var loop := BoxMesh.new()
+		loop.size = Vector3(0.24, 0.16, 0.04)
+		add.call(loop, Vector3(0.12 * s, 0.8, 1.27), red, Vector3(0, 0, 0.5 * s))
+		var tail := BoxMesh.new()
+		tail.size = Vector3(0.07, 0.26, 0.02)
+		add.call(tail, Vector3(0.07 * s, 0.66, 1.27), red, Vector3(0, 0, 0.35 * s))
 
 
 ## A 3x3 m hall corner: tinted floor, two walls, colored lights and themed items.

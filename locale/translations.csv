@@ -55,11 +55,10 @@ THEME_SHORT_ORIENTAL,Oriental,Схід,Восток
 EXPAND_MAX,Maximum,Максимум,Максимум
 MSG_EXPANDED,"The casino now has %d m². Rent: %s per day","Тепер площа казино %d м². Оренда: %s на день","Теперь площадь казино %d м². Аренда: %s в день"
 CAT_SERVICE,Service,Сервіс,Сервис
-HUD_DAY,Day %d   %s,День %d   %s,День %d   %s
+HUD_DAY,Week %d · %s   %s,Тиждень %d · %s   %s,Неделя %d · %s   %s
 HUD_GUESTS,Guests: %d / %d,Гості: %d / %d,Гости: %d / %d
 HUD_REP,Reputation: %d   Appeal: %d,Репутація: %d   Привабливість: %d,Репутация: %d   Привлекательность: %d
 HUD_TODAY,Today: %s,Сьогодні: %s,Сегодня: %s
-HUD_HELP,WASD — camera   Q/E — rotate   Wheel — zoom   drag the floor or screen edges — pan   hold & drag an object — move it   LMB — select   double click — pick up   R — rotate   M — move   X — sell   Space — pause   1/2 — speed   Esc — menu   F11 — fullscreen,WASD — камера   Q/E — поворот   Коліщатко — зум   тягнути підлогу або краї екрана — рух камери   затиснути об'єкт і тягнути — перемістити   ЛКМ — вибрати   подвійний клік — взяти   R — повернути   M — перемістити   X — продаж   Пробіл — пауза   1/2 — швидкість   Esc — меню   F11 — повний екран,WASD — камера   Q/E — поворот   Колесо — зум   тянуть пол или края экрана — движение камеры   зажать объект и тянуть — переместить   ЛКМ — выбрать   двойной клик — взять   R — повернуть   M — переместить   X — продажа   Пробел — пауза   1/2 — скорость   Esc — меню   F11 — полный экран
 HUD_SELL_FOR,Sell for %s,Продати за %s,Продать за %s
 HUD_PAUSE_TIP,Pause (Space),Пауза (Пробіл),Пауза (Пробел)
 HUD_SPEED_TIP,Normal speed (key 1),Звичайна швидкість (клавіша 1),Обычная скорость (клавиша 1)
@@ -80,22 +79,23 @@ MSG_JACKPOT,JACKPOT! A guest won %s,ДЖЕКПОТ! Гість виграв %s,�
 FLOAT_WIN,WIN %s,ВИГРАШ %s,ВЫИГРЫШ %s
 FLOAT_FEE,+$10 fee,+$10 комісія,+$10 комиссия
 FLOAT_WITHDRAW,withdrew %s,зняв %s,снял %s
-REPORT_TITLE,Day %d results,Підсумки дня %d,Итоги дня %d
+REPORT_TITLE,Week %d results,Підсумки тижня %d,Итоги недели %d
 REPORT_BETS,Bets,Ставки,Ставки
 REPORT_PAYOUTS,Guest winnings,Виграші гостей,Выигрыши гостей
 REPORT_FEES,ATM fees,Комісія банкоматів,Комиссия банкоматов
 REPORT_EXPENSES,Rent and upkeep,Оренда та утримання,Аренда и содержание
-REPORT_NET,Profit for the day,Прибуток за день,Прибыль за день
+REPORT_NET,Profit for the week,Прибуток за тиждень,Прибыль за неделю
 REPORT_GUESTS,Guests who played,Гостей зіграло,Гостей сыграло
 REPORT_LOST,Left without a seat,Пішли без місця,Ушли без места
 REPORT_REP,Reputation,Репутація,Репутация
 REPORT_LOST_TIP,Some guests found no free seat. Add more games!,Деяким гостям не вистачило місць. Додайте ігор!,Некоторым гостям не хватило мест. Добавьте игр!
-REPORT_NEXT,Start the next day,Почати наступний день,Начать следующий день
+REPORT_NEXT,Start the next week,Почати наступний тиждень,Начать следующую неделю
 REPORT_STAY,Stay in the casino,Залишитися в казино,Остаться в казино
-HUD_START_DAY,Start day %d,Почати день %d,Начать день %d
-HUD_START_DAY_TIP,"The casino is closed between days: rearrange it, then start the next day (Space)","Між днями казино зачинене: облаштуйте його й почніть наступний день (Пробіл)","Между днями казино закрыто: обустройте его и начните следующий день (Пробел)"
-REPORT_NEXT_IN,Start the next day (%d),Почати наступний день (%d),Начать следующий день (%d)
-REPORT_AUTO,Go to the next day automatically,Переходити до наступного дня автоматично,Переходить к следующему дню автоматически
+HUD_START_WEEK,Start week %d,Почати тиждень %d,Начать неделю %d
+HUD_START_WEEK_TIP,"The casino is closed between weeks: rearrange it, then start the next week (Space)","Між тижнями казино зачинене: облаштуйте його й почніть наступний тиждень (Пробіл)","Между неделями казино закрыто: обустройте его и начните следующую неделю (Пробел)"
+MSG_DAY_DONE,Day %d is over · profit %s,День %d завершено · прибуток %s,День %d закрыт · прибыль %s
+REPORT_NEXT_IN,Start the next week (%d),Почати наступний тиждень (%d),Начать следующую неделю (%d)
+REPORT_AUTO,Go to the next week automatically,Переходити до наступного тижня автоматично,Переходить к следующей неделе автоматически
 MSG_LAST_CALL,Last call! The casino is closing: no new guests tonight,Останній захід! Казино зачиняється: нових гостей сьогодні не буде,Последний заход! Казино закрывается: новых гостей сегодня не будет
 ITEM_RECORD_PLAYER,Record Player,Програвач,Проигрыватель
 ITEM_RECORD_PLAYER_DESC,Vinyl hits for a retro hall.,Вінілові хіти для ретро-залу.,Виниловые хиты для ретро-зала.
@@ -156,14 +156,82 @@ REPORT_CAUGHT,Cheaters caught,Спіймано шахраїв,Поймано ш�
 REPORT_CHEAT_LOSS,Cheaters got away with,Шахраї винесли,Шулеры унесли
 REPORT_RIG,Guests noticed rigging,Гості помітили підкрутку,Гости заметили подкрутку
 FLOAT_WAITING,Waiting for a seat…,Чекаю на місце…,Жду место…
-MSG_GUEST_NO_SEAT,A guest couldn't find a free seat and left,Гість не знайшов вільного місця і пішов,"Гостю не нашлось места, и он ушёл"
-MSG_GUESTS_NO_SEAT,%d guests couldn't find a free seat and left,Гості пішли без вільного місця: %d,Гости ушли без свободного места: %d
+EVT_NO_SEAT_TITLE,No free seats,Немає вільних місць,Нет свободных мест
+EVT_NO_SEAT_ONE,A guest waited for a seat and left,Гість не дочекався місця і пішов,Гость не дождался места и ушёл
+EVT_NO_SEAT_MANY,%d guests waited for a seat and left,Пішло гостей без місця: %d,Ушло гостей без места: %d
+EVT_NO_SEAT_HINT,Reputation -%s · add more games,Репутація -%s · додайте ігор,Репутация -%s · добавьте игр
+EVT_GRAND_OPENING,GRAND OPENING,УРОЧИСТЕ ВІДКРИТТЯ,ТОРЖЕСТВЕННОЕ ОТКРЫТИЕ
+EVT_HALL_OPENED,Hall %d is open!,Зал %d відкрито!,Зал %d открыт!
+EVT_HALL_STATS,%d m² · rent is now %s per day,%d м² · оренда тепер %s на день,%d м² · аренда теперь %s в день
+EVT_HALL_OPENED_HINT,Click the hall to choose its theme,"Натисніть на зал, щоб обрати оформлення","Нажмите на зал, чтобы выбрать оформление"
+EVT_HALL_EXPANDED,Hall %d expanded,Зал %d розширено,Зал %d расширен
 FLOAT_NO_SEATS,No free seats!,Немає місць!,Нет мест!
 HUD_MENU,Menu,Меню,Меню
 MENU_TITLE,Menu,Меню,Меню
 MENU_RESUME,Resume,Продовжити,Продолжить
 MENU_SETTINGS,Settings,Налаштування,Настройки
 MENU_QUIT,Quit game,Вийти з гри,Выйти из игры
+MENU_HELP,How to play,Як грати,Как играть
+MSG_HELP_WHERE,Controls and tips: Esc → How to play,Керування та підказки: Esc → Як грати,Управление и подсказки: Esc → Как играть
+HELP_CAMERA,Camera,Камера,Камера
+HELP_OBJECTS,Games and decor,Ігри та декор,Игры и декор
+HELP_HALLS,Halls,Зали,Залы
+HELP_GAME,Game,Гра,Игра
+HELP_KEY_WHEEL,Wheel,Коліщатко,Колесо
+HELP_KEY_DRAG_FLOOR,Drag floor / screen edge,Тягнути підлогу / край екрана,Тянуть пол / край экрана
+HELP_KEY_LMB,LMB,ЛКМ,ЛКМ
+HELP_KEY_HOLD,Hold LMB and drag,Затиснути ЛКМ і тягнути,Зажать ЛКМ и тянуть
+HELP_KEY_DOUBLE,Double click,Подвійний клік,Двойной клик
+HELP_KEY_CLICK_HALL,Click floor or wall,Клік по підлозі чи стіні,Клик по полу или стене
+HELP_KEY_CLICK_PLOT,"Click the ""For sale"" plot","Клік по ділянці «Продається»","Клик по участку «Продаётся»"
+HELP_KEY_SPACE,Space,Пробіл,Пробел
+HELP_CAM_MOVE,move,рух,движение
+HELP_CAM_ROTATE,rotate,поворот,поворот
+HELP_CAM_ZOOM,zoom,наближення,приближение
+HELP_CAM_PAN,move,рух,движение
+HELP_OBJ_SELECT,select,вибрати,выбрать
+HELP_OBJ_DRAG,move an object,перемістити об'єкт,переместить объект
+HELP_OBJ_PICK,pick up to move,взяти для переміщення,взять для перемещения
+HELP_OBJ_ROTATE,rotate,повернути,повернуть
+HELP_OBJ_MOVE,move the selected one,перемістити вибраний,переместить выбранный
+HELP_OBJ_SELL,sell (50% back),"продати (повернення 50%)","продать (возврат 50%)"
+HELP_HALL_PANEL,"hall menu: theme, expansion","меню залу: оформлення, розширення","меню зала: оформление, расширение"
+HELP_HALL_BUY,buy a new hall,купити новий зал,купить новый зал
+HELP_GAME_PAUSE,pause,пауза,пауза
+HELP_GAME_SPEED,speed x1 / x2,швидкість x1 / x2,скорость x1 / x2
+HELP_GAME_MENU,menu,меню,меню
+HELP_GAME_FULLSCREEN,fullscreen,повний екран,полный экран
+WEEKDAY_1,Mon,Пн,Пн
+WEEKDAY_2,Tue,Вт,Вт
+WEEKDAY_3,Wed,Ср,Ср
+WEEKDAY_4,Thu,Чт,Чт
+WEEKDAY_5,Fri,Пт,Пт
+WEEKDAY_6,Sat,Сб,Сб
+WEEKDAY_7,Sun,Нд,Вс
+WEEKDAY_FULL_1,Monday,Понеділок,Понедельник
+WEEKDAY_FULL_2,Tuesday,Вівторок,Вторник
+WEEKDAY_FULL_3,Wednesday,Середа,Среда
+WEEKDAY_FULL_4,Thursday,Четвер,Четверг
+WEEKDAY_FULL_5,Friday,П'ятниця,Пятница
+WEEKDAY_FULL_6,Saturday,Субота,Суббота
+WEEKDAY_FULL_7,Sunday,Неділя,Воскресенье
+EVENT_FRIDAY,Friday night,П'ятничний вечір,Пятничный вечер
+EVENT_FRIDAY_DESC,twice as many guests,гостей удвічі більше,гостей вдвое больше
+EVENT_SATURDAY,Saturday rush,Суботній аншлаг,Субботний аншлаг
+EVENT_SATURDAY_DESC,more guests and high rollers,більше гостей і хайролерів,больше гостей и хайроллеров
+EVENT_RAIN,Rain,Дощ,Дождь
+EVENT_RAIN_DESC,"few tourists, locals come more","мало туристів, місцеві йдуть частіше","мало туристов, местные идут чаще"
+EVENT_BUS,Tour bus,Туристичний автобус,Туристический автобус
+EVENT_BUS_DESC,lots of tourists,багато туристів,много туристов
+EVENT_STIPEND,Payday for students,День стипендії,День стипендии
+EVENT_STIPEND_DESC,students are partying,студенти гуляють,студенты гуляют
+EVENT_CONVENTION,Business convention,З'їзд бізнесменів,Съезд бизнесменов
+EVENT_CONVENTION_DESC,high rollers come 4× as often,хайролери приходять учетверо частіше,хайроллеры приходят вчетверо чаще
+EVENT_SHARPS,Card sharps in town,Гастролі шулерів,Гастроли шулеров
+EVENT_SHARPS_DESC,"4× more cheaters, hire security","шахраїв учетверо більше, найміть охорону","шулеров вчетверо больше, наймите охрану"
+EVENT_AUDIT,Inspection day,День перевірки,День проверки
+EVENT_AUDIT_DESC,the inspector will come for sure,інспектор прийде напевно,инспектор придёт наверняка
+REPORT_FORECAST,Next week,Наступного тижня,На следующей неделе
 MENU_BACK,Back,Назад,Назад
 SETTINGS_LANGUAGE,Language,Мова,Язык
 MODE_DRAG,Moving: %s   ·   release the mouse button — place   R/wheel — rotate   Esc — put back,Переміщуємо: %s   ·   відпустіть кнопку миші — поставити   R/коліщатко — повернути   Esc — повернути на місце,Перемещаем: %s   ·   отпустите кнопку мыши — поставить   R/колесо — повернуть   Esc — вернуть на место
