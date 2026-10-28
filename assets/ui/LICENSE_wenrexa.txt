@@ -1,0 +1,7 @@
+Buttons and panels in this folder (button*.png, panel*.png, square*.png, icon_menu.png)
+are from "Assets: UI Casual Free #5 [Buttons, Bars, Panels, Icons]" by Wenrexa:
+https://wenrexa.itch.io/free-ui5
+
+License: Creative Commons Zero v1.0 Universal (CC0)
+https://creativecommons.org/publicdomain/zero/1.0/
+"You can use assets for free and commercially in any of your projects." (from the pack page)

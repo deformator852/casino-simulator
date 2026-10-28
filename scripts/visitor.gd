@@ -22,7 +22,7 @@ const KINDS := {
 	"cheater": {"wallet": [320, 960], "rounds": [15, 40], "models": ["36", "75"]},
 	# Card counter: plays fair but wins at the card tables (see Placeable.COUNTER_RTP).
 	"counter": {"wallet": [500, 1500], "rounds": [30, 60], "models": ["36", "75"]},
-	# Comes for a match (Main._update_matches): bets at the sportsbook only.
+	# Comes for a match (Sportsbook.fan_due): bets at the sportsbook only.
 	"fan": {"wallet": [80, 450], "rounds": [6, 12], "models": ["36", "75"]},
 	"inspector": {"wallet": [0, 0], "rounds": [0, 0], "models": ["1_Cashier"]},
 	# A guard who left his post to walk a guest out (see escort()); not a guest himself.
@@ -51,7 +51,7 @@ const MOOD_RIGGED := 30.0
 ## Seconds the inspector spends at each game.
 const INSPECT_TIME := 3.0
 
-var main: Node
+var main: Main
 var state := State.WALK
 var wallet := 0
 var spent_total := 0
@@ -92,14 +92,14 @@ var decision_id := 0
 var kept_net := 0
 ## Asked to leave: waits where he is until a guard comes for him (see wait_for_guard()).
 var escorted := false
-var sports_bet: Variant = null  # the match (Main._matches entry) he has a bet on
+var sports_bet: Sportsbook.Match = null  # the match he has a bet on
 ## Guard only: the guest he walks out, his post, and how many times he has set off after him.
-var _escort_target: Visitor
+var _escort_target: Variant  # the guest being walked out; untyped: he may leave and be freed first
 var _post: Placeable
 var _chases := 0
 
 
-func setup(m: Node, start: Vector3, guest_kind := "tourist") -> void:
+func setup(m: Main, start: Vector3, guest_kind := "tourist") -> void:
 	main = m
 	position = start
 	kind = guest_kind
@@ -253,18 +253,23 @@ func _inspect_next() -> void:
 		return
 	var obj: Placeable = _inspect_queue.pop_front()
 	var spot: Vector2i = obj.seats[0].access if obj.seats.size() > 0 else main.world_to_cell(obj.position)
+	# The game may be sold while he walks or looks at it: the callbacks look it up by
+	# id instead of holding it (a freed capture is an engine error).
+	var obj_id := obj.get_instance_id()
 	_walk_to(spot, func() -> void:
-		if not is_instance_valid(obj) or obj.removed:
+		var o := instance_from_id(obj_id) as Placeable
+		if o == null or o.removed:
 			_inspect_next()
 			return
-		_yaw_goal = atan2(obj.position.x - position.x, obj.position.z - position.z)
+		_yaw_goal = atan2(o.position.x - position.x, o.position.z - position.z)
 		rotation.y = _yaw_goal
 		state = State.IDLE
 		_timer = INSPECT_TIME
 		CharUtil.play(_ap, "_TalkGestureActive", 0.3, true)
 		_idle_cb = func() -> void:
-			if is_instance_valid(obj) and not obj.removed:
-				main.inspector_check(self, obj)
+			var checked := instance_from_id(obj_id) as Placeable
+			if checked != null and not checked.removed:
+				main.inspector_check(self, checked)
 			_inspect_next())
 
 
@@ -473,10 +478,10 @@ func escort(target: Visitor, post: Placeable) -> void:
 
 
 func _chase() -> void:
-	var t := _escort_target
-	if t == null or not is_instance_valid(t) or t.leaving:
+	if not is_instance_valid(_escort_target) or (_escort_target as Visitor).leaving:
 		_return_to_post()
 		return
+	var t := _escort_target as Visitor
 	if position.distance_to(t.position) < 1.6 or _chases >= 8:
 		# Close enough (or he can't be reached): he goes, the guard follows him out.
 		t.leave_with_guard()
@@ -487,8 +492,9 @@ func _chase() -> void:
 
 
 func _return_to_post() -> void:
+	# The post was sold or moved meanwhile: the guard just goes off duty.
 	if _post == null or not is_instance_valid(_post) or _post.removed:
-		queue_free()
+		main.guard_back(self)
 		return
 	_walk_to(main.world_to_cell(_post.position), func() -> void:
 		if is_instance_valid(_post):
@@ -562,15 +568,19 @@ func shift(dx: int, moves: Callable) -> void:
 	for i in _path_tail.size():
 		if moves.call(floori(_path_tail[i].x)):
 			_path_tail[i].x += dx
+	# The grid is rebuilt only after everything has moved, so nothing is planned on
+	# it here: the walk keeps its shifted points until Main re-plans every walk, and
+	# the next decision waits for the end of the frame.
+	for i in _path.size():
+		if moves.call(floori(_path[i].x)):
+			_path[i].x += dx
 	match state:
-		State.WALK:
-			repath()
 		State.SIT_IN:
 			# Sit down on the seat where it is now.
 			_on_reach_seat()
 		State.SIT_OUT:
 			_tween.kill()
-			_decide()
+			_decide.call_deferred()
 
 
 ## Re-plans the current walk after the grid changed.

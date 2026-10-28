@@ -443,3 +443,24 @@ INFO_MATCH_OPEN,%02d:00 %s – %s: %.2f / %.2f / %.2f,%02d:00 %s – %s: %.2f / 
 INFO_MATCH_LIVE,LIVE %d' %s %d:%d %s,НАЖИВО %d' %s %d:%d %s,ИДЁТ %d' %s %d:%d %s
 INFO_MATCH_DONE,Over: %s %d:%d %s,Завершено: %s %d:%d %s,Окончен: %s %d:%d %s
 INFO_MATCH_RISK,   bets %s · casino if 1 / X / 2: %s / %s / %s,   ставки %s · казино при 1 / X / 2: %s / %s / %s,   ставки %s · казино при 1 / X / 2: %s / %s / %s
+MENU_CREDITS,Credits,Автори,Авторы
+CREDITS_INTRO,This game is made with free assets by these authors. Thank you!,Гру зроблено з безкоштовними ресурсами цих авторів. Дякуємо!,Игра сделана с бесплатными ресурсами этих авторов. Спасибо!
+CREDITS_MODELS,3D models,3D-моделі,3D-модели
+CREDITS_UI,Interface,Інтерфейс,Интерфейс
+CREDITS_FONTS,Fonts,Шрифти,Шрифты
+CREDITS_ENGINE,Godot Engine,Рушій Godot,Движок Godot
+CREDITS_THIRD_PARTY,Third-party components of the engine,Сторонні компоненти рушія,Сторонние компоненты движка
+CREDITS_LICENSE,License: %s,Ліцензія: %s,Лицензия: %s
+CREDITS_ITHAPPY,ithappy free asset licence,безкоштовна ліцензія ithappy,бесплатная лицензия ithappy
+CREDITS_CC_BY,These models are licensed under %s:,Ці моделі під ліцензією %s:,Эти модели под лицензией %s:
+CREDITS_CHANGED,Changes: their colors were changed to the game's palette. The tour bus of the vehicles pack was recolored too.,Зміни: кольори змінено під палітру гри. Туристичний автобус з паку машин теж перефарбовано.,Изменения: цвета изменены под палитру игры. Туристический автобус из пака машин тоже перекрашен.
+CREDITS_OFL,Both fonts are licensed under the SIL Open Font License 1.1; its text is at the end of this page.,Обидва шрифти під ліцензією SIL Open Font License 1.1; її текст — наприкінці цієї сторінки.,Оба шрифта под лицензией SIL Open Font License 1.1; её текст — в конце этой страницы.
+CREDITS_GODOT,"This game uses Godot Engine (%s), available under the following license:","Ця гра використовує рушій Godot (%s), доступний за такою ліцензією:","Эта игра использует движок Godot (%s), доступный по следующей лицензии:"
+PLACE_FLOOR,"only on a hall's floor, not in doorways","лише на підлозі залу, не в проходах","только на полу зала, не в проходах"
+PLACE_TAKEN,the spot is taken,місце зайняте,место занято
+PLACE_GUEST,somebody is standing there,там хтось стоїть,там кто-то стоит
+PLACE_ACCESS,no room in front to sit or stand,"немає місця спереду, щоб сісти чи стати","спереди нет места, чтобы сесть или встать"
+PLACE_WALL,goes against an outer wall,ставиться до зовнішньої стіни,ставится к внешней стене
+PLACE_HALL,"sportsbook items only in the sportsbook, casino games only in casino halls","речі спортбуку — лише в спортбуці, ігри казино — лише в залах казино","вещи спортбука — только в спортбуке, игры казино — только в залах казино"
+PLACE_PATH,would cut off a seat or the door,перекриє шлях до місця чи дверей,перекроет путь к месту или двери
+PLACE_MONEY,not enough money,не вистачає грошей,не хватает денег

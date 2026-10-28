@@ -2,7 +2,7 @@ class_name Placeable
 extends Node3D
 ## An item placed on the casino grid: a slot machine, table, decoration, ATM...
 
-var main: Node
+var main: Main
 var id := ""
 var def: Dictionary
 var anchor := Vector2i.ZERO

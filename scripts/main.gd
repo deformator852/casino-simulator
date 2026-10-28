@@ -11,10 +11,10 @@ extends Node3D
 const W := 12
 const H := 12
 ## Hall expansion: cells added per step, limits and prices.
-const EXPAND_STEP := 3
-const MAX_HALL_SIZE := Vector2i(27, 27)
-const MAX_HALLS := 8
-const NEW_HALL_WIDTH := 10
+const EXPAND_STEP := Halls.EXPAND_STEP
+const MAX_HALL_SIZE := Halls.MAX_SIZE
+const MAX_HALLS := Halls.MAX
+const NEW_HALL_WIDTH := Halls.NEW_WIDTH
 ## Rows of the doorway between neighbouring halls.
 const HALL_DOOR_ROWS: Array[int] = [H - 3, H - 4]
 ## Rigging: the player sets each game's payout rate within these limits.
@@ -42,75 +42,20 @@ const DRINK_PRICE_RICH := 25
 ## deals faster (rounds take DEALER_PRO_TIME of the time) and spots cheaters.
 const DEALER_WAGE := [0, 40, 150]
 const DEALER_PRO_TIME := 0.87
-const DEALER_PRO_CATCH := 0.08
-## A guard sees cheating only at games this close to his post (m); each guard who
-## sees it catches the cheater with GUARD_CATCH per round. A security room watches
-## every hall through cameras and catches with CAMERA_CATCH per round anywhere.
-const GUARD_SIGHT := 6.0
-const GUARD_CATCH := 0.12
-const CAMERA_CATCH := 0.08
 const COLOR_SIGHT := Color(0.45, 0.75, 1.0, 0.22)
-## Staff rooms: 6x6 m rooms built onto the left wall of the first hall, closed to
-## guests, each with a STAFF ONLY door into the hall at `door_row`. `slot` 0 is at
-## the back, 1 in front of it. They are not floor of the casino (nothing is placed
-## there, no rent); each has its own upkeep. The vault is there from the start; the
-## security room watches every hall through cameras.
-const STAFF_ROOMS := {
-	"security": {"name": "STAFF_SECURITY", "desc": "STAFF_SECURITY_DESC", "built": "EVT_STAFF_SECURITY",
-		"price": 3500, "upkeep": 50, "slot": 0, "door_row": 4},
-	"vault": {"name": "STAFF_VAULT", "desc": "STAFF_VAULT_DESC", "built": "EVT_STAFF_VAULT",
-		"price": 0, "upkeep": 0, "slot": 1, "door_row": 7},
-}
-const STAFF_SIZE := Vector2i(6, 6)
 ## Sportsbook: a hall of its own (hall_kinds "sports") with a video wall, where guests
 ## bet on the day's matches at the betting counter and watch them from fan sofas. The
 ## odds pay the counter's payout rate of the fair ones, so the casino's margin is
 ## priced in, but each result depends on the match: a favourite winning can cost it.
 const SPORTS_LICENSE := 2
-const SPORTS_HALL_EXTRA := 5000  # over the price of a plain hall
-## Game hours are short (a day is DAY_LENGTH seconds), so a match takes a few of them
-## and betting opens early enough for fans to walk in from the street.
-const MATCH_HOURS := [12.0, 16.5, 21.0]
-const MATCH_LENGTH := 2.5  # game hours for the 90 minutes
-const BETTING_OPENS := 3.5  # hours before kick-off
-const FANS_UNTIL := 1.5  # hours before kick-off the last fan comes
+const SPORTS_HALL_EXTRA := Halls.SPORTS_EXTRA
 const SPORTS_PULL := 5.0  # how much more guests want the betting counter than a game
-const MATCH_FANS := Vector2i(3, 6)  # fans coming for each match, plus one per two sofa seats (max 12)
 const SPORTS_LIVE_ATTRACT := 4  # more guests come while a match is on
-const SPORTS_TEAMS := ["LIONS", "EAGLES", "SHARKS", "BULLS", "WOLVES", "HAWKS", "BEARS", "PANTHERS",
-	"DRAGONS", "COMETS", "TITANS", "ROCKETS"]
 const SPORTS_STYLE := {"wall": Color(0.04, 0.09, 0.16), "floor": Color(0.8, 1.05, 0.9),
 	"lights": [Color(0.4, 1.0, 0.6), Color(0.9, 0.95, 1.0), Color(0.4, 0.8, 1.0), Color(0.9, 0.95, 1.0), Color(0.4, 1.0, 0.6), Color(1.0, 0.9, 0.6)]}
 const STAFF_UNDER := -2  # _hall_under_mouse(): a staff room or its plot (see _staff_under)
-## The vault shows one more pile of cash or gold for every doubling of the money
-## from VAULT_FIRST_PILE on, up to the number of spots in _vault_spots().
-const VAULT_FIRST_PILE := 2000
-const LOOT_SCALE := 2.2  # cash and gold are drawn bigger than life to read from above
-## Card counters: chance per round that the dealer notices one (by dealer level),
-## reputation lost when he is asked to leave (other guests see it), and how much more
-## he has to win after being allowed to stay before the player is asked again.
-const COUNTER_SPOT := [0.0, 0.03, 0.12]
-const COUNTER_KICK_REP := 2.0
-const COUNTER_REASK := 600
-## Any guest who has won this much from the casino is brought up for a decision (a high
-## roller from WINNER_ASK_RICH), and again after winning as much half again.
-const WINNER_ASK := 1000
-const WINNER_ASK_RICH := 4000
-## Poker tournament (once a week, at the card tables): start hour, length in game
-## hours, buy-in per player, the casino's share of the buy-ins (the rest is the
-## prize), more guests while it runs, how much more they want the card tables, and
-## reputation for it plus per player (capped).
-const TOURNAMENT_HOUR := 20
-const TOURNAMENT_HOURS := 4.0
-const TOURNAMENT_BUYIN := 250
-const TOURNAMENT_RAKE := 0.25
-const TOURNAMENT_FLOW := 2.0
-const TOURNAMENT_PULL := 5.0
-const TOURNAMENT_REP := 3.0
-const TOURNAMENT_REP_PER_PLAYER := 0.25
-const TOURNAMENT_REP_MAX := 12.0
 ## Hall themes: price to redecorate and tagged items needed for the bonus.
-const THEME_PRICE := 3000
+const THEME_PRICE := Halls.THEME_PRICE
 const THEME_MIN_ITEMS := 3
 ## VIP halls seat only guests with at least this much money.
 const VIP_MIN_WALLET := 1000
@@ -130,13 +75,6 @@ const DAY_LENGTH := 240.0
 const WEEK_DAYS := 7
 ## Daily rent of the starting hall; bigger floors pay proportionally more.
 const RENT := 100
-## Guests come slower once there are more of them than CROWD_FROM per seat:
-## each extra guest per seat stretches the wait for the next one by CROWD_SLOWDOWN.
-const CROWD_FROM := 1.1
-const CROWD_SLOWDOWN := 3.0
-## Guest flow over the day: 1 ± RUSH, peaking at RUSH_HOUR.
-const RUSH := 0.8
-const RUSH_HOUR := 22.0
 const START_MONEY := 6000
 const WALL_HEIGHT := 3.0
 ## Temporary: logs object drags to the console/log while the controls are being tuned.
@@ -154,7 +92,9 @@ var money := START_MONEY
 var license_level := 1
 ## Profit of the last completed days (up to 6; with today they make the 7-day goal).
 var _day_profits: Array[int] = []
-var tournaments_held := 0
+var tournament := Tournament.new()
+var security := Security.new()
+var guest_flow := GuestFlow.new()  # how often and which guests come  # the odds of catching cheaters, when to ask about winners  # the weekly poker tournament (see the tournament section)
 ## One entry per finished week: {week, net, reputation, guests}.
 var history: Array[Dictionary] = []
 ## Personal records: best week, biggest single win of a guest, most guests in a week,
@@ -171,40 +111,50 @@ var today := _empty_stats()
 var week_events: Array[String] = DayEvents.plan_week(1)
 ## Days of this week (0-based) when the inspector comes, see _plan_inspections().
 var inspection_days: Array[int] = []
-## Week of the last announced tournament; there is one a week.
-var _tournament_week := 0
-## Hour today when the announced tournament starts, -1 if none is announced.
-var _tournament_at := -1.0
-## Seconds left of the running tournament (0 when there is none).
-var _tournament_left := 0.0
-## Guests who paid the buy-in of the running tournament (some may have left since,
-## so the list is untyped: a freed guest must not be checked as a Visitor).
-var _tournament_players := []
 ## Sums of `today` over the current week; shown in the week report.
 var week := _empty_stats()
 
 var objects: Array[Placeable] = []
-## Halls from left to right; neighbours share a partition with a doorway.
-var halls: Array[Rect2i] = [Rect2i(0, 0, W, H)]
-## Theme id per hall (see Catalog.THEMES).
-var hall_themes: Array[String] = [""]
-var staff_rooms: Array[String] = ["vault"]  # built staff rooms (STAFF_ROOMS keys)
-var hall_kinds: Array[String] = [""]  # per hall: "" (the casino) or "sports"
-## Today's matches: {home, away, start (hour), lam (expected goals), p (chances of
-## home win, draw, away win), state "open"/"live"/"done", goals, min, staked and
-## liab (payouts if that outcome comes) per outcome, bets [{v, pick, stake, odds, counter}]}.
-var _matches: Array[Dictionary] = []
+## The halls as data: rectangles from left to right (neighbours share a partition
+## with a doorway), themes, kinds and expansions bought; see Halls.
+var hall_data := Halls.new()
+## Shortcuts to hall_data's arrays (the same arrays: changing one changes hall_data).
+var halls: Array[Rect2i]:
+	get:
+		return hall_data.rects
+var hall_themes: Array[String]:  # theme id per hall (see Catalog.THEMES)
+	get:
+		return hall_data.themes
+var hall_kinds: Array[String]:  # per hall: "" (the casino) or "sports"
+	get:
+		return hall_data.kinds
+var expansions: int:
+	get:
+		return hall_data.expansions
+var staff_rooms: Array[String] = StaffRooms.START.duplicate()  # built staff rooms (StaffRooms.ROOMS keys)
+var sportsbook := Sportsbook.new()  # today's matches and bets (see _setup_sportsbook)
 var _sports_screen := {}  # the video wall's labels: score, board
 var _staff_selected := ""  # the staff room whose panel is open
 var _staff_under := ""  # the staff room _hall_under_mouse() last found
 var _vault_loot: Node3D  # the piles of cash and gold in the vault
 var _vault_piles := -1
-var expansions := 0
 var visitors: Array[Visitor] = []
 
 var _astar := AStarGrid2D.new()
-var _occupied := {}  # Vector2i -> Placeable
-var _reserved := {}  # Vector2i -> int, seat access cells that must stay walkable
+## The building grid and its rules (see FloorPlan); the four below are views of it.
+var plan := FloorPlan.new()
+var _occupied: Dictionary:  # Vector2i -> Placeable
+	get:
+		return plan.occupied
+var _reserved: Dictionary:  # Vector2i -> int, seat access cells that must stay walkable
+	get:
+		return plan.reserved
+var _floor: Dictionary:  # Vector2i -> hall index
+	get:
+		return plan.floor
+var _keep_clear: Dictionary:  # floor nothing may stand on: doorways, the entrance, staff doors
+	get:
+		return plan.keep_clear
 var _cam: CameraRig
 var _hud: Hud
 var _walls: Array[Dictionary] = []
@@ -212,8 +162,6 @@ var _grid_overlay: Node3D
 var _grid_mat: ShaderMaterial
 var _room_root: Node3D  # floor, walls, lights: rebuilt when the halls change
 var _entrance: Node3D  # street and ropes in front of the door
-var _floor := {}  # Vector2i -> hall index
-var _keep_clear := {}  # Vector2i cells next to doorways that can't be built on
 var _hall_labels: Node3D
 var _hall_highlight: MeshInstance3D
 ## The hall the player clicked on (its panel replaces the shop), or -1.
@@ -293,6 +241,7 @@ func _ready() -> void:
 	get_window().content_scale_size = Vector2i(1600, 900)
 	_setup_environment()
 	_setup_overlay()
+	_setup_sportsbook()
 	_city = City.new()
 	add_child(_city)
 	_setup_entrance()
@@ -416,8 +365,7 @@ func _build_halls() -> void:
 	add_child(_room_root)
 	_walls.clear()
 	_wall_meshes.clear()
-	_floor.clear()
-	_keep_clear.clear()
+	plan.clear_floor()
 	for i in halls.size():
 		var r := halls[i]
 		for x in range(r.position.x, r.end.x):
@@ -428,8 +376,14 @@ func _build_halls() -> void:
 		for z in HALL_DOOR_ROWS:
 			_keep_clear[Vector2i(x - 1, z)] = true
 			_keep_clear[Vector2i(x, z)] = true
-	for s in staff_rooms:
-		_keep_clear[_staff_door_cell(s)] = true
+	# The way in from the street.
+	for x in door_x:
+		_keep_clear[Vector2i(x, H - 1)] = true
+		_keep_clear[Vector2i(x, H - 2)] = true
+	# The spot in front of every staff room's door stays free, even before the room is
+	# built, so buying it is never blocked by something standing there.
+	for type: String in StaffRooms.ROOMS:
+		_keep_clear[_staff_door_cell(type)] = true
 	for c in _grid_overlay.get_children():
 		c.free()
 	for i in halls.size():
@@ -587,14 +541,16 @@ func _add_neon_signs(wall: Dictionary, d: int, line: int, run: Vector2i, hall: i
 	match d:
 		3:  # back wall
 			if hall_kinds[hall] == "sports":
-				wall.extras.append(_video_wall((run.x + run.y) * 0.5, line, minf(7.0, length - 1.5)))
+				var screen := Props.video_wall(_room_root, (run.x + run.y) * 0.5, line, minf(7.0, length - 1.5))
+				_sports_screen = screen
+				wall.extras.append(screen.root)
 			else:
 				var n := maxi(1, length / 6)
 				for i in n:
 					var x := run.x + length * (i + 0.5) / n
 					wall.extras.append(_spawn_asset("Neon_Sign_01", Vector3(x, 1.7, line + 0.05), 0.0, _room_root))
-			wall.extras.append(_cctv_camera(Vector3(run.x + 0.4, 2.6, line + 0.15), 0.6))
-			wall.extras.append(_cctv_camera(Vector3(run.y - 0.4, 2.6, line + 0.15), -0.6))
+			wall.extras.append(Props.cctv_camera(_room_root, Vector3(run.x + 0.4, 2.6, line + 0.15), 0.6))
+			wall.extras.append(Props.cctv_camera(_room_root, Vector3(run.y - 0.4, 2.6, line + 0.15), -0.6))
 		0, 1:
 			if length >= 6:
 				var x := line + 0.05 if d == 1 else line - 0.05
@@ -625,10 +581,7 @@ func _camera_bounds() -> Rect2i:
 
 
 func _floor_bounds() -> Rect2i:
-	var b := halls[0]
-	for r in halls:
-		b = b.merge(r)
-	return b
+	return hall_data.bounds()
 
 
 func floor_area() -> int:
@@ -640,27 +593,20 @@ func rent() -> int:
 	return roundi(RENT * float(floor_area()) / (W * H))
 
 
-## Hall upgrades: "back:<hall>", "left:<hall>", "right:<hall>", "new_hall", "theme:<hall>:<theme>".
+## Hall upgrades: see Halls.
 func upgrade_price(id: String) -> int:
-	if id == "new_hall":
-		return 8000 * halls.size()
-	if id == "new_sports":
-		return upgrade_price("new_hall") + SPORTS_HALL_EXTRA
-	if id.begins_with("theme:"):
-		return THEME_PRICE
-	return 2000 + 1500 * expansions
+	return hall_data.price(id)
 
 
+## Whether an upgrade is possible: the halls' own rules, then the license's.
 func upgrade_allowed(id: String) -> bool:
-	if id == "new_hall":
-		return halls.size() < mini(MAX_HALLS, License.HALLS[license_level - 1])
+	if not hall_data.fits(id, License.HALLS[license_level - 1]):
+		return false
 	if id == "new_sports":
-		return upgrade_allowed("new_hall") and license_level >= SPORTS_LICENSE and not has_sports_hall()
+		return license_level >= SPORTS_LICENSE
 	if id.begins_with("theme:"):
-		var theme := id.get_slice(":", 2)
-		return hall_themes[int(id.get_slice(":", 1))] != theme and License.theme_level(theme) <= license_level
-	var after: Rect2i = _expansion_change(id).after
-	return after.size.x <= MAX_HALL_SIZE.x and after.size.y <= MAX_HALL_SIZE.y
+		return License.theme_level(id.get_slice(":", 2)) <= license_level
+	return true
 
 
 ## Buys and applies an upgrade; false if it isn't possible or affordable.
@@ -671,27 +617,17 @@ func apply_upgrade(id: String) -> bool:
 	if money < price:
 		_notify_no_money("coin", price)
 		return false
-	var change := _expansion_change(id)
-	var added := _added_area(id)
-	# A hall in the middle pushes its neighbours aside: the ones on that side move away.
-	if id.begins_with("left:") and change.hall > 0:
-		_shift_side(change.before.position.x, -EXPAND_STEP)
-	elif id.begins_with("right:") and change.hall < halls.size() - 1:
-		_shift_side(change.before.end.x, EXPAND_STEP)
-	if change.hall == halls.size():
-		halls.append(change.after)
-		hall_themes.append("")
-		hall_kinds.append("sports" if id == "new_sports" else "")
+	var change := hall_data.change(id)
+	var added := hall_data.added(id)
+	# A hall in the middle pushes its neighbours aside, with everything in them.
+	var moved := hall_data.apply(id)
+	if not moved.is_empty():
+		_shift_side(moved.boundary, moved.dx)
+	while _theme_active.size() < halls.size():
 		_theme_active.append(false)
-	else:
-		halls[change.hall] = change.after
-	if id.begins_with("theme:"):
-		hall_themes[change.hall] = id.get_slice(":", 2)
 	money -= price
-	if not id.begins_with("theme:") and id != "new_hall" and id != "new_sports":
-		expansions += 1
 	_build_halls()
-	for v in visitors:
+	for v in _walkers():
 		v.repath()
 	_cam.set_bounds(_camera_bounds())
 	_check_themes()
@@ -712,56 +648,12 @@ func apply_upgrade(id: String) -> bool:
 	return true
 
 
-## What an upgrade does: {hall: index (halls.size() for a new hall), before, after}.
-func _expansion_change(id: String) -> Dictionary:
-	if id == "new_hall" or id == "new_sports":
-		var r := Rect2i(halls[-1].end.x, 0, NEW_HALL_WIDTH, H)
-		return {"hall": halls.size(), "before": Rect2i(), "after": r}
-	var i := int(id.get_slice(":", 1))
-	var r := halls[i]
-	var after := r
-	if id.begins_with("back:"):
-		after = r.grow_side(SIDE_TOP, EXPAND_STEP)
-	elif id.begins_with("left:"):
-		after = r.grow_side(SIDE_LEFT, EXPAND_STEP)
-	elif id.begins_with("right:"):
-		after = r.grow_side(SIDE_RIGHT, EXPAND_STEP)
-	return {"hall": i, "before": r, "after": after}
-
-
-## The floor an upgrade adds: the part of `after` outside `before`.
-func _added_area(id: String) -> Rect2i:
-	var change := _expansion_change(id)
-	var before: Rect2i = change.before
-	var after: Rect2i = change.after
-	if not before.has_area():
-		return after
-	if after.position.x < before.position.x:
-		return Rect2i(after.position.x, after.position.y, before.position.x - after.position.x, after.size.y)
-	if after.end.x > before.end.x:
-		return Rect2i(before.end.x, after.position.y, after.end.x - before.end.x, after.size.y)
-	return Rect2i(after.position.x, after.position.y, after.size.x, before.position.y - after.position.y)
-
-
-## Sides hall `i` can grow to; neighbours in the way move aside (see apply_upgrade()).
-func _hall_expansions(i: int) -> Array[String]:
-	return ["back:%d" % i, "left:%d" % i, "right:%d" % i]
-
-
-## Whether buying upgrade `id` moves other halls.
-func _expansion_shifts(id: String) -> bool:
-	var i := int(id.get_slice(":", 1))
-	return (id.begins_with("left:") and i > 0) or (id.begins_with("right:") and i < halls.size() - 1)
-
-
-## Moves everything on one side of column `boundary` by `dx` cells: left of it for
-## dx < 0, from it on for dx > 0. Halls, their objects and guests go along, and the
-## street door with the first hall. The caller rebuilds the halls afterwards.
+## Moves what is in the halls on one side of column `boundary` by `dx` cells (left
+## of it for dx < 0, from it on for dx > 0) after Halls moved the halls themselves:
+## objects, guests, and the street door with the first hall. The caller rebuilds
+## the halls afterwards.
 func _shift_side(boundary: int, dx: int) -> void:
 	var moves := func(x: int) -> bool: return x < boundary if dx < 0 else x >= boundary
-	for j in halls.size():
-		if moves.call(halls[j].position.x):
-			halls[j].position.x += dx
 	if moves.call(door_x[0]):
 		for k in door_x.size():
 			door_x[k] += dx
@@ -778,15 +670,20 @@ func _shift_side(boundary: int, dx: int) -> void:
 		for k in o.seats.size():
 			o.seats[k].occupant = occupants[k]
 		_occupy(o, false)
-	var guests: Array[Visitor] = visitors.duplicate()
-	if _inspector:
-		guests.append(_inspector)
-	for g: Variant in _guards:
-		if is_instance_valid(g):
-			guests.append(g)
-	for v in guests:
+	for v in _walkers():
 		if moves.call(world_to_cell(v.position).x):
 			v.shift(dx, moves)
+
+
+## Everybody walking the floor: guests, the inspector and guards out of their posts.
+func _walkers() -> Array[Visitor]:
+	var out: Array[Visitor] = visitors.duplicate()
+	if _inspector and is_instance_valid(_inspector):
+		out.append(_inspector)
+	for g: Variant in _guards:
+		if is_instance_valid(g):
+			out.append(g)
+	return out
 
 
 # --- hall selection and expansion mode ------------------------------------------
@@ -824,7 +721,7 @@ func _refresh_hall_panel() -> void:
 
 func _hall_panel_data(i: int) -> Dictionary:
 	var can_grow := false
-	for id in _hall_expansions(i):
+	for id in Halls.expansions_of(i):
 		can_grow = can_grow or upgrade_allowed(id)
 	if hall_kinds[i] == "sports":
 		return {"title": tr("SPORTS_HALL"), "size": halls[i].size, "max_size": MAX_HALL_SIZE, "sports": true,
@@ -837,7 +734,7 @@ func _hall_panel_data(i: int) -> Dictionary:
 			"desc": tr("THEME_BONUS_" + (theme if theme != "" else "none").to_upper()),
 			"locked": level if level > license_level else 0})
 	var can_expand := false
-	for id in _hall_expansions(i):
+	for id in Halls.expansions_of(i):
 		can_expand = can_expand or upgrade_allowed(id)
 	return {
 		"title": tr("HALL_N") % (i + 1), "size": halls[i].size, "max_size": MAX_HALL_SIZE, "theme": hall_themes[i],
@@ -849,7 +746,7 @@ func _hall_panel_data(i: int) -> Dictionary:
 
 ## The plot where the next hall can be built, right of the last hall.
 func _plot_rect() -> Rect2i:
-	return Rect2i(halls[-1].end.x, 0, NEW_HALL_WIDTH, H)
+	return hall_data.plot()
 
 
 ## A "for sale" plot on the ground with a sign; clicking it offers the next hall.
@@ -862,84 +759,35 @@ func _build_plot() -> void:
 	var text := tr("PLOT_SIGN") % [halls.size() + 1, Hud.money_str(upgrade_price("new_hall"))]
 	if _plot_license() > 0:
 		text = tr("PLOT_SIGN_LOCKED") % [halls.size() + 1, _plot_license()]
-	_plot = _dashed_plot(_plot_rect(), text)
-
-
-## A dark plot with a dashed gold border and a sign over it.
-func _dashed_plot(r: Rect2i, text: String) -> Node3D:
-	var plot := Node3D.new()
-	_room_root.add_child(plot)
-	var center := Vector3(r.position.x + r.size.x * 0.5, 0, r.position.y + r.size.y * 0.5)
-	var ground := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(r.size)
-	ground.mesh = pm
-	ground.material_override = _flat_mat(Color(0.12, 0.13, 0.1))
-	ground.position = center + Vector3.UP * 0.005
-	plot.add_child(ground)
-	# Dashed border.
-	var dash_mat := _flat_mat(Color(1.0, 0.85, 0.45))
-	for side in 4:
-		var horizontal := side < 2
-		var length: int = r.size.x if horizontal else r.size.y
-		for k in range(0, length, 2):
-			var dash := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			box.size = Vector3(1.0, 0.02, 0.08) if horizontal else Vector3(0.08, 0.02, 1.0)
-			dash.mesh = box
-			dash.material_override = dash_mat
-			var along := k + 0.5
-			if horizontal:
-				dash.position = Vector3(r.position.x + along, 0.01, r.position.y if side == 0 else r.end.y)
-			else:
-				dash.position = Vector3(r.position.x if side == 2 else r.end.x, 0.01, r.position.y + along)
-			plot.add_child(dash)
-	var label := Label3D.new()
-	label.text = text
-	label.modulate = Color(1.0, 0.85, 0.45)
-	label.font_size = 64
-	label.outline_size = 14
-	label.pixel_size = 0.01
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.position = center + Vector3.UP * 1.0
-	plot.add_child(label)
-	return plot
+	_plot = Props.dashed_plot(_room_root, _plot_rect(), text)
 
 
 # --- staff rooms -----------------------------------------------------------------
 
-## Where a staff room is: against the left wall of the first hall, in its slot.
 func staff_rect(type: String) -> Rect2i:
-	var slot: int = STAFF_ROOMS[type].slot
-	return Rect2i(halls[0].position.x - STAFF_SIZE.x, slot * STAFF_SIZE.y, STAFF_SIZE.x, STAFF_SIZE.y)
+	return StaffRooms.rect(type, halls[0])
 
 
-## All the staff room slots together.
 func staff_area() -> Rect2i:
-	return Rect2i(halls[0].position.x - STAFF_SIZE.x, 0, STAFF_SIZE.x, STAFF_SIZE.y * 2)
+	return StaffRooms.area(halls[0])
 
 
 func has_staff(type: String) -> bool:
 	return type in staff_rooms
 
 
-## The staff room (built or not) whose slot holds cell `c`, or "".
 func _staff_at(c: Vector2i) -> String:
-	for type: String in STAFF_ROOMS:
-		if staff_rect(type).has_point(c):
-			return type
-	return ""
+	return StaffRooms.at(c, halls[0])
 
 
-## The hall cell in front of a staff room's door (where its door guard stands).
 func _staff_door_cell(type: String) -> Vector2i:
-	return Vector2i(halls[0].position.x, STAFF_ROOMS[type].door_row)
+	return StaffRooms.door_cell(type, halls[0])
 
 
 func _staff_door_rows() -> Array[int]:
 	var rows: Array[int] = []
 	for s in staff_rooms:
-		rows.append(STAFF_ROOMS[s].door_row)
+		rows.append(StaffRooms.ROOMS[s].door_row)
 	return rows
 
 
@@ -947,26 +795,26 @@ func _staff_door_rows() -> Array[int]:
 func _build_staff_rooms() -> void:
 	_vault_loot = null
 	_vault_piles = -1
-	for type: String in STAFF_ROOMS:
+	for type: String in StaffRooms.ROOMS:
 		var r := staff_rect(type)
-		var room: Dictionary = STAFF_ROOMS[type]
+		var room: Dictionary = StaffRooms.ROOMS[type]
 		if not has_staff(type):
-			_dashed_plot(r, "%s\n%s" % [tr(room.name), Hud.money_str(room.price)])
+			Props.dashed_plot(_room_root, r, "%s\n%s" % [tr(room.name), Hud.money_str(room.price)])
 			continue
 		var floor_mi := MeshInstance3D.new()
 		var pm := PlaneMesh.new()
 		pm.size = Vector2(r.size)
 		floor_mi.mesh = pm
-		floor_mi.material_override = _flat_mat(Color(0.34, 0.35, 0.39))
+		floor_mi.material_override = Props.flat_mat(Color(0.34, 0.35, 0.39))
 		floor_mi.position = Vector3(r.position.x + r.size.x * 0.5, 0.005, r.position.y + r.size.y * 0.5)
 		_room_root.add_child(floor_mi)
 		# Outer walls; the hall's own left wall closes the room. A room in front of a
 		# built one shares that room's front wall.
 		var t := 0.3
-		var mat := _flat_mat(Color(0.17, 0.19, 0.24))
+		var mat := Props.flat_mat(Color(0.17, 0.19, 0.24))
 		var mid_x := (r.position.x - t + r.end.x) * 0.5
 		var len_x := r.size.x + t
-		var behind := _staff_in_slot(int(room.slot) - 1)
+		var behind := StaffRooms.in_slot(int(room.slot) - 1)
 		if behind == "" or not has_staff(behind):
 			_add_wall(Vector3(mid_x, 0, r.position.y - t * 0.5), Vector3(len_x, WALL_HEIGHT, t), Vector3.FORWARD, -r.position.y, mat, STAFF_UNDER)
 			_wall_meshes[-1]["staff"] = type
@@ -979,15 +827,15 @@ func _build_staff_rooms() -> void:
 			"security":
 				# The desk with the monitors against the back wall, a couch for breaks.
 				var desk := Placeable.new()
-				desk.main = self
 				_room_root.add_child(desk)
 				desk.build("security_desk")
 				desk.set_placement(Vector2i(r.position.x + 1, r.position.y), 0)
 				_spawn_asset("Couch_05", Vector3(r.position.x + 0.8, 0, r.position.y + 4.2), PI * 0.5, _room_root)
 			"vault":
-				_furnish_vault(r)
+				_vault_loot = Props.vault(_room_root, r)
+				_update_vault_loot()
 		var door_row: int = room.door_row
-		_staff_doorway(r.end.x, door_row, door_row + 1)
+		Props.staff_door(_room_root, r.end.x, door_row, door_row + 1)
 		var light := OmniLight3D.new()
 		light.position = Vector3(r.position.x + r.size.x * 0.5, 2.6, r.position.y + r.size.y * 0.5)
 		light.light_color = Color(1.0, 0.85, 0.6) if type == "vault" else Color(0.8, 0.9, 1.0)
@@ -996,87 +844,14 @@ func _build_staff_rooms() -> void:
 		_room_root.add_child(light)
 
 
-func _staff_in_slot(slot: int) -> String:
-	for type: String in STAFF_ROOMS:
-		if STAFF_ROOMS[type].slot == slot:
-			return type
-	return ""
-
-
-## The vault: a round vault door in the outer wall, two safes against the back wall,
-## a table of cash, and piles of cash and gold that grow with the casino's money.
-func _furnish_vault(r: Rect2i) -> void:
-	var vault_door := GameModels.build("vault_door")
-	vault_door.position = Vector3(r.position.x + 0.05, 0, r.position.y + 3.6)
-	vault_door.rotation.y = PI * 0.5  # facing into the room (+x)
-	_room_root.add_child(vault_door)
-	for x in [1.1, 2.2]:
-		_spawn_asset("SafeBox_01", Vector3(r.position.x + x, 0, r.position.y + 0.6), 0.0, _room_root)
-	var table_at := Vector3(r.position.x + 3.6, 0, r.position.y + 1.2)
-	_spawn_asset("Table_01", table_at, 0.0, _room_root)
-	var top := table_at + Vector3(0, 0.852, 0)
-	for item: Array in [["Cash_10", Vector3(-0.22, 0, -0.15), 0.3], ["Cash_10", Vector3(0.2, 0, -0.18), -0.2],
-			["Cash_11", Vector3(0.0, 0, 0.2), 0.0], ["Gold_Ingot_02", Vector3(0.25, 0, 0.22), 0.8]]:
-		var n := _spawn_asset(item[0], top + (item[1] as Vector3), item[2], _room_root)
-		n.scale = Vector3.ONE * 1.6
-	_vault_loot = Node3D.new()
-	_vault_loot.position = Vector3(r.position.x, 0, r.position.y)
-	_room_root.add_child(_vault_loot)
-	_update_vault_loot()
-
-
-## Spots for the piles in the vault, room coordinates, filled front to back.
-func _vault_spots() -> Array[Vector3]:
-	var spots: Array[Vector3] = []
-	for z in [5.2, 4.3, 3.4]:
-		for x in [1.4, 2.4, 3.4, 4.4]:
-			spots.append(Vector3(x, 0, z))
-	return spots
-
-
-## Shows one pile per doubling of the money (see VAULT_FIRST_PILE).
+## Shows a pile of cash or gold in the vault per doubling of the money.
 func _update_vault_loot() -> void:
 	if _vault_loot == null or not is_instance_valid(_vault_loot):
 		return
-	var spots := _vault_spots()
-	var piles := 0
-	if money >= VAULT_FIRST_PILE:
-		piles = mini(spots.size(), floori(log(float(money) / VAULT_FIRST_PILE) / log(2.0)) + 1)
-	if piles == _vault_piles:
-		return
-	_vault_piles = piles
-	for c in _vault_loot.get_children():
-		c.queue_free()
-	for i in piles:
-		var yaw := 0.25 * (i % 4)
-		if i % 3 == 2:
-			# Gold: a 3-2-1 pyramid of small bars.
-			for row in 3:
-				for k in 3 - row:
-					var off := Vector3((k - (2 - row) * 0.5) * 0.13, row * 0.03, 0) * LOOT_SCALE
-					var n := _spawn_asset("Gold_Ingot_02", spots[i] + Basis(Vector3.UP, yaw) * off, yaw, _vault_loot)
-					n.scale = Vector3.ONE * LOOT_SCALE
-		else:
-			for k in 3:  # a stack of cash bundles
-				var n := _spawn_asset("Cash_10", spots[i] + Vector3(0, k * 0.13 * LOOT_SCALE, 0), yaw + k * 0.15, _vault_loot)
-				n.scale = Vector3.ONE * LOOT_SCALE
-
-
-## The door between the first hall (x >= `x`) and the staff room, rows z0..z1: a
-## gold casino door (GameModels "staff_door") and a guard standing in front of it.
-## He is only for show (cheaters are caught by the guard posts and the cameras);
-## his cell is solid so guests walk around him (see _build_grid()).
-func _staff_doorway(x: float, z0: int, z1: int) -> void:
-	var mid := (z0 + z1) * 0.5
-	var door := GameModels.build("staff_door")
-	door.position = Vector3(x - 0.15, 0, mid)  # in the middle of the wall
-	door.rotation.y = PI * 0.5  # its front towards the hall (+x)
-	_room_root.add_child(door)
-	var guard := (load(Catalog.CHAR_DIR + "18_Security.glb") as PackedScene).instantiate() as Node3D
-	guard.position = Vector3(x + 0.45, 0, mid)
-	guard.rotation.y = PI * 0.5
-	_room_root.add_child(guard)
-	CharUtil.play(CharUtil.get_player(guard), "_Security_Idle_1", 0.0, true, true)
+	var piles := StaffRooms.vault_piles(money)
+	if piles != _vault_piles:
+		_vault_piles = piles
+		Props.vault_loot(_vault_loot, piles)
 
 
 ## Frees the spot in front of a staff room's door: an object standing there, or one
@@ -1118,18 +893,18 @@ func _select_staff(type: String) -> void:
 
 
 func _staff_panel_data(type: String) -> Dictionary:
-	var room: Dictionary = STAFF_ROOMS[type]
+	var room: Dictionary = StaffRooms.ROOMS[type]
 	var built := has_staff(type)
 	var line: String = (tr("STAFF_BUILT") if built else tr("STAFF_UPKEEP")) % room.upkeep
 	if built and room.upkeep == 0:
 		line = tr("STAFF_BUILT_FREE")
-	return {"plot": true, "title": tr(room.name), "size": STAFF_SIZE, "max_size": STAFF_SIZE,
+	return {"plot": true, "title": tr(room.name), "size": StaffRooms.SIZE, "max_size": StaffRooms.SIZE,
 		"status": tr(room.desc) + "\n" + line,
 		"buy": tr("STAFF_BUY"), "price": room.price, "locked": 0, "can_buy": not built}
 
 
 func buy_staff_room(type: String) -> bool:
-	var room: Dictionary = STAFF_ROOMS[type]
+	var room: Dictionary = StaffRooms.ROOMS[type]
 	if has_staff(type):
 		return false
 	# The door needs the spot in front of it free (no object, no seat's standing spot).
@@ -1187,7 +962,7 @@ func _update_hall_highlight() -> void:
 	if _hall_highlight == null:
 		_hall_highlight = MeshInstance3D.new()
 		_hall_highlight.mesh = PlaneMesh.new()
-		_hall_highlight.material_override = _flat_mat(Color(1.0, 0.8, 0.3, 0.16), true)
+		_hall_highlight.material_override = Props.flat_mat(Color(1.0, 0.8, 0.3, 0.16), true)
 		add_child(_hall_highlight)
 	_hall_highlight.visible = _selected_hall >= 0 or _staff_selected != ""
 	if _hall_highlight.visible:
@@ -1238,7 +1013,7 @@ func _start_expand_mode(mode: String) -> void:
 
 ## The upgrades the expansion mode offers right now.
 func _expand_candidates() -> Array[String]:
-	return _hall_expansions(_selected_hall)
+	return Halls.expansions_of(_selected_hall)
 
 
 ## Cells to tint for the expansion mode: every offered strip faintly, the one
@@ -1248,14 +1023,14 @@ func _expand_cursor(c: Variant, shown: Array) -> void:
 	var hover_rect := Rect2i()
 	# A strip may lie over a neighbouring hall: that hall moves aside when it is bought.
 	for id in _expand_candidates():
-		var area := _added_area(id)
+		var area := hall_data.added(id)
 		if c != null and area.has_point(c) and _floor.get(c, -1) != _selected_hall:
 			_expand_hover = id
 			hover_rect = area
 	for id in _expand_candidates():
 		if id == _expand_hover:
 			continue
-		var area := _added_area(id)
+		var area := hall_data.added(id)
 		for x in range(area.position.x, area.end.x):
 			for z in range(area.position.y, area.end.y):
 				if _floor.get(Vector2i(x, z), -1) != _selected_hall:
@@ -1268,7 +1043,7 @@ func _expand_cursor(c: Variant, shown: Array) -> void:
 		var text := "+%d m²  %s" % [hover_rect.size.x * hover_rect.size.y, Hud.money_str(upgrade_price(_expand_hover))]
 		if not upgrade_allowed(_expand_hover):
 			text = tr("EXPAND_MAX")
-		elif _expansion_shifts(_expand_hover):
+		elif not hall_data.push(_expand_hover).is_empty():
 			text += "\n" + tr("EXPAND_SHIFTS")
 		_show_expand_label(hover_rect, text, Hud.GREEN if ok else Hud.RED)
 	else:
@@ -1370,12 +1145,12 @@ void fragment() {
 	add_child(_grid_overlay)
 
 	for c in [COLOR_OK, COLOR_BAD, COLOR_ACCESS, COLOR_SELECT, COLOR_SIGHT]:
-		_quad_mats[c] = _flat_mat(c, true)
-		var xray := _flat_mat(c, true)
+		_quad_mats[c] = Props.flat_mat(c, true)
+		var xray := Props.flat_mat(c, true)
 		xray.no_depth_test = true
 		_quad_mats_xray[c] = xray
-	_ghost_mat_ok = _flat_mat(Color(0.4, 1.0, 0.5, 0.5), true)
-	_ghost_mat_bad = _flat_mat(Color(1.0, 0.3, 0.3, 0.5), true)
+	_ghost_mat_ok = Props.flat_mat(Color(0.4, 1.0, 0.5, 0.5), true)
+	_ghost_mat_bad = Props.flat_mat(Color(1.0, 0.3, 0.3, 0.5), true)
 
 
 func _place_starter() -> void:
@@ -1394,13 +1169,6 @@ func cell_center(c: Vector2i) -> Vector3:
 
 func world_to_cell(p: Vector3) -> Vector2i:
 	return Vector2i(floori(p.x), floori(p.z))
-
-
-func _is_buildable(c: Vector2i) -> bool:
-	if not _floor.has(c) or _keep_clear.has(c):
-		return false
-	# Keep the entrance clear.
-	return not (c.x in door_x and c.y >= H - 2)
 
 
 func _door_inside() -> Vector2i:
@@ -1423,7 +1191,7 @@ func find_path(from: Vector3, to_cell: Vector2i) -> PackedVector3Array:
 	if _astar.is_point_solid(fc):
 		fc = _nearest_open(fc)
 	var pts := PackedVector3Array()
-	if _astar.is_point_solid(to_cell) or not _astar.is_in_boundsv(to_cell):
+	if not _astar.is_in_boundsv(to_cell) or _astar.is_point_solid(to_cell):
 		return pts
 	var ids := _astar.get_id_path(fc, to_cell)
 	for i in range(1, ids.size()):
@@ -1453,25 +1221,23 @@ func random_free_cell() -> Vector2i:
 
 # --- building ----------------------------------------------------------------
 
+## Whether item `item_id` can stand at anchor `a` turned by `r` (see placement_problem).
 ## `ignore_guests_in`: cells where standing guests don't block placement.
 func can_place(item_id: String, a: Vector2i, r: int, ignore_guests_in: Array = []) -> bool:
+	return placement_problem(item_id, a, r, ignore_guests_in) == ""
+
+
+## Why an item can't stand there (a FloorPlan reason, or "path" when a seat would be
+## cut off from the door), or "" if it can.
+func placement_problem(item_id: String, a: Vector2i, r: int, ignore_guests_in: Array = []) -> String:
 	var d: Dictionary = Catalog.ITEMS[item_id]
 	var fp := Placeable.footprint(d, a, r)
-	for c: Vector2i in fp.cells:
-		if not _is_buildable(c) or _occupied.has(c) or _reserved.has(c) \
-				or (_visitor_in(c) and c not in ignore_guests_in):
-			return false
-	for c: Vector2i in fp.access:
-		if not _is_buildable(c) or _occupied.has(c) or c in fp.cells:
-			return false
-	if d.get("wall", false) and not _against_wall(d, a, r):
-		return false
-	if not _hall_kind_ok(d, fp.cells):
-		return false
+	var problem := plan.check(d, fp, r, hall_kinds, _guest_cells(), ignore_guests_in)
+	if problem != "":
+		return problem
 	# Every seat (existing and new) must stay reachable from the door.
 	for c: Vector2i in fp.cells:
 		_astar.set_point_solid(c, true)
-	var ok := true
 	var targets: Array[Vector2i] = fp.access.duplicate()
 	targets.append(Vector2i(door_x[0], H + 1))
 	for o in objects:
@@ -1479,33 +1245,19 @@ func can_place(item_id: String, a: Vector2i, r: int, ignore_guests_in: Array = [
 			targets.append(s.access)
 	for t in targets:
 		if _astar.get_id_path(_door_inside(), t).is_empty():
-			ok = false
+			problem = "path"
 			break
 	for c: Vector2i in fp.cells:
 		_astar.set_point_solid(c, false)
-	return ok
+	return problem
 
 
-## Wall items (restroom doors) need an outer wall right behind every cell, not the
-## front wall with the street door (it is lowered to show the halls).
-func _against_wall(d: Dictionary, a: Vector2i, r: int) -> bool:
-	var b := Basis(Vector3.UP, r * PI * 0.5) * Vector3(0, 0, -1)
-	var behind := Vector2i(roundi(b.x), roundi(b.z))
-	var cells: Array = Placeable.footprint(d, a, r).cells
-	for c: Vector2i in cells:
-		# Only the back row: deeper items have their own cells behind the front ones.
-		if (c + behind) in cells:
-			continue
-		if _floor.has(c + behind) or (c + behind).y >= H:
-			return false
-	return true
-
-
-func _visitor_in(c: Vector2i) -> bool:
-	for v in visitors:
-		if world_to_cell(v.position) == c:
-			return true
-	return false
+## The cells people stand on: guests, the inspector, guards.
+func _guest_cells() -> Dictionary:
+	var cells := {}
+	for v in _walkers():
+		cells[world_to_cell(v.position)] = true
+	return cells
 
 
 func place_object(item_id: String, a: Vector2i, r: int, pay := true, removable := true) -> Placeable:
@@ -1558,23 +1310,17 @@ func _detach(obj: Placeable) -> void:
 ## Marks the object's cells as taken and its seats' access cells as reserved.
 ## Without `update_grid` pathfinding is left for a full rebuild (_build_halls()).
 func _occupy(obj: Placeable, update_grid := true) -> void:
-	for c in obj.cells:
-		_occupied[c] = obj
-		if update_grid:
+	plan.occupy(obj, obj.cells, obj.seats.map(func(st: Dictionary) -> Vector2i: return st.access))
+	if update_grid:
+		for c in obj.cells:
 			_astar.set_point_solid(c, true)
-	for s in obj.seats:
-		_reserved[s.access] = _reserved.get(s.access, 0) + 1
 
 
 func _vacate(obj: Placeable, update_grid := true) -> void:
-	for c in obj.cells:
-		_occupied.erase(c)
-		if update_grid:
+	plan.vacate(obj.cells, obj.seats.map(func(st: Dictionary) -> Vector2i: return st.access))
+	if update_grid:
+		for c in obj.cells:
 			_astar.set_point_solid(c, false)
-	for s in obj.seats:
-		_reserved[s.access] -= 1
-		if _reserved[s.access] <= 0:
-			_reserved.erase(s.access)
 
 
 ## Picks `obj` up and lets the player place it elsewhere (free of charge).
@@ -1660,9 +1406,25 @@ func _restore(m: Dictionary, a: Vector2i, r: int) -> Placeable:
 	return obj
 
 
+## What an object is apart from its node: id, place and what it has earned. The
+## same record moves it (_restore()) and, through _save_record(), saves it.
 func _picked(obj: Placeable) -> Dictionary:
 	return {"id": obj.id, "anchor": obj.anchor, "rot": obj.rot, "removable": obj.removable,
 		"profit": obj.profit, "rounds": obj.rounds, "rtp": obj.rtp, "dealer": obj.dealer}
+
+
+## A picked record as the save stores it (JSON: no Vector2i).
+static func _save_record(m: Dictionary) -> Dictionary:
+	return {"id": m.id, "x": m.anchor.x, "y": m.anchor.y, "rot": m.rot, "removable": m.removable,
+		"rtp": m.rtp, "profit": m.profit, "rounds": m.rounds, "dealer": m.dealer}
+
+
+## Back from the save; keys missing in older saves get their defaults.
+static func _from_record(o: Dictionary) -> Dictionary:
+	var rtp: float = Catalog.ITEMS[o.id].get("game", {}).get("rtp", 1.0)
+	return {"id": String(o.id), "anchor": Vector2i(int(o.x), int(o.y)), "rot": int(o.rot),
+		"removable": bool(o.get("removable", true)), "profit": int(o.get("profit", 0)), "rounds": int(o.get("rounds", 0)),
+		"rtp": float(o.get("rtp", rtp)), "dealer": int(o.get("dealer", 1))}
 
 
 # --- several objects at once ---------------------------------------------------
@@ -1734,26 +1496,18 @@ func start_group_move(grab_point: Variant = null) -> void:
 	_hud.set_mode("group", "", _group_moving.size())
 
 
-## A vector on the floor turned by quarter turns, the same way objects turn.
-func _turn(v: Vector2, steps: int) -> Vector2:
-	var w := Basis(Vector3.UP, steps * PI * 0.5) * Vector3(v.x, 0, v.y)
-	return Vector2(snappedf(w.x, 0.5), snappedf(w.z, 0.5))
-
-
 func _update_group_ghosts(cursor: Vector2, shown: Array) -> void:
-	var g := _turn(_group_grab, _group_rot)
-	var pivot := Vector2(roundi(cursor.x - g.x), roundi(cursor.y - g.y))
+	var members: Array = _group_moving.map(func(e: Dictionary) -> Dictionary: return {"id": e.m.id, "off": e.off, "rot": e.rot})
+	var layout := FloorPlan.arrange(members, cursor, _group_grab, _group_rot)
 	_group_layout.clear()
 	_group_valid = true
 	# Each ghost is checked with the ones before it standing (as they will when dropped),
 	# so one can't block another's cells or seats; they are taken off again afterwards.
 	var standing: Array[Placeable] = []
-	for e in _group_moving:
-		var r := posmod(int(e.rot) + _group_rot, 4)
-		var d: Dictionary = Catalog.ITEMS[e.m.id]
-		var rs := Placeable.rotated_size(d, r)
-		var center: Vector2 = pivot + _turn(e.off, _group_rot)
-		var a := Vector2i(roundi(center.x - rs.x * 0.5), roundi(center.y - rs.y * 0.5))
+	for i in _group_moving.size():
+		var e := _group_moving[i]
+		var a: Vector2i = layout[i][0]
+		var r: int = layout[i][1]
 		var ghost: Placeable = e.ghost
 		ghost.visible = true
 		ghost.set_placement(a, r)
@@ -1836,6 +1590,7 @@ func _toggle_move_mode() -> void:
 
 
 func _cancel_modes() -> void:
+	_hud.set_place_problem("")
 	if _ghost:
 		_ghost.queue_free()
 		_ghost = null
@@ -2259,7 +2014,7 @@ func _update_day(delta: float) -> void:
 func _end_day() -> void:
 	var upkeep := rent()
 	for s in staff_rooms:
-		upkeep += int(STAFF_ROOMS[s].upkeep)
+		upkeep += int(StaffRooms.ROOMS[s].upkeep)
 	for o in objects:
 		upkeep += int(o.def.upkeep) + DEALER_WAGE[o.dealer]
 	money -= upkeep
@@ -2329,17 +2084,11 @@ func _update_spawning(delta: float) -> void:
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0:
 		return
-	# The casino never closes: busiest in the late evening, quiet in the morning.
-	var rush := 1.0 + RUSH * cos(TAU * (hour() - RUSH_HOUR) / 24.0)
-	var flow := DayEvents.spawn_multiplier(day_event()) * (TOURNAMENT_FLOW if tournament_running() else 1.0)
+	var flow := DayEvents.spawn_multiplier(day_event()) * (Tournament.FLOW if tournament_running() else 1.0)
 	if visitors.any(func(g: Visitor) -> bool: return g.kind == "celebrity"):
 		flow *= CELEBRITY_FLOW
-	# Fewer newcomers as the games fill up: word gets around that the casino is packed.
-	var fill := visitors.size() / maxf(seat_count(), 1.0)
-	var crowd := 1.0 + maxf(fill - CROWD_FROM, 0.0) * CROWD_SLOWDOWN
-	_spawn_timer = clampf(10.23 * crowd / ((0.4 + attraction() / 25.0) * rush * flow), 1.37 / flow, 20.0 * crowd)
-	# Guests still come a bit over capacity (busy evenings, events); they wait a bit and leave.
-	if visitors.size() < capacity() + 2:
+	_spawn_timer = GuestFlow.interval(hour(), attraction(), flow, visitors.size(), seat_count())
+	if GuestFlow.room_for_one_more(visitors.size(), capacity()):
 		_spawn_visitor()
 
 
@@ -2359,71 +2108,16 @@ func _spawn_visitor(kind := "", from: Variant = null) -> Visitor:
 	return v
 
 
-## Who walks in next. High rollers come more often with reputation and VIP halls;
-## cheaters only from day 2.
+## Who walks in next (see GuestFlow.kind_weights).
 func _roll_guest_kind() -> String:
 	var vip_halls := 0
 	for i in halls.size():
 		if hall_bonus(i) == "vip":
 			vip_halls += 1
-	var weights := {
-		"tourist": 50.0, "student": 20.0, "regular": 20.0,
-		"high_roller": 2.0 + reputation / 25.0 + 6.0 * vip_halls + Rating.HIGH_ROLLERS[stars - 1],
-		"cheater": 6.0 if day >= 2 else 0.0,
-		"counter": 3.0 if day >= 3 else 0.0,
-	}
-	for k: String in weights:
-		weights[k] *= DayEvents.kind_multiplier(day_event(), k)
-	var total := 0.0
-	for k: String in weights:
-		total += weights[k]
-	var r := randf() * total
-	for k: String in weights:
-		r -= weights[k]
-		if r <= 0.0:
-			return k
-	return "tourist"
-
-
-## A security camera on a wall bracket, looking down into the hall (`yaw` turns it
-## from straight ahead, +z). Shown only while there is a security room.
-func _cctv_camera(pos: Vector3, yaw: float) -> Node3D:
-	var cam := Node3D.new()
-	cam.set_meta("cctv", true)
-	cam.position = pos
-	cam.rotation.y = yaw
-	cam.scale = Vector3.ONE * 1.6  # big enough to read from the game camera
-	_room_root.add_child(cam)
-	var dark := _flat_mat(Color(0.12, 0.12, 0.14))
-	var parts := [
-		[Vector3(0.06, 0.06, 0.16), Vector3(0, 0, 0.06), dark],  # bracket
-		[Vector3(0.16, 0.14, 0.32), Vector3(0, -0.06, 0.2), _flat_mat(Color(0.85, 0.85, 0.88))],  # body
-		[Vector3(0.1, 0.1, 0.04), Vector3(0, -0.06, 0.37), _flat_mat(Color(0.03, 0.03, 0.05))],  # lens
-	]
-	var body := Node3D.new()
-	body.rotation.x = -0.45  # tilted down
-	cam.add_child(body)
-	for p: Array in parts:
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = p[0]
-		mi.mesh = bm
-		mi.position = p[1]
-		mi.material_override = p[2]
-		body.add_child(mi)
-	var led := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.018
-	sm.height = 0.036
-	led.mesh = sm
-	led.position = Vector3(0.05, 0.02, 0.36)
-	var led_mat := _flat_mat(Color(1.0, 0.1, 0.1))
-	led_mat.emission_enabled = true
-	led_mat.emission = Color(1.0, 0.1, 0.1)
-	led_mat.emission_energy_multiplier = 3.0
-	led.material_override = led_mat
-	body.add_child(led)
-	return cam
+	var event := day_event()
+	var weights := GuestFlow.kind_weights(reputation, vip_halls, float(Rating.HIGH_ROLLERS[stars - 1]), day,
+		func(kind: String) -> float: return DayEvents.kind_multiplier(event, kind))
+	return guest_flow.pick_kind(weights)
 
 
 ## Neon signs behind wall items (restroom doors) are hidden; so is everything when
@@ -2489,7 +2183,9 @@ func _update_cursor() -> void:
 				shown.append([oc, COLOR_SELECT])
 	elif _ghost:
 		_ghost.visible = c != null
-		if c != null:
+		if c == null:
+			_hud.set_place_problem("")
+		else:
 			var d: Dictionary = Catalog.ITEMS[_build_id]
 			var rs := Placeable.rotated_size(d, _build_rot)
 			# The object's center follows the cursor (plus the grab offset) and snaps to the grid.
@@ -2500,8 +2196,12 @@ func _update_cursor() -> void:
 					center = (gp as Vector3) + (_grab_offset as Vector3)
 			var a := Vector2i(roundi(center.x - rs.x * 0.5), roundi(center.z - rs.y * 0.5))
 			_ghost.set_placement(a, _build_rot)
-			_ghost_valid = can_place(_build_id, a, _build_rot)
+			var problem := placement_problem(_build_id, a, _build_rot)
+			_ghost_valid = problem == ""
 			var ok: bool = _ghost_valid and (money >= d.price or not _moving.is_empty())
+			if problem == "" and not ok:
+				problem = "money"
+			_hud.set_place_problem(tr("PLACE_" + problem.to_upper()) if problem != "" else "")
 			_ghost.set_tint(_ghost_mat_ok if ok else _ghost_mat_bad)
 			if _build_id == "security":
 				_add_sight(_ghost.position, shown)
@@ -2526,14 +2226,14 @@ func _update_cursor() -> void:
 	_show_quads(shown)
 
 
-## The floor a guard at `at` watches (GUARD_SIGHT around his post).
+## The floor a guard at `at` watches (Security.GUARD_SIGHT around his post).
 func _add_sight(at: Vector3, shown: Array) -> void:
-	var r := ceili(GUARD_SIGHT)
+	var r := ceili(Security.GUARD_SIGHT)
 	var c0 := world_to_cell(at)
 	for dx in range(-r, r + 1):
 		for dz in range(-r, r + 1):
 			var c := c0 + Vector2i(dx, dz)
-			if _floor.has(c) and cell_center(c).distance_to(Vector3(at.x, 0, at.z)) <= GUARD_SIGHT:
+			if _floor.has(c) and cell_center(c).distance_to(Vector3(at.x, 0, at.z)) <= Security.GUARD_SIGHT:
 				shown.append([c, COLOR_SIGHT])
 
 
@@ -2559,14 +2259,11 @@ func _show_quads(list: Array) -> void:
 # --- economy & guests --------------------------------------------------------
 
 func attraction() -> int:
-	var a := 5.0 + (reputation - 50.0) / 5.0 + float(Rating.ATTRACTION[stars - 1])
-	if not live_match().is_empty():
-		a += SPORTS_LIVE_ATTRACT
-	elif not open_match().is_empty():
-		a += SPORTS_LIVE_ATTRACT / 2
+	var items := 0
 	for o in objects:
-		a += float(o.def.attract)
-	return maxi(1, roundi(a))
+		items += int(o.def.attract)
+	return GuestFlow.attraction(reputation, int(Rating.ATTRACTION[stars - 1]), items, live_match() != null,
+		open_match() != null, SPORTS_LIVE_ATTRACT)
 
 
 ## Seats at games (ATMs don't count).
@@ -2587,7 +2284,7 @@ func capacity() -> int:
 		for o in objects:
 			if o.def.has("game") and o.def.game.type == "watch":
 				fans += o.seats.size()
-	return 1 + roundi(seat_count() * 1.25) + fans
+	return GuestFlow.capacity(seat_count(), fans)
 
 
 func min_bet() -> int:
@@ -2614,7 +2311,7 @@ func pick_seat(v: Visitor, kind: String, avoid: Placeable) -> Dictionary:
 		# A table without a dealer is closed.
 		if o.def.has("dealer") and o.dealer == 0:
 			continue
-		if g.type == "sports" and (open_match().is_empty() or v.kind in ["cheater", "counter"] or v.sports_bet != null):
+		if g.type == "sports" and (open_match() == null or v.kind in ["cheater", "counter"] or v.sports_bet != null):
 			continue
 		if v.kind == "fan" and g.type != "sports":
 			continue
@@ -2679,7 +2376,7 @@ func _seat_preference(v: Visitor, o: Placeable, bonus: String) -> float:
 	if bonus == "retro":
 		w *= 1.5
 	if g.type == "cards" and tournament_running():
-		w *= TOURNAMENT_PULL
+		w *= Tournament.PULL
 	return w
 
 
@@ -2729,11 +2426,11 @@ func change_reputation(delta: float) -> void:
 func try_catch_cheater(v: Visitor, obj: Placeable) -> bool:
 	var seen := 0
 	for o in objects:
-		if o.id == "security" and not o.has_meta("guard_out") and o.position.distance_to(obj.position) <= GUARD_SIGHT:
+		if o.id == "security" and not o.has_meta("guard_out") and Security.sees(o.position, obj.position):
 			seen += 1
-	var on_spot := randf() < minf(0.6, GUARD_CATCH * seen) or (obj.dealer == 2 and randf() < DEALER_PRO_CATCH)
-	var on_camera := not on_spot and has_staff("security") and randf() < CAMERA_CATCH
-	if not on_spot and not on_camera:
+	var caught := security.catch_roll(seen, obj.dealer == 2, has_staff("security"))
+	var on_camera := caught == "camera"
+	if caught == "":
 		return false
 	# Security takes all of the cheater's chips: the winnings and the rest of the stake.
 	var taken := v.wallet
@@ -2956,7 +2653,8 @@ func _refresh_info() -> void:
 	lines.append(tr("HUD_UPKEEP") % d.upkeep)
 	if d.has("dealer"):
 		var level: int = _moving.dealer if carrying else _selected.dealer
-		lines.append(tr("INFO_DEALER_" + ["NONE", "NOVICE", "PRO"][level]) % Hud.money_str(DEALER_WAGE[level]))
+		var dealer_line := tr("INFO_DEALER_" + ["NONE", "NOVICE", "PRO"][level])
+		lines.append(dealer_line % Hud.money_str(DEALER_WAGE[level]) if level > 0 else dealer_line)
 	_hud.set_info_dealer(_selected.dealer if not carrying and d.has("dealer") else -1)
 	var sell_price: int = d.price / 2 if not carrying and _selected.removable else -1
 	var rtp := -1.0
@@ -2967,7 +2665,7 @@ func _refresh_info() -> void:
 		elif _selected.rigging() > 0.0 and d.game.type != "sports":
 			lines.append(tr("INFO_RIGGED"))
 	if not carrying and d.has("game") and d.game.type == "sports":
-		lines.append_array(_match_lines(_selected.rtp))
+		lines.append_array(sportsbook.info_lines(_selected.rtp))
 	if not carrying and d.has("game") and d.game.type == "cards":
 		var reason := _tournament_block()
 		_hud.set_info_tournament(tr("HUD_TOURNAMENT_BOOK") if reason == "" else reason, reason == "")
@@ -3002,32 +2700,35 @@ func _date_text() -> String:
 func _save_data() -> Dictionary:
 	var objs := []
 	for o in objects:
-		objs.append({"id": o.id, "x": o.anchor.x, "y": o.anchor.y, "rot": o.rot, "removable": o.removable,
-			"rtp": o.rtp, "profit": o.profit, "rounds": o.rounds, "dealer": o.dealer})
+		objs.append(_save_record(_picked(o)))
 	# Objects carried in move mode go back to where they were picked up.
 	for e in _group_moving:
-		var m: Dictionary = e.m
-		objs.append({"id": m.id, "x": m.anchor.x, "y": m.anchor.y, "rot": m.rot, "removable": m.removable,
-			"rtp": m.rtp, "profit": m.profit, "rounds": m.rounds, "dealer": m.dealer})
+		objs.append(_save_record(e.m))
 	if not _moving.is_empty():
-		objs.append({"id": _moving.id, "x": _moving.anchor.x, "y": _moving.anchor.y, "rot": _moving.rot,
-			"removable": _moving.removable, "rtp": _moving.rtp, "profit": _moving.profit, "rounds": _moving.rounds,
-			"dealer": _moving.dealer})
-	var hall_rects := []
-	for r in halls:
-		hall_rects.append([r.position.x, r.position.y, r.size.x, r.size.y])
-	return {"money": money, "reputation": reputation, "day": day, "day_time": day_time,
+		objs.append(_save_record(_moving))
+	var d := {"money": money, "reputation": reputation, "day": day, "day_time": day_time,
 		"today": today, "week": week, "rep_at_week_start": _rep_at_week_start,
 		"week_events": week_events, "inspection_days": inspection_days, "inspector_at": _inspector_at,
 		# A tournament that is on starts over after loading.
-		"tournament_week": _tournament_week, "tournament_at": hour() if tournament_running() else _tournament_at,
-		"license": license_level, "day_profits": _day_profits, "tournaments_held": tournaments_held, "stars": stars,
+		"tournament_week": tournament.week, "tournament_at": hour() if tournament.running() else tournament.at,
+		"license": license_level, "day_profits": _day_profits, "tournaments_held": tournament.held, "stars": stars,
 		"history": history, "records": records,
-		"halls": hall_rects, "hall_themes": hall_themes, "hall_kinds": hall_kinds, "staff_rooms": staff_rooms, "expansions": expansions,
-		"door_x": door_x[0], "objects": objs}
+		"staff_rooms": staff_rooms, "door_x": door_x[0], "objects": objs}
+	d.merge(hall_data.to_save())
+	return d
 
 
+## Replaces the game with a save. It starts from an empty casino: whatever stands or
+## walks in it now goes first, so loading never doubles anything.
 func _load_game(d: Dictionary) -> void:
+	_cancel_modes()
+	for v in _walkers():
+		v.queue_free()
+	visitors.clear()
+	_guards.clear()
+	_inspector = null
+	for o in objects.duplicate():
+		_detach(o)
 	money = int(d.money)
 	reputation = float(d.reputation)
 	day = int(d.day)
@@ -3043,12 +2744,12 @@ func _load_game(d: Dictionary) -> void:
 	for i: float in d.inspection_days:
 		inspection_days.append(int(i))
 	_inspector_at = float(d.inspector_at)
-	_tournament_week = int(d.get("tournament_week", 0))
-	_tournament_at = float(d.get("tournament_at", -1.0))
+	tournament.week = int(d.get("tournament_week", 0))
+	tournament.at = float(d.get("tournament_at", -1.0))
 	_day_profits.clear()
 	for p: float in d.get("day_profits", []):
 		_day_profits.append(int(p))
-	tournaments_held = int(d.get("tournaments_held", 0))
+	tournament.held = int(d.get("tournaments_held", 0))
 	stars = int(d.get("stars", 1))
 	history.clear()
 	for h: Dictionary in d.get("history", []):
@@ -3056,17 +2757,10 @@ func _load_game(d: Dictionary) -> void:
 	for k: String in d.get("records", {}):
 		records[k] = d.records[k]
 	_hud.set_history(history, records)
-	halls.clear()
-	for r: Array in d.halls:
-		halls.append(Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])))
-	hall_themes.assign(d.hall_themes)
-	hall_kinds.clear()
-	var kinds: Array = (d.get("hall_kinds", []) as Array).duplicate()
-	for i in halls.size():
-		hall_kinds.append(String(kinds[i]) if i < kinds.size() else "")
+	hall_data.from_save(d, THEME_STYLE.keys())
 	staff_rooms.clear()
 	for s: String in (d.get("staff_rooms", ["vault"]) as Array).duplicate():
-		if STAFF_ROOMS.has(s):
+		if StaffRooms.ROOMS.has(s):
 			staff_rooms.append(s)
 	# A security room bought as a shop item in an early build becomes the staff room.
 	for o: Dictionary in d.objects:
@@ -3074,7 +2768,6 @@ func _load_game(d: Dictionary) -> void:
 			staff_rooms.append("security")
 	_theme_active.clear()
 	_theme_active.resize(halls.size())
-	expansions = int(d.expansions)
 	var door_dx := int(d.get("door_x", door_x[0])) - door_x[0]
 	for k in door_x.size():
 		door_x[k] += door_dx
@@ -3087,14 +2780,11 @@ func _load_game(d: Dictionary) -> void:
 			continue
 		# Restrooms from older saves may stand in the middle of a hall: refunded instead.
 		var item: Dictionary = Catalog.ITEMS[o.id]
-		if item.get("wall", false) and not _against_wall(item, Vector2i(int(o.x), int(o.y)), int(o.rot)):
+		if item.get("wall", false) and not plan.against_wall(Placeable.footprint(item, Vector2i(int(o.x), int(o.y)), int(o.rot)).cells, int(o.rot)):
 			money += int(item.price)
 			continue
-		var obj := place_object(o.id, Vector2i(int(o.x), int(o.y)), int(o.rot), false, bool(o.removable))
-		obj.rtp = float(o.rtp)
-		obj.profit = int(o.profit)
-		obj.rounds = int(o.rounds)
-		obj.set_dealer(int(o.get("dealer", 1)))
+		var m := _from_record(o)
+		_restore(m, m.anchor, m.rot)
 	_loading = false
 	# Saves from before staff rooms get the vault too (see _clear_staff_door()).
 	if not d.has("staff_rooms"):
@@ -3222,7 +2912,7 @@ func _goal_value(kind: String) -> int:
 		"theme":
 			return _theme_active.count(true)
 		"tournament":
-			return tournaments_held
+			return tournament.held
 	return 0
 
 
@@ -3282,13 +2972,11 @@ func on_guest_round(v: Visitor, obj: Placeable) -> void:
 		_hud.update_decision(v.decision_id, _counter_text(v, obj))
 		return
 	if v.kind == "counter" and not v.spotted and obj.def.game.type == "cards":
-		if randf() < COUNTER_SPOT[obj.dealer]:
+		if security.counter_noticed(obj.dealer):
 			v.mark_counter()
 			_ask_about_counter(v, obj, "DEC_COUNTER_TITLE")
 		return
-	var first := WINNER_ASK_RICH if v.is_rich() else WINNER_ASK
-	var next := first if v.kept_net == 0 else v.kept_net + (COUNTER_REASK if v.spotted else first / 2)
-	if _counter_net(v) >= next:
+	if _counter_net(v) >= Security.ask_at(v.is_rich(), v.kept_net, v.spotted):
 		_ask_about_counter(v, obj, "DEC_COUNTER_AGAIN" if v.spotted else "DEC_WINNER_TITLE")
 
 
@@ -3313,9 +3001,9 @@ func _ask_about_counter(v: Visitor, obj: Placeable, title: String) -> void:
 	var bet: float = (g.bet[0] + g.bet[1]) * 0.5 * bet_multiplier(obj)
 	var hint: String
 	if v.spotted:
-		hint = tr("DEC_COUNTER_HINT") % [str(roundi(COUNTER_KICK_REP)), Hud.money_str(roundi(bet * (Placeable.COUNTER_RTP - 1.0)))]
+		hint = tr("DEC_COUNTER_HINT") % [str(roundi(Security.KICK_REP)), Hud.money_str(roundi(bet * (Placeable.COUNTER_RTP - 1.0)))]
 	else:
-		hint = tr("DEC_WINNER_HINT") % [str(roundi(COUNTER_KICK_REP)), Hud.money_str(maxi(1, roundi(bet * (1.0 - obj.rtp))))]
+		hint = tr("DEC_WINNER_HINT") % [str(roundi(Security.KICK_REP)), Hud.money_str(maxi(1, roundi(bet * (1.0 - obj.rtp))))]
 	_hud.show_decision(id, Color(1.0, 0.6, 0.25), "item:" + obj.id, tr(title), _counter_text(v, obj), hint,
 		tr("DEC_KICK"), tr("DEC_KEEP"))
 
@@ -3335,10 +3023,10 @@ func _on_counter_decision(id: int, kick: bool) -> void:
 		_hud.notify("counter", Color(1.0, 0.6, 0.25), "item:card_table", tr("EVT_COUNTER_GONE_TITLE"),
 			tr("EVT_COUNTER_GONE") % Hud.money_str(maxi(_counter_net(guest), 0)))
 		return
-	change_reputation(-COUNTER_KICK_REP)
+	change_reputation(-Security.KICK_REP)
 	float_text(guest.global_position + Vector3.UP * 2.3, tr("FLOAT_ASKED_OUT"), Color(1.0, 0.6, 0.25), 36)
 	_hud.notify("counter", Color(1.0, 0.6, 0.25), "item:card_table", tr("EVT_COUNTER_KICKED_TITLE"),
-		tr("EVT_COUNTER_KICKED") % Hud.money_str(maxi(_counter_net(guest), 0)), tr("EVT_REP_DOWN") % str(roundi(COUNTER_KICK_REP)))
+		tr("EVT_COUNTER_KICKED") % Hud.money_str(maxi(_counter_net(guest), 0)), tr("EVT_REP_DOWN") % str(roundi(Security.KICK_REP)))
 	_send_guard(guest)
 
 
@@ -3388,17 +3076,6 @@ func _hall_style(i: int) -> Dictionary:
 	return SPORTS_STYLE if hall_kinds[i] == "sports" else THEME_STYLE[hall_themes[i]]
 
 
-## Sportsbook items only in the sportsbook; casino games never there.
-func _hall_kind_ok(d: Dictionary, cells: Array) -> bool:
-	var sports_only: bool = d.get("sports_only", false)
-	var casino_game: bool = not sports_only and d.has("game") and d.game.has("bet")
-	for c: Vector2i in cells:
-		var in_sports := hall_kinds[_floor[c]] == "sports"
-		if (sports_only and not in_sports) or (casino_game and in_sports):
-			return false
-	return true
-
-
 func in_sports_hall(pos: Vector3) -> bool:
 	var c := world_to_cell(pos)
 	return _floor.has(c) and hall_kinds[_floor[c]] == "sports"
@@ -3411,155 +3088,6 @@ func sports_spot() -> Vector2i:
 		if hall_kinds[_floor[c]] == "sports" and not _occupied.has(c) and not _reserved.has(c) and not _keep_clear.has(c):
 			cells.append(c)
 	return cells.pick_random() if not cells.is_empty() else random_free_cell()
-
-
-## Today's three matches between random teams; a sportsbook opened during the day
-## gets only those not started yet.
-func _plan_matches() -> void:
-	_matches.clear()
-	if not has_sports_hall():
-		return
-	var teams: Array = SPORTS_TEAMS.duplicate()
-	teams.shuffle()
-	for k in MATCH_HOURS.size():
-		var start: float = MATCH_HOURS[k]
-		if start <= hour():
-			continue
-		var home := randf_range(0.6, 1.6)
-		var away := randf_range(0.6, 1.6)
-		var lam: Array[float] = [clampf(1.45 * home / away, 0.3, 3.5), clampf(1.15 * away / home, 0.25, 3.0)]
-		_matches.append({"home": teams[k * 2], "away": teams[k * 2 + 1], "start": start, "lam": lam,
-			"p": _match_chances(lam), "state": "open", "goals": [0, 0], "min": 0.0,
-			"staked": [0, 0, 0], "liab": [0, 0, 0], "bets": [], "fans": -1, "next_fan": 0.0})
-
-
-## Chances of a home win, a draw and an away win when each side scores goals
-## (Poisson) at its rate.
-static func _match_chances(lam: Array[float]) -> Array[float]:
-	var home: Array[float] = []
-	var away: Array[float] = []
-	var fact := 1.0
-	for g in 10:
-		if g > 0:
-			fact *= g
-		home.append(exp(-lam[0]) * pow(lam[0], g) / fact)
-		away.append(exp(-lam[1]) * pow(lam[1], g) / fact)
-	var p: Array[float] = [0.0, 0.0, 0.0]
-	for i in 10:
-		for j in 10:
-			p[0 if i > j else 1 if i == j else 2] += home[i] * away[j]
-	var total := p[0] + p[1] + p[2]
-	return [p[0] / total, p[1] / total, p[2] / total]
-
-
-## Odds for the three outcomes: the fair ones times the counter's payout rate.
-func match_odds(m: Dictionary, rtp: float) -> Array[float]:
-	var out: Array[float] = []
-	for i in 3:
-		out.append(maxf(1.05, snappedf(rtp / float(m.p[i]), 0.05)))
-	return out
-
-
-## The match guests can bet on now: the next one whose betting window is open.
-func open_match() -> Dictionary:
-	for m in _matches:
-		if m.state == "open" and hour() >= float(m.start) - BETTING_OPENS:
-			return m
-	return {}
-
-
-func live_match() -> Dictionary:
-	for m in _matches:
-		if m.state == "live":
-			return m
-	return {}
-
-
-func _pick_name(m: Dictionary, pick: int) -> String:
-	return [m.home, tr("OUTCOME_DRAW"), m.away][pick]
-
-
-## A guest at the counter bets part of his money on the open match; he leans to the
-## favourite. The stake goes to the casino now, a win is paid after the match.
-func place_sports_bet(v: Visitor, counter: Placeable) -> bool:
-	var m := open_match()
-	if m.is_empty():
-		return false
-	var g: Dictionary = counter.def.game
-	var stake := clampi(roundi(v.wallet * randf_range(0.15, 0.4)), int(g.bet[0]), int(g.bet[1]))
-	if v.is_rich():
-		stake = maxi(stake, int(g.bet[1]) / 2)
-	stake = mini(stake, v.wallet)
-	if stake < int(g.bet[0]):
-		return false
-	var odds := match_odds(m, counter.rtp)
-	var w: Array[float] = [pow(m.p[0], 0.7), pow(m.p[1], 0.7) * 0.8, pow(m.p[2], 0.7)]
-	var r := randf() * (w[0] + w[1] + w[2])
-	var pick := 0 if r < w[0] else 1 if r < w[0] + w[1] else 2
-	v.wallet -= stake
-	v.spent_total += stake
-	v.sports_bet = m
-	money += stake
-	today.bets += stake
-	counter.profit += stake
-	counter.rounds += 1
-	m.staked[pick] += stake
-	m.liab[pick] += roundi(stake * odds[pick])
-	m.bets.append({"v": v, "pick": pick, "stake": stake, "odds": odds[pick], "counter": counter})
-	float_text(counter.position + Vector3.UP * 2.9, "+" + Hud.money_str(stake), Hud.GREEN, 34)
-	float_text(v.global_position + Vector3.UP * 2.1, "%s ×%.2f" % [_pick_name(m, pick), odds[pick]], Hud.GOLD, 28)
-	return true
-
-
-func _update_matches() -> void:
-	if _matches.is_empty():
-		return
-	var h := hour()
-	for m in _matches:
-		match m.state:
-			"open":
-				_send_fans(m, h)
-				if h >= float(m.start):
-					m.state = "live"
-					_hud.notify("match", Hud.GOLD, "item:bet_counter", tr("EVT_MATCH_START_TITLE"),
-						"%s – %s" % [m.home, m.away], tr("EVT_MATCH_STAKED") % Hud.money_str(_sum(m.staked)), 4.0)
-			"live":
-				var minute := clampf((h - float(m.start)) / MATCH_LENGTH * 90.0, 0.0, 90.0)
-				var step := minute - float(m.min)
-				if step > 0.0:
-					for side in 2:
-						if randf() < float(m.lam[side]) * step / 90.0:
-							_goal(m, side)
-					m.min = minute
-				if minute >= 90.0:
-					_finish_match(m)
-	_update_sports_screen()
-
-
-static func _sum(a: Array) -> int:
-	var s := 0
-	for x in a:
-		s += int(x)
-	return s
-
-
-## Fans come for a match through its betting window, one by one, as long as there
-## is a counter to bet at.
-func _send_fans(m: Dictionary, h: float) -> void:
-	var window_start := float(m.start) - BETTING_OPENS
-	if h < window_start:
-		return
-	if int(m.fans) < 0:
-		var sofa_seats := 0
-		for o in objects:
-			if o.def.has("game") and o.def.game.type == "watch":
-				sofa_seats += o.seats.size()
-		m.fans = mini(12, randi_range(MATCH_FANS.x, MATCH_FANS.y) + sofa_seats / 2)
-		m.next_fan = maxf(h, window_start) + randf_range(0.1, 0.4)
-	if int(m.fans) > 0 and h >= float(m.next_fan) and _has_bet_counter():
-		_spawn_visitor("fan")
-		m.fans -= 1
-		m.next_fan = h + (float(m.start) - FANS_UNTIL - h) / maxf(1.0, float(m.fans) + 1.0)
 
 
 ## A new sportsbook comes with its betting counter (not for sale, like the casino's
@@ -3576,6 +3104,131 @@ func _place_sports_counter(r: Rect2i) -> void:
 			return
 
 
+func _setup_sportsbook() -> void:
+	sportsbook.match_started.connect(_on_match_started)
+	sportsbook.goal_scored.connect(_on_goal)
+	sportsbook.match_finished.connect(_on_match_finished)
+	sportsbook.fan_due.connect(func(_m: Sportsbook.Match) -> void: _spawn_visitor("fan"))
+
+
+## Today's matches, if there is a sportsbook (those not started yet).
+func _plan_matches() -> void:
+	if has_sports_hall():
+		sportsbook.plan(hour())
+	else:
+		sportsbook.clear()
+
+
+func open_match() -> Sportsbook.Match:
+	return sportsbook.open_match(hour())
+
+
+func live_match() -> Sportsbook.Match:
+	return sportsbook.live_match()
+
+
+## A guest at the counter bets part of his money on the open match. The stake goes
+## to the casino now; a win is paid after the match (_on_match_finished).
+func place_sports_bet(v: Visitor, counter: Placeable) -> bool:
+	var m := open_match()
+	if m == null:
+		return false
+	var stake := sportsbook.stake_for(v.wallet, v.is_rich(), counter.def.game.bet)
+	if stake == 0:
+		return false
+	var bet := sportsbook.take_bet(m, v, counter, sportsbook.choose_pick(m), stake, counter.rtp)
+	v.wallet -= stake
+	v.spent_total += stake
+	v.sports_bet = m
+	money += stake
+	today.bets += stake
+	counter.profit += stake
+	counter.rounds += 1
+	float_text(counter.position + Vector3.UP * 2.9, "+" + Hud.money_str(stake), Hud.GREEN, 34)
+	float_text(v.global_position + Vector3.UP * 2.1, "%s ×%.2f" % [m.pick_name(bet.pick), bet.odds], Hud.GOLD, 28)
+	return true
+
+
+func _update_matches() -> void:
+	if sportsbook.matches.is_empty():
+		return
+	sportsbook.tick(hour(), _fan_bonus())
+	_update_sports_screen()
+
+
+## One more fan per match for every two seats on fan sofas; -1 (no fans) without a counter.
+func _fan_bonus() -> int:
+	if not _has_bet_counter():
+		return -1
+	var sofa_seats := 0
+	for o in objects:
+		if o.def.has("game") and o.def.game.type == "watch":
+			sofa_seats += o.seats.size()
+	return sofa_seats / 2
+
+
+func _on_match_started(m: Sportsbook.Match) -> void:
+	_hud.notify("match", Hud.GOLD, "item:bet_counter", tr("EVT_MATCH_START_TITLE"),
+		"%s – %s" % [m.home, m.away], tr("EVT_MATCH_STAKED") % Hud.money_str(m.total_staked()), 4.0)
+
+
+func _on_goal(m: Sportsbook.Match, side: int) -> void:
+	if _sports_screen.has("score") and is_instance_valid(_sports_screen.score):
+		var at: Vector3 = (_sports_screen.score as Node3D).global_position
+		float_text(at + Vector3(0, 0.6, 0.4), tr("FLOAT_GOAL") % [m.home, m.away][side], Hud.GOLD, 64)
+	# Backers of the scoring side cheer, the others groan.
+	for b in m.bets:
+		if is_instance_valid(b.guest):
+			(b.guest as Visitor).react(b.pick == (Sportsbook.Outcome.HOME if side == 0 else Sportsbook.Outcome.AWAY))
+
+
+## Final whistle: winners are paid, everybody reacts, a card sums the match up.
+func _on_match_finished(m: Sportsbook.Match, wins: Array[Sportsbook.Bet]) -> void:
+	var paid := 0
+	for b in wins:
+		paid += b.payout
+		money -= b.payout
+		today.payouts += b.payout
+		if is_instance_valid(b.counter):
+			(b.counter as Placeable).profit -= b.payout
+		if b.payout - b.stake > int(records.win):
+			records.win = b.payout - b.stake
+			records.win_item = "ITEM_BET_COUNTER"
+			records.win_week = current_week()
+			_hud.set_history(history, records)
+		if is_instance_valid(b.guest):
+			var v := b.guest as Visitor
+			v.wallet += b.payout
+			v.won_total += b.payout
+			float_text(v.global_position + Vector3.UP * 2.3, tr("FLOAT_WIN") % Hud.money_str(b.payout - b.stake), Color(1, 0.7, 0.5), 40)
+	for b in m.bets:
+		if is_instance_valid(b.guest):
+			(b.guest as Visitor).match_over(b in wins)
+	var net := m.total_staked() - paid
+	_hud.notify("match", Hud.GREEN if net >= 0 else Hud.RED, "item:bet_counter",
+		"%s %d:%d %s" % [m.home, m.goals[0], m.goals[1], m.away],
+		tr("EVT_MATCH_END") % [Hud.money_str(m.total_staked()), Hud.money_str(paid)],
+		tr("EVT_MATCH_NET") % (("+" if net >= 0 else "−") + Hud.money_str(absi(net))), 6.0)
+
+
+## The video wall: the live score (or the next match) and the board of the day at the
+## first counter's odds.
+func _update_sports_screen() -> void:
+	if not _sports_screen.has("score") or not is_instance_valid(_sports_screen.score):
+		return
+	var rtp := 0.94
+	for o in objects:
+		if o.def.has("game") and o.def.game.type == "sports":
+			rtp = o.rtp
+			break
+	var score := sportsbook.score_line()
+	var board := sportsbook.board_text(rtp)
+	if (_sports_screen.score as Label3D).text != score:
+		(_sports_screen.score as Label3D).text = score
+	if (_sports_screen.board as Label3D).text != board:
+		(_sports_screen.board as Label3D).text = board
+
+
 func _has_bet_counter() -> bool:
 	for o in objects:
 		if o.def.has("game") and o.def.game.type == "sports":
@@ -3583,185 +3236,10 @@ func _has_bet_counter() -> bool:
 	return false
 
 
-func _goal(m: Dictionary, side: int) -> void:
-	m.goals[side] += 1
-	if _sports_screen.has("score") and is_instance_valid(_sports_screen.score):
-		var at: Vector3 = (_sports_screen.score as Node3D).global_position
-		float_text(at + Vector3(0, 0.6, 0.4), tr("FLOAT_GOAL") % [m.home, m.away][side], Hud.GOLD, 64)
-	# Backers of the scoring side cheer, the others groan.
-	for b: Dictionary in m.bets:
-		var v: Variant = b.v
-		if is_instance_valid(v):
-			(v as Visitor).react(b.pick == side * 2)
-
-
-## Final whistle: winners are paid, everybody reacts, a card sums the match up.
-func _finish_match(m: Dictionary) -> void:
-	m.state = "done"
-	var outcome := 0 if m.goals[0] > m.goals[1] else 1 if m.goals[0] == m.goals[1] else 2
-	var paid := 0
-	for b: Dictionary in m.bets:
-		var v: Variant = b.v
-		var won: bool = b.pick == outcome
-		if won:
-			var payout := roundi(int(b.stake) * float(b.odds))
-			paid += payout
-			money -= payout
-			today.payouts += payout
-			if is_instance_valid(b.counter):
-				(b.counter as Placeable).profit -= payout
-			if payout - int(b.stake) > int(records.win):
-				records.win = payout - int(b.stake)
-				records.win_item = "ITEM_BET_COUNTER"
-				records.win_week = current_week()
-				_hud.set_history(history, records)
-			if is_instance_valid(v):
-				(v as Visitor).wallet += payout
-				(v as Visitor).won_total += payout
-				float_text((v as Visitor).global_position + Vector3.UP * 2.3, tr("FLOAT_WIN") % Hud.money_str(payout - int(b.stake)),
-					Color(1, 0.7, 0.5), 40)
-		if is_instance_valid(v):
-			(v as Visitor).match_over(won)
-	var staked := _sum(m.staked)
-	var net := staked - paid
-	_hud.notify("match", Hud.GREEN if net >= 0 else Hud.RED, "item:bet_counter",
-		"%s %d:%d %s" % [m.home, m.goals[0], m.goals[1], m.away],
-		tr("EVT_MATCH_END") % [Hud.money_str(staked), Hud.money_str(paid)],
-		tr("EVT_MATCH_NET") % (("+" if net >= 0 else "−") + Hud.money_str(absi(net))), 6.0)
-
-
-## The video wall: the live score (or the next match) and the board of the day.
-func _update_sports_screen() -> void:
-	if not _sports_screen.has("score") or not is_instance_valid(_sports_screen.score):
-		return
-	var counter_rtp := 0.94
-	for o in objects:
-		if o.def.has("game") and o.def.game.type == "sports":
-			counter_rtp = o.rtp
-			break
-	var score := ""
-	var live := live_match()
-	if not live.is_empty():
-		score = "%s  %d : %d  %s   %d'" % [live.home, live.goals[0], live.goals[1], live.away, int(live.min)]
-	else:
-		for m in _matches:
-			if m.state == "open":
-				score = "%s %02d:00   %s – %s" % [tr("SPORTS_NEXT"), int(m.start), m.home, m.away]
-				break
-		if score == "":
-			score = tr("SPORTS_TOMORROW")
-	var board: Array[String] = []
-	for m in _matches:
-		match m.state:
-			"open":
-				var o := match_odds(m, counter_rtp)
-				board.append("%02d:00  %s – %s\n      %.2f   %.2f   %.2f" % [int(m.start), m.home, m.away, o[0], o[1], o[2]])
-			"live":
-				board.append("LIVE %d'  %s %d:%d %s" % [int(m.min), m.home, m.goals[0], m.goals[1], m.away])
-			"done":
-				board.append("FT  %s %d:%d %s" % [m.home, m.goals[0], m.goals[1], m.away])
-	var board_text := "\n".join(board)
-	if (_sports_screen.score as Label3D).text != score:
-		(_sports_screen.score as Label3D).text = score
-	if (_sports_screen.board as Label3D).text != board_text:
-		(_sports_screen.board as Label3D).text = board_text
-
-
-## Lines for the betting counter's info panel: each match, its odds at this counter
-## and what the casino makes or loses for each outcome of the bets taken so far.
-func _match_lines(rtp: float) -> Array[String]:
-	var lines: Array[String] = []
-	if _matches.is_empty():
-		lines.append(tr("INFO_NO_MATCHES"))
-	for m in _matches:
-		match m.state:
-			"open":
-				var o := match_odds(m, rtp)
-				lines.append(tr("INFO_MATCH_OPEN") % [int(m.start), m.home, m.away, o[0], o[1], o[2]])
-			"live":
-				lines.append(tr("INFO_MATCH_LIVE") % [int(m.min), m.home, m.goals[0], m.goals[1], m.away])
-			"done":
-				lines.append(tr("INFO_MATCH_DONE") % [m.home, m.goals[0], m.goals[1], m.away])
-		var staked := _sum(m.staked)
-		if staked > 0 and m.state != "done":
-			var results: Array[String] = []
-			for i in 3:
-				var r := staked - int(m.liab[i])
-				results.append(("+" if r >= 0 else "−") + Hud.money_str(absi(r)))
-			lines.append(tr("INFO_MATCH_RISK") % [Hud.money_str(staked), results[0], results[1], results[2]])
-	return lines
-
-
-## The big screen on the sportsbook's back wall: a pitch with the live score over it
-## and the board of the day's matches beside it.
-func _video_wall(x: float, z: float, width: float) -> Node3D:
-	var root := Node3D.new()
-	root.position = Vector3(x, 0, z + 0.06)
-	_room_root.add_child(root)
-	var glow := func(c: Color, e: float) -> StandardMaterial3D:
-		var m := _flat_mat(c)
-		m.emission_enabled = true
-		m.emission = c
-		m.emission_energy_multiplier = e
-		return m
-	var boxes := [
-		[Vector3(width, 2.3, 0.08), Vector3(0, 1.65, 0), _flat_mat(Color(0.02, 0.02, 0.03))],
-		[Vector3(width + 0.1, 0.06, 0.1), Vector3(0, 2.82, 0.01), _flat_mat(Color(0.85, 0.68, 0.3))],
-		[Vector3(width + 0.1, 0.06, 0.1), Vector3(0, 0.48, 0.01), _flat_mat(Color(0.85, 0.68, 0.3))],
-	]
-	var pw := width * 0.55
-	var px := -width * 0.5 + 0.15 + pw * 0.5
-	var white: StandardMaterial3D = glow.call(Color(0.9, 0.95, 0.9), 1.2)
-	boxes.append([Vector3(pw, 1.35, 0.02), Vector3(px, 1.45, 0.05), glow.call(Color(0.1, 0.45, 0.15), 0.9)])  # pitch
-	boxes.append([Vector3(0.03, 1.25, 0.01), Vector3(px, 1.45, 0.065), white])  # halfway line
-	for s: int in [-1, 1]:
-		boxes.append([Vector3(pw - 0.1, 0.03, 0.01), Vector3(px, 1.45 + s * 0.62, 0.065), white])  # touchlines
-		boxes.append([Vector3(0.03, 1.25, 0.01), Vector3(px + s * (pw * 0.5 - 0.05), 1.45, 0.065), white])  # goal lines
-		boxes.append([Vector3(0.03, 0.6, 0.01), Vector3(px + s * (pw * 0.5 - 0.45), 1.45, 0.065), white])  # boxes
-		boxes.append([Vector3(0.4, 0.03, 0.01), Vector3(px + s * (pw * 0.5 - 0.25), 1.45 + 0.3, 0.065), white])
-		boxes.append([Vector3(0.4, 0.03, 0.01), Vector3(px + s * (pw * 0.5 - 0.25), 1.45 - 0.3, 0.065), white])
-	for b: Array in boxes:
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = b[0]
-		mi.mesh = bm
-		mi.position = b[1]
-		mi.material_override = b[2]
-		root.add_child(mi)
-	var score := Label3D.new()
-	score.font_size = 72
-	score.outline_size = 12
-	score.pixel_size = 0.0045
-	score.modulate = Color(1.6, 1.6, 1.6)
-	score.outline_modulate = Color(0, 0, 0)
-	score.position = Vector3(px, 2.45, 0.07)
-	root.add_child(score)
-	var board := Label3D.new()
-	board.font_size = 48
-	board.outline_size = 8
-	board.pixel_size = 0.0042
-	board.modulate = Color(2.0, 1.6, 0.6)
-	board.outline_modulate = Color(0, 0, 0)
-	board.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var side_x := (px + pw * 0.5 + width * 0.5) * 0.5  # the middle of the part right of the pitch
-	board.position = Vector3(side_x, 1.55, 0.07)
-	root.add_child(board)
-	var title := Label3D.new()
-	title.text = "SPORTSBOOK"
-	title.font_size = 64
-	title.outline_size = 10
-	title.pixel_size = 0.004
-	title.modulate = Color(0.5, 2.4, 0.9)
-	title.position = Vector3(side_x, 2.6, 0.07)
-	root.add_child(title)
-	_sports_screen = {"score": score, "board": board}
-	return root
-
-
 # --- poker tournament ----------------------------------------------------------
 
 func tournament_running() -> bool:
-	return _tournament_left > 0.0
+	return tournament.running()
 
 
 func current_week() -> int:
@@ -3770,37 +3248,29 @@ func current_week() -> int:
 
 ## Why a tournament can't be announced now (a translated text), "" if it can.
 func _tournament_block() -> String:
-	if tournament_running():
-		return tr("HUD_TOURNAMENT_RUNNING")
-	if _tournament_at >= 0.0:
-		return tr("HUD_TOURNAMENT_BOOKED") % TOURNAMENT_HOUR
-	if _tournament_week == current_week():
-		return tr("HUD_TOURNAMENT_NEXT_WEEK")
-	return ""
+	var reason := tournament.block_reason(current_week())
+	if reason == "HUD_TOURNAMENT_BOOKED":
+		return tr(reason) % Tournament.HOUR
+	return tr(reason) if reason != "" else ""
 
 
-## Announces this week's tournament: it starts at once in the evening, otherwise at TOURNAMENT_HOUR.
+## Announces this week's tournament: it starts at once in the evening, otherwise at Tournament.HOUR.
 func book_tournament() -> void:
 	if _tournament_block() != "":
 		return
-	_tournament_week = current_week()
-	var h := hour()
-	if h >= TOURNAMENT_HOUR or h < 2.0:
+	if tournament.book(current_week(), hour()):
 		_start_tournament()
 	else:
-		_tournament_at = TOURNAMENT_HOUR
 		_hud.notify("tournament", Hud.GOLD, "item:card_table", tr("EVT_TOURNAMENT_BOOKED_TITLE"),
-			tr("EVT_TOURNAMENT_BOOKED") % TOURNAMENT_HOUR)
+			tr("EVT_TOURNAMENT_BOOKED") % Tournament.HOUR)
 	_refresh_info()
 
 
 func _update_tournament(delta: float) -> void:
-	if _tournament_at >= 0.0 and hour() >= _tournament_at:
-		_tournament_at = -1.0
-		_start_tournament()
-	if _tournament_left > 0.0:
-		_tournament_left -= delta
-		if _tournament_left <= 0.0:
+	match tournament.tick(delta, hour()):
+		"start":
+			_start_tournament()
+		"end":
 			_end_tournament()
 
 
@@ -3812,53 +3282,47 @@ func _card_tables() -> Array[Placeable]:
 func _start_tournament() -> void:
 	# The card tables may have been sold since it was announced.
 	if _card_tables().is_empty():
-		_tournament_week = 0
+		tournament.cancel()
 		_hud.notify("tournament", Hud.RED, "item:card_table", tr("EVT_TOURNAMENT_CANCELLED_TITLE"), tr("EVT_TOURNAMENT_CANCELLED"))
 		return
-	_tournament_left = TOURNAMENT_HOURS / 24.0 * DAY_LENGTH
-	_tournament_players.clear()
+	tournament.start(Tournament.HOURS / 24.0 * DAY_LENGTH)
 	for o in _card_tables():
 		_set_tournament_tag(o, true)
 	_hud.notify("tournament", Hud.GOLD, "item:card_table", tr("EVT_TOURNAMENT_TITLE"),
-		tr("EVT_TOURNAMENT") % Hud.money_str(TOURNAMENT_BUYIN), "", 4.5)
+		tr("EVT_TOURNAMENT") % Hud.money_str(Tournament.BUYIN), "", 4.5)
 	_refresh_info()
 
 
 ## Players at a card table during the tournament pay the buy-in once.
 func _tournament_entry(v: Visitor) -> void:
-	if v in _tournament_players or v.kind == "inspector" or v.wallet < TOURNAMENT_BUYIN:
+	if v.kind == "inspector" or not tournament.can_join(v, v.wallet):
 		return
-	v.wallet -= TOURNAMENT_BUYIN
-	v.spent_total += TOURNAMENT_BUYIN
-	money += TOURNAMENT_BUYIN
-	today.fees += TOURNAMENT_BUYIN
-	_tournament_players.append(v)
+	v.wallet -= Tournament.BUYIN
+	v.spent_total += Tournament.BUYIN
+	money += Tournament.BUYIN
+	today.fees += Tournament.BUYIN
+	tournament.join(v)
 	v.add_mood(8.0)
 
 
-## The prize goes to one of the players; the casino keeps the rake.
+## The prize goes to one of the players still here; the casino keeps the rake (and
+## the whole pool when everybody has left).
 func _end_tournament() -> void:
-	_tournament_left = 0.0
-	tournaments_held += 1
 	for o in _card_tables():
 		_set_tournament_tag(o, false)
-	var players := _tournament_players.size()
-	var pool := players * TOURNAMENT_BUYIN
-	var prize := roundi(pool * (1.0 - TOURNAMENT_RAKE))
-	money -= prize
-	today.payouts += prize
-	var present := _tournament_players.filter(func(v: Variant) -> bool: return is_instance_valid(v) and not v.leaving)
-	if not present.is_empty() and prize > 0:
-		var winner: Visitor = present.pick_random()
-		winner.wallet += prize
-		winner.won_total += prize
-		float_text(winner.global_position + Vector3.UP * 2.3, tr("FLOAT_WIN") % Hud.money_str(prize), Hud.GOLD, 52)
-	_tournament_players.clear()
-	var rep := minf(TOURNAMENT_REP + TOURNAMENT_REP_PER_PLAYER * players, TOURNAMENT_REP_MAX)
-	change_reputation(rep)
+	var present := tournament.players.filter(func(v: Variant) -> bool: return is_instance_valid(v) and not (v as Visitor).leaving)
+	var r := tournament.finish(present)
+	if r.winner != null:
+		var winner := r.winner as Visitor
+		money -= r.prize
+		today.payouts += r.prize
+		winner.wallet += r.prize
+		winner.won_total += r.prize
+		float_text(winner.global_position + Vector3.UP * 2.3, tr("FLOAT_WIN") % Hud.money_str(r.prize), Hud.GOLD, 52)
+	change_reputation(r.reputation)
 	_hud.notify("tournament_end", Hud.GREEN, "item:card_table", tr("EVT_TOURNAMENT_END_TITLE"),
-		tr("EVT_TOURNAMENT_END") % [players, Hud.money_str(pool - prize), Hud.money_str(prize)],
-		tr("EVT_REP_UP") % String.num(rep, 1), 5.0)
+		tr("EVT_TOURNAMENT_END") % [r.players, Hud.money_str(r.pool - r.prize), Hud.money_str(r.prize)],
+		tr("EVT_REP_UP") % String.num(r.reputation, 1), 5.0)
 	_refresh_info()
 
 
@@ -3917,18 +3381,6 @@ func _theme_name(theme: String) -> String:
 # --- utils -------------------------------------------------------------------
 
 func _spawn_asset(asset: String, pos: Vector3, yaw := 0.0, parent: Node = self) -> Node3D:
-	var n := (load(Catalog.ASSET_DIR + asset + ".glb") as PackedScene).instantiate() as Node3D
-	n.position = pos
-	n.rotation.y = yaw
-	parent.add_child(n)
-	return n
+	return Props.spawn_asset(parent, asset, pos, yaw)
 
 
-func _flat_mat(c: Color, transparent := false) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = c
-	if transparent:
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return m

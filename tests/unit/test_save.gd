@@ -1,0 +1,67 @@
+extends TestCase
+## Saving and loading the whole game: a casino with halls of each kind, staff rooms,
+## objects with earnings and dealers goes through JSON (as on disk) into a fresh
+## game and comes back the same.
+
+const SCENE := "res://scenes/main.tscn"
+
+
+func _new_game() -> Main:
+	SaveGame.enabled = false
+	var main: Main = (load(SCENE) as PackedScene).instantiate()
+	(Engine.get_main_loop() as SceneTree).root.add_child(main)
+	return main
+
+
+func _summary(main: Main) -> Dictionary:
+	var objs := []
+	for o in main.objects:
+		objs.append([o.id, o.anchor, o.rot, o.removable, o.profit, o.rounds, snappedf(o.rtp, 0.001), o.dealer])
+	objs.sort_custom(func(a: Array, b: Array) -> bool: return str(a) < str(b))
+	return {"money": main.money, "halls": main.halls.duplicate(), "themes": main.hall_themes.duplicate(),
+		"kinds": main.hall_kinds.duplicate(), "expansions": main.expansions, "staff": main.staff_rooms.duplicate(),
+		"objects": objs, "day": main.day, "license": main.license_level, "held": main.tournament.held}
+
+
+func test_round_trip() -> void:
+	var a := _new_game()
+	a.money = 500_000
+	a.license_level = 3
+	a.apply_upgrade("new_hall")
+	a.apply_upgrade("new_sports")
+	a.apply_upgrade("back:1")
+	a.apply_upgrade("left:0")
+	a.apply_upgrade("theme:1:vip")
+	a.buy_staff_room("security")
+	var table := a.place_object("card_table", Vector2i(a.halls[1].position.x + 2, 3), 0, true)
+	a.hire_dealer(table, 2)
+	table.profit = 1234
+	table.rounds = 56
+	table.rtp = 0.9
+	a.tournament.held = 2
+	var before := _summary(a)
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(a._save_data()))
+	a.free()
+	var b := _new_game()
+	b._load_game(saved)
+	var after := _summary(b)
+	for key: String in before:
+		check_eq(after[key], before[key], key)
+	b.free()
+
+
+func test_old_save_gets_the_vault_and_defaults() -> void:
+	var a := _new_game()
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(a._save_data()))
+	a.free()
+	# What a save from before staff rooms, hall kinds and dealers looked like.
+	saved.erase("staff_rooms")
+	saved.erase("hall_kinds")
+	for o: Dictionary in saved.objects:
+		o.erase("dealer")
+	var b := _new_game()
+	b._load_game(saved)
+	check(b.has_staff("vault"), "the vault comes with it")
+	check_eq(b.hall_kinds, [""] as Array[String], "a plain hall")
+	check_eq(b.objects.size(), saved.objects.size(), "every object back")
+	b.free()

@@ -145,6 +145,10 @@ var _menu_main: VBoxContainer
 var _menu_settings: VBoxContainer
 var _menu_help: VBoxContainer
 var _menu_history: VBoxContainer
+var _menu_credits: VBoxContainer  # authors and licenses (Credits)
+var _credits_text: RichTextLabel
+var _credits_button: Button
+var _credits_back_button: Button
 var _history_button: Button
 var _history_back_button: Button
 var _history_records: GridContainer
@@ -194,6 +198,7 @@ var _root: Control
 var _tint := Color.WHITE
 var _category := "game"
 var _mode := ""
+var _place_problem := ""  # see set_place_problem
 var _mode_item := ""
 var _mode_count := 0
 var _stats := {}
@@ -1032,7 +1037,7 @@ func open_menu() -> void:
 func close_menu() -> void:
 	if not _menu.visible:
 		return
-	if _menu_settings.visible or _menu_help.visible or _menu_slots.visible or _menu_history.visible:
+	if _menu_settings.visible or _menu_help.visible or _menu_slots.visible or _menu_history.visible or _menu_credits.visible:
 		_show_menu_page(_menu_main)
 		return
 	_menu.visible = false
@@ -1067,6 +1072,10 @@ func _retranslate() -> void:
 		_fill_history()
 	_help_back_button.text = tr("MENU_BACK")
 	_fill_help()
+	_credits_button.text = tr("MENU_CREDITS")
+	_credits_back_button.text = tr("MENU_BACK")
+	if _menu_credits.visible:
+		_credits_text.text = Credits.bbcode()
 	_settings_button.text = tr("MENU_SETTINGS")
 	_quit_button.text = tr("MENU_QUIT")
 	_back_button.text = tr("MENU_BACK")
@@ -1246,6 +1255,14 @@ func notify_license_up(level: int, unlocked: Array[String]) -> void:
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
+## Why the carried or new item can't go where the cursor is ("" when it can):
+## shown after the mode's hint while building or moving.
+func set_place_problem(text: String) -> void:
+	if text != _place_problem:
+		_place_problem = text
+		_update_hint()
+
+
 func _update_hint() -> void:
 	var item_name := tr(Catalog.ITEMS[_mode_item].name) if _mode_item != "" else ""
 	match _mode:
@@ -1263,6 +1280,8 @@ func _update_hint() -> void:
 			_hint.text = tr("MODE_SELL")
 		"expand":
 			_hint.text = tr("MODE_EXPAND")
+	if _place_problem != "" and _mode in ["build", "move", "drag"]:
+		_hint.text += "   ·   ⚠ " + _place_problem
 	# Only modes get a hint line; the controls are on the menu's "How to play" page.
 	_hint.visible = _mode != ""
 	_hint.add_theme_color_override("font_color", GOLD)
@@ -1540,6 +1559,9 @@ func _build_menu(root: Control) -> void:
 	_history_button = _menu_entry(_menu_main, func() -> void:
 		_show_menu_page(_menu_history)
 		_fill_history())
+	_credits_button = _menu_entry(_menu_main, func() -> void:
+		_show_menu_page(_menu_credits)
+		_credits_text.text = Credits.bbcode())
 	_settings_button = _menu_entry(_menu_main, func() -> void: _show_menu_page(_menu_settings))
 	_quit_button = _menu_entry(_menu_main, func() -> void: quit_requested.emit())
 
@@ -1610,6 +1632,24 @@ func _build_menu(root: Control) -> void:
 	_rep_chart.custom_minimum_size = Vector2(640, 120)
 	_menu_history.add_child(_rep_chart)
 	_history_back_button = _menu_entry(_menu_history, func() -> void: _show_menu_page(_menu_main))
+
+	# Credits page: a scrolling text with clickable links (see Credits).
+	_menu_credits = VBoxContainer.new()
+	_menu_credits.add_theme_constant_override("separation", 10)
+	vb.add_child(_menu_credits)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(760, 560)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_menu_credits.add_child(scroll)
+	_credits_text = RichTextLabel.new()
+	_credits_text.bbcode_enabled = true
+	_credits_text.fit_content = true
+	_credits_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_credits_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_credits_text.add_theme_font_size_override("normal_font_size", 14)
+	_credits_text.meta_clicked.connect(func(url: Variant) -> void: OS.shell_open(str(url)))
+	scroll.add_child(_credits_text)
+	_credits_back_button = _menu_entry(_menu_credits, func() -> void: _show_menu_page(_menu_main))
 
 	_menu_help = VBoxContainer.new()
 	_menu_help.add_theme_constant_override("separation", 14)
@@ -1842,6 +1882,7 @@ func _show_menu_page(page: Control) -> void:
 	_menu_settings.visible = page == _menu_settings
 	_menu_help.visible = page == _menu_help
 	_menu_history.visible = page == _menu_history
+	_menu_credits.visible = page == _menu_credits
 	_menu_slots.visible = page == _menu_slots
 	var any_save := false
 	for slot in range(1, SaveGame.SLOTS + 1):
@@ -1856,7 +1897,7 @@ func _show_menu_page(page: Control) -> void:
 func _update_menu_title() -> void:
 	_menu_title.text = tr("MENU_SETTINGS") if _menu_settings.visible else tr("MENU_HELP") if _menu_help.visible \
 		else tr(SLOTS_TITLES[_slots_mode]) if _menu_slots.visible else tr("MENU_HISTORY") if _menu_history.visible \
-		else tr("MENU_TITLE")
+		else tr("MENU_CREDITS") if _menu_credits.visible else tr("MENU_TITLE")
 
 
 func _open_slots(mode: String) -> void:
