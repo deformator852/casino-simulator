@@ -19,6 +19,26 @@ const KINDS := {
 	"cheater": {"wallet": [320, 960], "rounds": [15, 40], "models": ["36", "75"]},
 	"inspector": {"wallet": [0, 0], "rounds": [0, 0], "models": ["1_Cashier"]},
 }
+## Needs grow while the guest is inside (points per second, 0..100). From NEED_SEEK the
+## guest looks for the service between rounds; from NEED_INTERRUPT he leaves the game
+## for it if the casino has one; at NEED_LEAVE he gives up and goes home.
+const NEED_RATES := {"drink": 0.8, "toilet": 0.5}
+const NEED_START := {"drink": 40.0, "toilet": 30.0}
+const NEED_SERVICE := {"drink": "bar", "toilet": "toilet"}
+const NEED_SEEK := 70.0
+const NEED_INTERRUPT := 80.0
+const NEED_LEAVE := 100.0
+## Mood (0..100) is how the guest feels about the casino; when he leaves it pulls
+## the reputation towards it (see Main.visitor_left()).
+const MOOD_START := 65.0
+const MOOD_NEED_MET := 12.0
+const MOOD_NEED_DRAIN := 0.3  # per second per need past NEED_SEEK
+const MOOD_NO_SERVICE := 10.0  # looked for a bar/restroom and there is none
+const MOOD_SERVICE_BUSY := 3.0  # there is one, but every seat is taken
+const MOOD_GAVE_UP := 15.0
+const MOOD_WAITING := 4.0  # each failed look for a free game
+const MOOD_BIG_WIN := 4.0
+const MOOD_RIGGED := 30.0
 ## Seconds the inspector spends at each game.
 const INSPECT_TIME := 3.0
 
@@ -52,6 +72,9 @@ var _jitter := Vector3.ZERO
 var _tween: Tween
 var _inspect_queue: Array[Placeable] = []
 var _oriental_bonus := false  # longer stay in an oriental hall is granted once
+var needs := {}
+var mood := MOOD_START
+var _complained := {}  # needs the guest already complained about (no service found)
 
 
 func setup(m: Node, start: Vector3, guest_kind := "tourist") -> void:
@@ -67,6 +90,8 @@ func setup(m: Node, start: Vector3, guest_kind := "tourist") -> void:
 	wallet = randi_range(k.wallet[0], k.wallet[1])
 	rounds_left = randi_range(k.rounds[0], k.rounds[1])
 	_jitter = Vector3(randf_range(-0.2, 0.2), 0, randf_range(-0.2, 0.2))
+	for n: String in NEED_RATES:
+		needs[n] = randf_range(0.0, NEED_START[n])
 	match kind:
 		"high_roller":
 			_add_tag("VIP", Hud.GOLD)
@@ -114,6 +139,17 @@ func _decide() -> void:
 	if rounds_left <= 0:
 		_go_home()
 		return
+	var urgent := _urgent_need()
+	if urgent != "":
+		if _try_reserve(NEED_SERVICE[urgent]):
+			_walk_to(_target.seats[_seat].access, _on_reach_seat)
+			return
+		if not _complained.has(urgent):
+			_complained[urgent] = true
+			var exists: bool = main.has_service(NEED_SERVICE[urgent])
+			add_mood(-(MOOD_SERVICE_BUSY if exists else MOOD_NO_SERVICE))
+			main.float_text(global_position + Vector3.UP * 2.1, tr("FLOAT_BUSY" if exists else "FLOAT_NEED_" + urgent.to_upper()),
+				Color(1, 0.75, 0.45), 30)
 	if wallet < main.min_bet():
 		if not _used_atm and randf() < 0.7 and _try_reserve("atm"):
 			_walk_to(_target.seats[_seat].access, _on_reach_seat)
@@ -125,6 +161,7 @@ func _decide() -> void:
 		_walk_to(_target.seats[_seat].access, _on_reach_seat)
 		return
 	_no_seat_tries += 1
+	add_mood(-MOOD_WAITING)
 	if _no_seat_tries > 4:
 		main.visitor_turned_away(self)
 		_go_home()
@@ -222,6 +259,10 @@ func _on_seated() -> void:
 	state = State.PLAY
 	if _target.def.game.type == "atm":
 		_timer = 3.0
+	elif _target.def.game.type in ["bar", "toilet"]:
+		_timer = randf_range(3.5, 5.0)
+		# Inside a stall nobody is seen.
+		visible = _target.def.game.type != "toilet"
 	else:
 		_timer = randf_range(0.5, 1.5)
 		if not _oriental_bonus and main.hall_bonus_of(_target) == "oriental":
@@ -231,6 +272,22 @@ func _on_seated() -> void:
 
 func _play_tick() -> void:
 	var g: Dictionary = _target.def.game
+	if g.type in ["bar", "toilet"]:
+		var need := "drink" if g.type == "bar" else "toilet"
+		needs[need] = 0.0
+		_complained.erase(need)
+		add_mood(MOOD_NEED_MET)
+		if g.type == "bar":
+			main.on_bar(_target, self)
+		else:
+			_target.rounds += 1
+		_stand_up(true)
+		return
+	# A pressing need takes the guest away from the game, if there is somewhere to go.
+	var urgent := _urgent_need()
+	if urgent != "" and needs[urgent] >= NEED_INTERRUPT and main.has_service(NEED_SERVICE[urgent]):
+		_stand_up(true)
+		return
 	if g.type == "atm":
 		var cash := randi_range(80, 250)
 		wallet += cash
@@ -250,15 +307,17 @@ func _play_tick() -> void:
 	wallet += payout
 	won_total += payout
 	rounds_left -= 1
-	_timer = float(g.time) * randf_range(0.9, 1.25)
+	_timer = float(g.time) * randf_range(0.9, 1.25) * _target.round_time_factor()
 	if kind == "cheater" and main.try_catch_cheater(self, _target):
 		return
 	# Guests may notice a rigged machine and walk away (regulars notice sooner).
 	var rig: float = _target.rigging()
 	if rig > 0.0 and randf() < rig * (3.0 if kind == "regular" else 1.5):
 		main.on_rig_noticed(self, _target)
+		add_mood(-MOOD_RIGGED)
 		rounds_left = 0
 	if payout >= bet * 5:
+		add_mood(MOOD_BIG_WIN)
 		_lose_streak = 0
 		CharUtil.play(_ap, "_Slot_Win" if _seated() else "_Happy", 0.25, false)
 	elif payout == 0:
@@ -290,6 +349,7 @@ func _seated() -> bool:
 
 
 func _stand_up(release: bool) -> void:
+	visible = true
 	if release:
 		_release_seat()
 	else:
@@ -378,7 +438,40 @@ func _idle(t: float, cb: Callable) -> void:
 	CharUtil.play(_ap, "_TalkGestureListen", 0.3, true, true)
 
 
+func add_mood(delta: float) -> void:
+	mood = clampf(mood + delta, 0.0, 100.0)
+
+
+## The most pressing need past NEED_SEEK, "" if none.
+func _urgent_need() -> String:
+	var best := ""
+	for n: String in needs:
+		if needs[n] >= NEED_SEEK and (best == "" or needs[n] > needs[best]):
+			best = n
+	return best
+
+
+func _update_needs(delta: float) -> void:
+	for n: String in needs:
+		# Not while already being served.
+		if _target != null and is_instance_valid(_target) and _target.def.game.type == NEED_SERVICE[n]:
+			continue
+		needs[n] += NEED_RATES[n] * delta
+		if needs[n] >= NEED_SEEK:
+			add_mood(-MOOD_NEED_DRAIN * delta)
+		if needs[n] >= NEED_LEAVE:
+			needs[n] = 0.0
+			add_mood(-MOOD_GAVE_UP)
+			var left_text := "FLOAT_LEFT_WAIT" if main.has_service(NEED_SERVICE[n]) else "FLOAT_LEFT_" + n.to_upper()
+			main.float_text(global_position + Vector3.UP * 2.1, tr(left_text), Color(1, 0.45, 0.4), 30)
+			rounds_left = 0
+			if state == State.PLAY:
+				_stand_up(true)
+
+
 func _process(delta: float) -> void:
+	if kind != "inspector" and not leaving:
+		_update_needs(delta)
 	match state:
 		State.WALK:
 			_move(delta)

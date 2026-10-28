@@ -17,6 +17,8 @@ signal hall_new_pressed
 signal hall_panel_closed
 signal rtp_change_requested(delta: float)
 signal tournament_requested
+## Info panel of a table: hire a dealer of this level (0 = none).
+signal dealer_requested(level: int)
 ## Pause menu: save to a slot, load a slot, start a new game in a slot, save and quit.
 signal save_requested(slot: int)
 signal load_requested(slot: int)
@@ -115,6 +117,8 @@ var _info_sell: Button
 var _info_move: Button
 var _info_sell_price := 0
 var _info_tournament: Button
+var _info_dealer_row: VBoxContainer
+var _info_dealer_buttons: Array[Button] = []
 var _info_rtp_row: HBoxContainer
 var _info_rtp: Label
 var _events: VBoxContainer
@@ -153,6 +157,7 @@ var _theme_label: Label
 var _theme_option: OptionButton
 var _report: ColorRect
 var _report_title: Label
+var _report_saved: Label  # where the weekly autosave went
 var _report_rows: GridContainer
 var _report_tip: Label
 ## Next week's events, see Main.week_events.
@@ -242,6 +247,8 @@ func update_stats(s: Dictionary) -> void:
 		_event_chip.tooltip_text = tr("EVENT_%s_DESC" % String(s.event).to_upper())
 	_visitors.text = tr("HUD_GUESTS") % [s.visitors, s.capacity]
 	_rep.text = tr("HUD_REP") % [roundi(s.reputation), s.attraction]
+	_rep.tooltip_text = tr("REP_TIP") % s.mood if s.mood >= 0 else tr("REP_TIP_NONE")
+	_rep.mouse_filter = Control.MOUSE_FILTER_PASS
 	var net: int = s.today_net
 	_today.text = tr("HUD_TODAY") % (("+" if net >= 0 else "") + money_str(net))
 	_today.add_theme_color_override("font_color", GREEN if net >= 0 else RED)
@@ -343,6 +350,20 @@ func show_info(title: String, body: String, sell_price: int, can_move := true, r
 	_info_sell_price = sell_price
 	_info_sell.visible = sell_price >= 0
 	_info_sell.text = tr("HUD_SELL_FOR") % money_str(maxi(sell_price, 0))
+
+
+## Dealer choice of a table: `level` is the hired one, -1 hides the row.
+func set_info_dealer(level: int) -> void:
+	_info_dealer_row.visible = level >= 0
+	if level < 0:
+		return
+	(_info_dealer_row.get_node("Title") as Label).text = tr("INFO_DEALER")
+	for i in 3:
+		var b := _info_dealer_buttons[i]
+		var key: String = ["NONE", "NOVICE", "PRO"][i]
+		b.text = tr("DEALER_" + key) if i == 0 else "%s\n%s" % [tr("DEALER_" + key), tr("DEALER_WAGE") % money_str(Main.DEALER_WAGE[i])]
+		b.tooltip_text = tr("DEALER_TIP_" + key)
+		b.set_pressed_no_signal(i == level)
 
 
 ## The card table's "hold a tournament" button: `text` is its label or why it is
@@ -860,6 +881,8 @@ func _update_shop_texts() -> void:
 		var price := tr("LICENSE_N") % need if need > level else money_str(d.price)
 		b.text = "%s\n%s%s" % [tr(d.name), price, badge]
 		b.tooltip_text = "%s\n%s\n%s" % [Catalog.describe(d), tr("HUD_APPEAL") % d.attract, tr("HUD_UPKEEP") % d.upkeep]
+		if d.has("dealer"):
+			b.tooltip_text += "\n" + tr("TIP_NEEDS_DEALER") % money_str(Main.DEALER_WAGE[1])
 		if need > level:
 			b.tooltip_text = tr("EVT_LOCKED_TITLE") % need + "\n" + b.tooltip_text
 		# Locked items stay clickable (a click explains what they need), only dimmed.
@@ -1176,6 +1199,26 @@ func _build_info_panel(root: Control) -> void:
 	plus.custom_minimum_size = Vector2(40, 40)
 	plus.pressed.connect(func() -> void: rtp_change_requested.emit(Main.RTP_STEP))
 	_info_rtp_row.add_child(plus)
+	_info_dealer_row = VBoxContainer.new()
+	_info_dealer_row.add_theme_constant_override("separation", 4)
+	_info_dealer_row.visible = false
+	vb.add_child(_info_dealer_row)
+	var dealer_label := _label(_info_dealer_row, 15, GOLD)
+	dealer_label.name = "Title"
+	var dealer_buttons := HBoxContainer.new()
+	dealer_buttons.add_theme_constant_override("separation", 6)
+	_info_dealer_row.add_child(dealer_buttons)
+	var group := ButtonGroup.new()
+	for level in 3:
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_group = group
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = 46
+		b.add_theme_font_size_override("font_size", 13)
+		b.pressed.connect(func() -> void: dealer_requested.emit(level))
+		dealer_buttons.add_child(b)
+		_info_dealer_buttons.append(b)
 	_info_tournament = Button.new()
 	_info_tournament.visible = false
 	_info_tournament.pressed.connect(func() -> void: tournament_requested.emit())
@@ -1333,6 +1376,8 @@ func _build_day_report(root: Control) -> void:
 	panel.add_child(vb)
 	_report_title = _header_label(vb, 26)
 	_report_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_report_saved = _label(vb, 13, HINT)
+	_report_saved.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_report_rows = GridContainer.new()
 	_report_rows.columns = 2
 	_report_rows.add_theme_constant_override("h_separation", 24)
@@ -1360,12 +1405,13 @@ func _fill_day_report() -> void:
 	_report_title.text = tr("REPORT_TITLE") % d.week
 	for c in _report_rows.get_children():
 		c.free()
-	var net: int = d.bets - d.payouts + d.fees + d.confiscated - d.fines - d.expenses
+	var net: int = d.bets - d.payouts + d.fees + d.bar + d.confiscated - d.fines - d.expenses
 	var rep: float = d.rep_delta
 	var rows := [
 		["REPORT_BETS", money_str(d.bets), TEXT],
 		["REPORT_PAYOUTS", "-" + money_str(d.payouts), TEXT],
 		["REPORT_FEES", "+" + money_str(d.fees), TEXT],
+		["REPORT_BAR", "+" + money_str(d.bar), TEXT],
 		["REPORT_EXPENSES", "-" + money_str(d.expenses), TEXT],
 	]
 	# Rows that only matter on days when they happened.
@@ -1381,6 +1427,9 @@ func _fill_day_report() -> void:
 		["REPORT_LOST", str(d.lost), RED if d.lost > 0 else TEXT],
 		["REPORT_REP", "%+.1f" % rep, GREEN if rep >= 0 else RED],
 	]
+	if d.mood_n > 0:
+		var mood: int = d.mood_sum / d.mood_n
+		rows.append(["REPORT_MOOD", "%d / 100" % mood, GREEN if mood >= 65 else RED if mood < 45 else TEXT])
 	if d.rig_noticed > 0:
 		rows.append(["REPORT_RIG", str(d.rig_noticed), RED])
 	for r in rows:
@@ -1392,6 +1441,10 @@ func _fill_day_report() -> void:
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_report_tip.text = tr("REPORT_LOST_TIP") if d.lost > 0 else ""
 	_report_tip.visible = d.lost > 0
+	var slot: int = d.get("autosave_slot", 0)
+	_report_saved.text = tr("REPORT_AUTOSAVED") % slot if slot > 0 else tr("REPORT_AUTOSAVE_FAILED")
+	_report_saved.add_theme_color_override("font_color", HINT if slot > 0 else RED)
+	_report_saved.visible = slot > 0 or SaveGame.enabled
 	_fill_forecast(d.get("forecast", []))
 	_update_report_button()
 

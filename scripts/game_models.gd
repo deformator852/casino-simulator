@@ -36,6 +36,10 @@ static func build(model: String) -> Node3D:
 			_money_wheel(root)
 		"lantern_post":
 			_lantern_post(root)
+		"bar":
+			_bar(root)
+		"restroom":
+			_restroom(root)
 		_:
 			push_error("Unknown game model: " + model)
 	return root
@@ -158,6 +162,61 @@ static func _lantern_post(root: Node3D) -> void:
 	_add(root, _cyl(0.04, 0.05, 1.9), WOOD, Vector3(-0.15, 0.95, 0))
 	_add(root, _box(Vector3(0.5, 0.05, 0.05)), WOOD, Vector3(0.07, 1.85, 0))
 	_add(root, _cyl(0.008, 0.008, 0.06), BLACK, Vector3(0.22, 1.82, 0))
+
+
+## Bar, 3 x 2 cells, open to +Z: a counter with a gold top and a shelf of bottles
+## behind it (the bartender stands between them).
+static func _bar(root: Node3D) -> void:
+	_add(root, _box(Vector3(2.9, 1.0, 0.55)), WOOD, Vector3(0, 0.5, -0.12))
+	_add(root, _box(Vector3(2.96, 0.06, 0.65)), GOLD_DARK, Vector3(0, 1.03, -0.12))
+	_add(root, _box(Vector3(2.9, 0.06, 0.04)), GOLD, Vector3(0, 0.15, 0.17))
+	for x in [-1.0, 0.0, 1.0]:
+		_add(root, _box(Vector3(0.7, 0.6, 0.02)), RED, Vector3(x, 0.55, 0.16))
+	# Shelf against the back with rows of bottles.
+	_add(root, _box(Vector3(2.9, 2.1, 0.22)), WOOD, Vector3(0, 1.05, -0.88))
+	var bottle_cols: Array[Vector2] = [FELT, BLUE, ORANGE, PURPLE, RED, GOLD]
+	for row in 2:
+		var y := 1.12 + row * 0.55
+		_add(root, _box(Vector3(2.8, 0.04, 0.26)), GOLD_DARK, Vector3(0, y - 0.02, -0.78))
+		for i in 11:
+			var p := Vector3(-1.25 + i * 0.25, y, -0.78)
+			var col: Vector2 = bottle_cols[(i + row * 3) % bottle_cols.size()]
+			_add(root, _cyl(0.045, 0.05, 0.24, 10), col, p + Vector3(0, 0.12, 0))
+			_add(root, _cyl(0.015, 0.02, 0.08, 8), col, p + Vector3(0, 0.28, 0))
+	# Glasses on the counter.
+	for x in [-0.9, -0.15, 0.7]:
+		_add(root, _cyl(0.04, 0.03, 0.12, 10), WHITE, Vector3(x, 1.12, 0.0))
+
+
+## Restroom doors, 2 x 1 cells, set into the wall behind (-Z): two wooden doors in a
+## gold frame over a dark recess, and a neon "WC" on a panel above them.
+static func _restroom(root: Node3D) -> void:
+	var back := -0.5
+	_add(root, _box(Vector3(2.0, 2.3, 0.04)), BLACK, Vector3(0, 1.15, back + 0.02))
+	for x in [-0.97, 0.0, 0.97]:
+		_add(root, _box(Vector3(0.1, 2.3, 0.14)), GOLD_DARK, Vector3(x, 1.15, back + 0.07))
+	_add(root, _box(Vector3(2.04, 0.1, 0.16)), GOLD, Vector3(0, 2.33, back + 0.08))
+	for s: int in [-1, 1]:
+		var door := Vector3(s * 0.49, 1.08, back + 0.06)
+		_add(root, _box(Vector3(0.84, 2.14, 0.05)), WOOD, door)
+		_add(root, _box(Vector3(0.64, 1.7, 0.01)), BLACK, door + Vector3(0, 0.04, 0.03))
+		_add(root, _sphere(0.035), GOLD, door + Vector3(-s * 0.3, -0.05, 0.05))
+		# Gold figure: a head and a body (a dress on the right door).
+		_add(root, _sphere(0.06), GOLD, door + Vector3(0, 0.5, 0.05))
+		_add(root, _box(Vector3(0.1, 0.2, 0.01)) if s < 0 else _prism(Vector3(0.16, 0.22, 0.01)), GOLD, door + Vector3(0, 0.31, 0.05))
+	# Sign panel over the doors.
+	_add(root, _box(Vector3(1.1, 0.42, 0.06)), BLACK, Vector3(0, 2.62, back + 0.04))
+	_add(root, _box(Vector3(1.16, 0.04, 0.08)), GOLD, Vector3(0, 2.85, back + 0.05))
+	_add(root, _box(Vector3(1.16, 0.04, 0.08)), GOLD, Vector3(0, 2.39, back + 0.05))
+	var sign := Label3D.new()
+	sign.text = "WC"
+	sign.font_size = 96
+	sign.outline_size = 18
+	sign.pixel_size = 0.0035
+	sign.modulate = Color(2.4, 0.7, 2.0)
+	sign.outline_modulate = Color(0.6, 0.1, 0.8)
+	sign.position = Vector3(0, 2.62, back + 0.09)
+	root.add_child(sign)
 
 
 ## Two white pedestals like the pack's card table.

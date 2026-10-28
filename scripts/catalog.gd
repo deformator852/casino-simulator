@@ -14,6 +14,9 @@ const PP_DIR := "res://assets/polypizza/"
 ## Main.THEME_MIN_ITEMS items tagged with it (see "tags").
 const THEMES := [["", "THEME_NONE"], ["vip", "THEME_VIP"], ["retro", "THEME_RETRO"], ["oriental", "THEME_ORIENTAL"]]
 
+## Game types that are services, not gambling: guests use them when they need to.
+const SERVICES := ["atm", "bar", "toilet"]
+
 const CATEGORIES := [["game", "CAT_GAME"], ["decor", "CAT_DECOR"], ["service", "CAT_SERVICE"]]
 
 const ITEMS := {
@@ -51,12 +54,12 @@ const ITEMS := {
 		"game": {"type": "slot", "bet": [140, 460], "time": 3.5, "rtp": 0.85},
 	},
 	"card_table": {
-		"name": "ITEM_CARD_TABLE", "category": "game", "price": 5000, "upkeep": 150, "attract": 9, "license": 2,
+		"name": "ITEM_CARD_TABLE", "category": "game", "price": 5000, "upkeep": 110, "attract": 9, "license": 2,
 		"desc": "ITEM_CARD_TABLE_DESC",
 		"size": Vector2i(3, 4),
+		"dealer": {"pos": Vector3(0, 0, -1.45)},
 		"parts": [
 			{"m": "Table_06", "pos": Vector3(0, 0, -0.2)},
-			{"npc": "20_Showgirl", "pos": Vector3(0, 0, -1.45), "anim": "_TalkGestureActive"},
 			{"m": "Chair_06", "pos": Vector3(-0.95, 0, 1.05), "yaw": PI},
 			{"m": "Chair_06", "pos": Vector3(0, 0, 1.05), "yaw": PI},
 			{"m": "Chair_06", "pos": Vector3(0.95, 0, 1.05), "yaw": PI},
@@ -74,13 +77,15 @@ const ITEMS := {
 		],
 		"game": {"type": "cards", "bet": [80, 280], "time": 6.0, "rtp": 0.87},
 	},
+	# Tables with a "dealer" (where the dealer stands) need one hired (see Main.DEALER_WAGE).
 	# Table games built in GameModels ("g" parts). "pays" is a list of
 	# [chance, multiplier]; chances are rescaled so the table returns "rtp".
 	# "fx" picks the round animation, "reveal" delays the win popup.
 	"money_wheel": {
-		"name": "ITEM_MONEY_WHEEL", "category": "game", "price": 2000, "upkeep": 45, "attract": 5, "license": 2,
+		"name": "ITEM_MONEY_WHEEL", "category": "game", "price": 2000, "upkeep": 25, "attract": 5, "license": 2,
 		"desc": "ITEM_MONEY_WHEEL_DESC",
 		"size": Vector2i(2, 2),
+		"dealer": {"pos": Vector3(0.78, 0, -0.45), "yaw": -0.5},
 		"parts": [
 			{"g": "money_wheel"},
 			{"m": "Chair_06", "pos": Vector3(-0.5, 0, 0.55), "yaw": PI},
@@ -94,12 +99,12 @@ const ITEMS := {
 			"pays": [[0.40, 2], [0.08, 4], [0.01, 20]], "fx": "wheel_z", "reveal": 2.6},
 	},
 	"dice_table": {
-		"name": "ITEM_DICE_TABLE", "category": "game", "price": 3500, "upkeep": 100, "attract": 7, "license": 2,
+		"name": "ITEM_DICE_TABLE", "category": "game", "price": 3500, "upkeep": 60, "attract": 7, "license": 2,
 		"desc": "ITEM_DICE_TABLE_DESC",
 		"size": Vector2i(3, 4),
+		"dealer": {"pos": Vector3(0, 0, -1.45)},
 		"parts": [
 			{"g": "dice_table"},
-			{"npc": "20_Showgirl", "pos": Vector3(0, 0, -1.45), "anim": "_TalkGestureActive"},
 			{"m": "Chair_06", "pos": Vector3(-0.95, 0, 1.05), "yaw": PI},
 			{"m": "Chair_06", "pos": Vector3(0, 0, 1.05), "yaw": PI},
 			{"m": "Chair_06", "pos": Vector3(0.95, 0, 1.05), "yaw": PI},
@@ -113,12 +118,12 @@ const ITEMS := {
 			"pays": [[0.44, 2], [0.03, 8]], "fx": "dice", "reveal": 1.0},
 	},
 	"roulette": {
-		"name": "ITEM_ROULETTE", "category": "game", "price": 6000, "upkeep": 160, "attract": 10, "license": 3,
+		"name": "ITEM_ROULETTE", "category": "game", "price": 6000, "upkeep": 120, "attract": 10, "license": 3,
 		"desc": "ITEM_ROULETTE_DESC",
 		"size": Vector2i(3, 4),
+		"dealer": {"pos": Vector3(0.3, 0, -1.45)},
 		"parts": [
 			{"g": "roulette"},
-			{"npc": "20_Showgirl", "pos": Vector3(0.3, 0, -1.45), "anim": "_TalkGestureActive"},
 			{"m": "Chair_06", "pos": Vector3(-0.95, 0, 1.05), "yaw": PI},
 			{"m": "Chair_06", "pos": Vector3(0, 0, 1.05), "yaw": PI},
 			{"m": "Chair_06", "pos": Vector3(0.95, 0, 1.05), "yaw": PI},
@@ -286,6 +291,38 @@ const ITEMS := {
 		"parts": [{"m": "ATM_01", "pos": Vector3(0, 0, -0.04)}],
 		"seats": [{"pos": Vector3(0, 0, 0.9), "yaw": PI, "access": Vector2i(0, 1), "anim": "_TalkGestureListen"}],
 		"game": {"type": "atm"},
+	},
+	# Guests come here when they are thirsty (see Visitor.needs); a drink is income.
+	"bar": {
+		"name": "ITEM_BAR", "category": "service", "price": 1500, "upkeep": 30, "attract": 3,
+		"desc": "ITEM_BAR_DESC",
+		"size": Vector2i(3, 2),
+		"parts": [
+			{"g": "bar"},
+			{"npc": "1_Cashier", "pos": Vector3(0, 0, -0.55), "anim": "_TalkGestureActive"},
+			{"m": "Chair_06", "pos": Vector3(-0.95, 0, 0.6), "yaw": PI},
+			{"m": "Chair_06", "pos": Vector3(0, 0, 0.6), "yaw": PI},
+			{"m": "Chair_06", "pos": Vector3(0.95, 0, 0.6), "yaw": PI},
+		],
+		"seats": [
+			{"pos": Vector3(-0.95, 0, 0.6), "yaw": PI, "access": Vector2i(0, 2), "anim": "_Slot_Sitting"},
+			{"pos": Vector3(0, 0, 0.6), "yaw": PI, "access": Vector2i(1, 2), "anim": "_Slot_Sitting"},
+			{"pos": Vector3(0.95, 0, 0.6), "yaw": PI, "access": Vector2i(2, 2), "anim": "_Slot_Sitting"},
+		],
+		"game": {"type": "bar"},
+	},
+	"restroom": {
+		"name": "ITEM_RESTROOM", "category": "service", "price": 800, "upkeep": 15, "attract": 0,
+		"desc": "ITEM_RESTROOM_DESC",
+		# Doors in a wall: stands only with its back against an outer wall (see Main.can_place).
+		"size": Vector2i(2, 1),
+		"wall": true,
+		"parts": [{"g": "restroom"}],
+		"seats": [
+			{"pos": Vector3(-0.49, 0, -0.35), "yaw": PI, "access": Vector2i(0, 1), "anim": "_TalkGestureListen"},
+			{"pos": Vector3(0.49, 0, -0.35), "yaw": PI, "access": Vector2i(1, 1), "anim": "_TalkGestureListen"},
+		],
+		"game": {"type": "toilet"},
 	},
 	# Pre-placed, not sold in the shop.
 	"cashier_desk": {

@@ -6,13 +6,13 @@ ITEM_SLOT_DELUXE_DESC,A flashy machine for bigger bets.,Яскравий авт�
 ITEM_SLOT_AQUA,Aquarium Slot,Слот «Акваріум»,Слот «Аквариум»
 ITEM_SLOT_AQUA_DESC,Live fish inside!,Живі рибки всередині!,Живые рыбки внутри!
 ITEM_CARD_TABLE,Card Table,Картковий стіл,Карточный стол
-ITEM_CARD_TABLE_DESC,3 seats. Upkeep includes the dealer's salary. Once a week it can host a poker tournament.,3 місця. Утримання включає зарплату круп'є. Раз на тиждень тут можна провести турнір з покеру.,3 места. Содержание включает зарплату крупье. Раз в неделю здесь можно провести турнир по покеру.
+ITEM_CARD_TABLE_DESC,3 seats. Once a week it can host a poker tournament.,3 місця. Раз на тиждень тут можна провести турнір з покеру.,3 места. Раз в неделю здесь можно провести турнир по покеру.
 ITEM_MONEY_WHEEL,Money Wheel,Колесо грошей,Денежное колесо
-ITEM_MONEY_WHEEL_DESC,2 seats. Spin to win up to 40x!,2 місця. Крути й вигравай до x40!,2 места. Крути и выигрывай до x40!
+ITEM_MONEY_WHEEL_DESC,2 seats. Spin to win up to 20x!,2 місця. Крути й вигравай до x20!,2 места. Крути и выигрывай до x20!
 ITEM_DICE_TABLE,Dice Table,Стіл для костей,Стол для костей
 ITEM_DICE_TABLE_DESC,3 seats. Roll the dice for 2x or 8x.,3 місця. Кидай кості на x2 або x8.,3 места. Бросай кости на x2 или x8.
 ITEM_ROULETTE,Roulette,Рулетка,Рулетка
-ITEM_ROULETTE_DESC,"3 seats. Red or black for 2x, a single number for 36x.","3 місця. Червоне чи чорне — x2, одне число — x36.","3 места. Красное или чёрное — x2, одно число — x36."
+ITEM_ROULETTE_DESC,"3 seats. Red or black for 2x, a dozen for 3x, a lucky number for 12x.","3 місця. Червоне чи чорне — x2, дюжина — x3, щасливе число — x12.","3 места. Красное или чёрное — x2, дюжина — x3, счастливое число — x12."
 ITEM_ARCADE_MACHINE,Arcade Machine,Ігровий автомат,Игровой автомат
 ITEM_ARCADE_MACHINE_DESC,Guests bet on beating the high score.,Гості ставлять на побиття рекорду.,"Гости ставят на то, что побьют рекорд."
 ITEM_FORTUNE_TELLER,Fortune Teller,Ворожбит,Предсказатель
@@ -69,6 +69,22 @@ HUD_UPKEEP,Upkeep: $%d/day,Утримання: $%d/день,Содержание
 MODE_BUILD,Building: %s   ·   LMB — place   R/wheel — rotate   RMB/Esc — cancel,Будуємо: %s   ·   ЛКМ — поставити   R/коліщатко — повернути   ПКМ/Esc — скасувати,Строим: %s   ·   ЛКМ — поставить   R/колесо — повернуть   ПКМ/Esc — отмена
 MODE_SELL,Sell mode (50% refund)   ·   LMB — sell   RMB/Esc — cancel,Режим продажу (повернення 50%)   ·   ЛКМ — продати   ПКМ/Esc — скасувати,Режим продажи (возврат 50%)   ·   ЛКМ — продать   ПКМ/Esc — отмена
 INFO_PROFIT,Profit: %s,Прибуток: %s,Прибыль: %s
+ITEM_BAR,Bar,Бар,Бар
+ITEM_BAR_DESC,3 seats. Thirsty guests buy a drink for $10 (high rollers $25) and go back to the games happier.,"3 місця. Гості, яким хочеться пити, купують напій за $10 (хайролери — за $25) і повертаються до ігор задоволенішими.","3 места. Гости, которым хочется пить, покупают напиток за $10 (хайроллеры — за $25) и возвращаются к играм довольнее."
+ITEM_RESTROOM,Restroom,Вбиральня,Туалет
+ITEM_RESTROOM_DESC,2 doors. Goes against a wall of the hall. Without a restroom guests get upset and leave early.,2 двері. Ставиться до стіни залу. Без вбиральні гості засмучуються й ідуть раніше.,2 двери. Ставится к стене зала. Без туалета гости расстраиваются и уходят раньше.
+INFO_BAR,Takings: %s · drinks: %d,Виручка: %s · напоїв: %d,Выручка: %s · напитков: %d
+FLOAT_NEED_DRINK,Thirsty!,Хочу пити!,Хочу пить!
+FLOAT_NEED_TOILET,Where's the restroom?,Де вбиральня?,Где туалет?
+FLOAT_LEFT_DRINK,Left: nothing to drink,Пішов: нічого випити,Ушёл: нечего выпить
+FLOAT_LEFT_TOILET,Left: no restroom,Пішов: немає вбиральні,Ушёл: нет туалета
+FLOAT_BUSY,Busy…,Зайнято…,Занято…
+FLOAT_LEFT_WAIT,Left: couldn't wait,Пішов: не дочекався,Ушёл: не дождался
+INFO_RESTROOM,Visits: %d,Відвідувань: %d,Посещений: %d
+REPORT_BAR,Bar,Бар,Бар
+REPORT_MOOD,Guest mood,Настрій гостей,Довольство гостей
+REP_TIP,"Reputation follows how leaving guests feel. Today their mood is %d out of 100 on average: the bar, restrooms and wins lift it; queues, thirst and rigged games spoil it.","Репутація тягнеться до настрою гостей, що йдуть. Сьогодні він у середньому %d зі 100: його піднімають бар, вбиральні й виграші, а псують черги, спрага й підкручування.","Репутация тянется к настроению уходящих гостей. Сегодня оно в среднем %d из 100: его поднимают бар, туалеты и выигрыши, а портят очереди, жажда и подкрутка."
+REP_TIP_NONE,"Reputation follows how leaving guests feel: the bar, restrooms and wins lift their mood; queues, thirst and rigged games spoil it.","Репутація тягнеться до настрою гостей, що йдуть: його піднімають бар, вбиральні й виграші, а псують черги, спрага й підкручування.","Репутация тянется к настроению уходящих гостей: его поднимают бар, туалеты и выигрыши, а портят очереди, жажда и подкрутка."
 INFO_ROUNDS,Rounds played: %d,Зіграно раундів: %d,Сыграно раундов: %d
 INFO_SEATS,Occupied: %d / %d,Зайнято: %d / %d,Занято: %d / %d
 FLOAT_WIN,WIN %s,ВИГРАШ %s,ВЫИГРЫШ %s
@@ -77,7 +93,7 @@ FLOAT_WITHDRAW,withdrew %s,зняв %s,снял %s
 REPORT_TITLE,Week %d results,Підсумки тижня %d,Итоги недели %d
 REPORT_BETS,Bets,Ставки,Ставки
 REPORT_PAYOUTS,Guest winnings,Виграші гостей,Выигрыши гостей
-REPORT_FEES,ATM fees,Комісія банкоматів,Комиссия банкоматов
+REPORT_FEES,ATM fees and buy-ins,Комісії банкоматів і внески,Комиссии банкоматов и взносы
 REPORT_EXPENSES,Rent and upkeep,Оренда та утримання,Аренда и содержание
 REPORT_NET,Profit for the week,Прибуток за тиждень,Прибыль за неделю
 REPORT_GUESTS,Guests who played,Гостей зіграло,Гостей сыграло
@@ -158,6 +174,18 @@ INFO_THEME,Theme: %s,Тема: %s,Тема: %s
 INFO_RTP,Payout %d%%,Віддача %d%%,Отдача %d%%
 INFO_RIGGED,"Rigged: more profit, but guests may notice.","Підкручено: більше прибутку, але гості можуть помітити.","Подкручено: больше прибыли, но гости могут заметить."
 INFO_ILLEGAL,Illegal! Below %d%% the inspector will fine you.,Незаконно! Нижче %d%% інспектор оштрафує.,Незаконно! Ниже %d%% инспектор оштрафует.
+INFO_DEALER,Dealer,Круп'є,Крупье
+INFO_DEALER_NONE,No dealer: the table is closed,Немає круп'є: стіл закрито,Нет крупье: стол закрыт
+INFO_DEALER_NOVICE,"Dealer: novice, %s a day","Круп'є: новачок, %s на день","Крупье: новичок, %s в день"
+INFO_DEALER_PRO,"Dealer: pro, %s a day","Круп'є: профі, %s на день","Крупье: профи, %s в день"
+DEALER_NONE,None,Немає,Нет
+DEALER_NOVICE,Novice,Новачок,Новичок
+DEALER_PRO,Pro,Профі,Профи
+DEALER_WAGE,%s/day,%s/день,%s/день
+DEALER_TIP_NONE,The table is closed and nobody is paid,"Стіл закрито, зарплату не платять","Стол закрыт, зарплата не платится"
+DEALER_TIP_NOVICE,Deals at the usual pace,Роздає у звичайному темпі,Раздаёт в обычном темпе
+DEALER_TIP_PRO,Deals 15% faster and spots cheaters at the table,Роздає на 15% швидше і помічає шахраїв за столом,Раздаёт на 15% быстрее и замечает шулеров за столом
+TIP_NEEDS_DEALER,Needs a dealer: from %s a day,Потрібен круп'є: від %s на день,Нужен крупье: от %s в день
 TAG_INSPECTOR,INSPECTOR,ІНСПЕКТОР,ИНСПЕКТОР
 FLOAT_INSPECT_OK,Checked ✓,Перевірено ✓,Проверено ✓
 FLOAT_FINE,Fine %s,Штраф %s,Штраф %s
@@ -299,6 +327,8 @@ EVENT_SHARPS_DESC,"4× more cheaters, hire security","шахраїв учетв�
 EVENT_AUDIT,Inspection day,День перевірки,День проверки
 EVENT_AUDIT_DESC,the inspector will come for sure,інспектор прийде напевно,инспектор придёт наверняка
 REPORT_FORECAST,Next week,Наступного тижня,На следующей неделе
+REPORT_AUTOSAVED,Autosaved to slot %d,Автозбережено в комірку %d,Автосохранение: ячейка %d
+REPORT_AUTOSAVE_FAILED,Autosave failed: the save file can't be written,Автозбереження не вдалося: файл недоступний для запису,Автосохранение не удалось: файл недоступен для записи
 MENU_BACK,Back,Назад,Назад
 SETTINGS_LANGUAGE,Language,Мова,Язык
 MODE_DRAG,Moving: %s   ·   release the mouse button — place   R/wheel — rotate   Esc — put back,Переміщуємо: %s   ·   відпустіть кнопку миші — поставити   R/коліщатко — повернути   Esc — повернути на місце,Перемещаем: %s   ·   отпустите кнопку мыши — поставить   R/колесо — повернуть   Esc — вернуть на место

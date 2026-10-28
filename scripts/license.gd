@@ -13,7 +13,7 @@ const THEMES := {"retro": 2, "oriental": 2, "vip": 3}
 ## tournament: poker tournaments held.
 const GOALS := {
 	2: [["profit", 20000], ["halls", 2]],
-	3: [["profit", 60000], ["reputation", 65], ["theme", 1]],
+	3: [["profit", 60000], ["reputation", 60], ["theme", 1]],
 	4: [["profit", 150000], ["halls", 4], ["tournament", 1]],
 }
 

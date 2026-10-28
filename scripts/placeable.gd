@@ -28,9 +28,14 @@ var _wheel: Node3D
 var _ball: Node3D
 var _dice: Array[Node3D] = []
 var _t := 0.0
+## Dealer at a table that needs one: 0 none (the table is closed), 1 novice, 2 pro.
+var dealer := 0
+var _dealer_node: Node3D
 
 ## Payout rate a cheater gets at card and table games.
 const CHEAT_RTP := 1.3
+## Dealer models by level (see set_dealer()).
+const DEALER_MODELS := ["", "20_Showgirl", "1_Cashier"]
 ## Slot pay table: [[chance, mult], ...] returning 92%; rescaled to the machine's RTP.
 const SLOT_PAYS := [[0.3125, 2], [0.05, 4], [0.007, 10], [0.001, 25]]
 ## Prizes from this multiplier up are "big": rigging cuts them harder than small ones.
@@ -124,6 +129,27 @@ func _fit(node: Node3D, height: float, pos: Vector3) -> void:
 	node.scale = Vector3.ONE * k
 	var c := box.get_center()
 	node.position = pos - node.basis * Vector3(c.x, box.position.y, c.z)
+
+
+## Hires (or with 0 dismisses) the table's dealer; a pro wears a suit.
+## Items that need no dealer always keep 0.
+func set_dealer(level: int) -> void:
+	dealer = level if def.has("dealer") else 0
+	if _dealer_node:
+		_dealer_node.queue_free()
+		_dealer_node = null
+	if dealer == 0:
+		return
+	_dealer_node = (load(Catalog.CHAR_DIR + DEALER_MODELS[level] + ".glb") as PackedScene).instantiate() as Node3D
+	_dealer_node.position = def.dealer.pos
+	_dealer_node.rotation.y = def.dealer.get("yaw", 0.0)
+	add_child(_dealer_node)
+	CharUtil.play(CharUtil.get_player(_dealer_node), "_TalkGestureActive", 0.0, true, true)
+
+
+## Rounds at this game take this much of their usual time (a pro dealer is quicker).
+func round_time_factor() -> float:
+	return Main.DEALER_PRO_TIME if dealer == 2 else 1.0
 
 
 ## How far the game is rigged below its catalog payout rate (0 if not).

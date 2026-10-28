@@ -29,10 +29,20 @@ const LEGAL_RTP := 0.8
 const INSPECTIONS_PER_WEEK := [2, 3]
 const INSPECTOR_FINE := 3000
 const INSPECTOR_FINE_REP := 15.0
-## Share of the distance to neutral (REP_NEUTRAL) that reputation loses every day:
-## a good name fades without upkeep, a bad one is slowly forgotten.
-const REP_DECAY := 0.25
-const REP_NEUTRAL := 50.0
+## Reputation follows how guests feel: each guest leaving moves it this share of
+## the way to his mood (see Visitor.mood), so it settles at the average mood of
+## recent guests, however many there are. A guest turned away counts with LOST_GUEST_MOOD.
+const REP_FOLLOW := 0.03
+const LOST_GUEST_MOOD := 10.0
+## Drinks at the bar: price for a guest, and for a high roller. The bar is there to keep
+## guests happy; drinks roughly pay for it, the money is made at the games.
+const DRINK_PRICE := 10
+const DRINK_PRICE_RICH := 25
+## Dealers at table games: daily wage by level (0 none, 1 novice, 2 pro). A pro
+## deals faster (rounds take DEALER_PRO_TIME of the time) and spots cheaters.
+const DEALER_WAGE := [0, 40, 150]
+const DEALER_PRO_TIME := 0.87
+const DEALER_PRO_CATCH := 0.08
 ## Poker tournament (once a week, at the card tables): start hour, length in game
 ## hours, buy-in per player, the casino's share of the buy-ins (the rest is the
 ## prize), more guests while it runs, how much more they want the card tables, and
@@ -67,8 +77,6 @@ const DAY_LENGTH := 240.0
 const WEEK_DAYS := 7
 ## Daily rent of the starting hall; bigger floors pay proportionally more.
 const RENT := 100
-## Reputation lost for each guest who leaves without a free seat.
-const LOST_GUEST_REP := 0.5
 ## Guests come slower once there are more of them than CROWD_FROM per seat:
 ## each extra guest per seat stretches the wait for the next one by CROWD_SLOWDOWN.
 const CROWD_FROM := 1.1
@@ -185,6 +193,8 @@ var _inspector_fined := false
 var _theme_active: Array[bool] = [false]
 var _ui_timer := 0.0
 var _loading := false  # restoring a save: no announcements while objects come back
+var _covered_signs := {}  # wall signs hidden behind wall items
+var _signs_dirty := true
 var _cheat_m_ms := -100000  # when Ctrl+M was pressed, for the Ctrl+M+K cheat
 
 
@@ -221,6 +231,7 @@ func _ready() -> void:
 	_hud.hall_panel_closed.connect(func() -> void: _select_hall(-1))
 	_hud.rtp_change_requested.connect(func(delta: float) -> void: change_rtp(_selected, delta))
 	_hud.tournament_requested.connect(book_tournament)
+	_hud.dealer_requested.connect(func(level: int) -> void: hire_dealer(_selected, level))
 	_hud.save_requested.connect(func(slot: int) -> void:
 		SaveGame.active_slot = slot
 		save_game(true))
@@ -304,6 +315,7 @@ func _setup_entrance() -> void:
 
 ## Rebuilds floor, walls, lights, the build grid and pathfinding from `halls`.
 func _build_halls() -> void:
+	_signs_dirty = true
 	if _room_root:
 		_room_root.free()
 	_room_root = Node3D.new()
@@ -669,6 +681,9 @@ func _select_hall(i: int) -> void:
 func _refresh_hall_panel() -> void:
 	if _selected_hall > halls.size() or (_selected_hall == halls.size() and halls.size() >= MAX_HALLS):
 		_selected_hall = -1
+	# Expansion works on a selected hall: closing its panel or picking the plot ends it.
+	if _expand_mode != "" and (_selected_hall < 0 or _selected_hall >= halls.size()):
+		_cancel_modes()
 	if _selected_hall < 0:
 		_hud.hide_hall_panel()
 	elif _selected_hall == halls.size():
@@ -1056,6 +1071,8 @@ func can_place(item_id: String, a: Vector2i, r: int, ignore_guests_in: Array = [
 	for c: Vector2i in fp.access:
 		if not _is_buildable(c) or _occupied.has(c) or c in fp.cells:
 			return false
+	if d.get("wall", false) and not _against_wall(d, a, r):
+		return false
 	# Every seat (existing and new) must stay reachable from the door.
 	for c: Vector2i in fp.cells:
 		_astar.set_point_solid(c, true)
@@ -1074,6 +1091,17 @@ func can_place(item_id: String, a: Vector2i, r: int, ignore_guests_in: Array = [
 	return ok
 
 
+## Wall items (restroom doors) need an outer wall right behind every cell, not the
+## front wall with the street door (it is lowered to show the halls).
+func _against_wall(d: Dictionary, a: Vector2i, r: int) -> bool:
+	var b := Basis(Vector3.UP, r * PI * 0.5) * Vector3(0, 0, -1)
+	var behind := Vector2i(roundi(b.x), roundi(b.z))
+	for c: Vector2i in Placeable.footprint(d, a, r).cells:
+		if _floor.has(c + behind) or (c + behind).y >= H:
+			return false
+	return true
+
+
 func _visitor_in(c: Vector2i) -> bool:
 	for v in visitors:
 		if world_to_cell(v.position) == c:
@@ -1089,9 +1117,12 @@ func place_object(item_id: String, a: Vector2i, r: int, pay := true, removable :
 	add_child(obj)
 	obj.build(item_id)
 	obj.set_placement(a, r)
+	# A new table comes with a novice dealer.
+	obj.set_dealer(1)
 	obj.update_bounds()
 	objects.append(obj)
 	_occupy(obj)
+	_signs_dirty = true
 	if pay:
 		money -= d.price
 		float_text(obj.position + Vector3.UP * 2.0, "-" + Hud.money_str(d.price), Hud.RED)
@@ -1117,6 +1148,7 @@ func _detach(obj: Placeable) -> void:
 	obj.kick_all()
 	_vacate(obj)
 	objects.erase(obj)
+	_signs_dirty = true
 	if _selected == obj:
 		_select(null)
 	obj.queue_free()
@@ -1157,7 +1189,7 @@ func start_move(obj: Placeable, grab_point: Variant = null) -> void:
 		_grab_y = gp.y
 		_grab_offset = Vector3(obj.position.x - gp.x, 0, obj.position.z - gp.z)
 	_moving = {"id": obj.id, "anchor": obj.anchor, "rot": obj.rot, "removable": obj.removable,
-		"profit": obj.profit, "rounds": obj.rounds, "rtp": obj.rtp}
+		"profit": obj.profit, "rounds": obj.rounds, "rtp": obj.rtp, "dealer": obj.dealer}
 	_detach(obj)
 	_start_ghost(_moving.id)
 	_build_rot = _moving.rot
@@ -1181,7 +1213,7 @@ func _rotate_selected(dir: int) -> void:
 	var a0: Vector2i = obj.cells[0] - Placeable.footprint(obj.def, Vector2i.ZERO, r).cells[0]
 	var old_cells := obj.cells.duplicate()
 	_moving = {"id": obj.id, "anchor": obj.anchor, "rot": obj.rot, "removable": obj.removable,
-		"profit": obj.profit, "rounds": obj.rounds, "rtp": obj.rtp}
+		"profit": obj.profit, "rounds": obj.rounds, "rtp": obj.rtp, "dealer": obj.dealer}
 	_detach(obj)
 	# Try the centered spot first, then the neighbouring ones.
 	# Guests sitting at it are getting up right now; they don't block the turn.
@@ -1221,6 +1253,7 @@ func _finish_move(a: Vector2i, r: int) -> Placeable:
 	obj.profit = m.profit
 	obj.rounds = m.rounds
 	obj.rtp = m.rtp
+	obj.set_dealer(m.dealer)
 	return obj
 
 
@@ -1597,7 +1630,6 @@ func _process(delta: float) -> void:
 
 func _update_day(delta: float) -> void:
 	day_time += delta
-	reputation += (REP_NEUTRAL - reputation) * REP_DECAY * delta / DAY_LENGTH
 	if day_time >= DAY_LENGTH:
 		day_time -= DAY_LENGTH
 		_end_day()
@@ -1606,7 +1638,7 @@ func _update_day(delta: float) -> void:
 func _end_day() -> void:
 	var upkeep := rent()
 	for o in objects:
-		upkeep += int(o.def.upkeep)
+		upkeep += int(o.def.upkeep) + DEALER_WAGE[o.dealer]
 	money -= upkeep
 	today.expenses += upkeep
 	for k: String in today:
@@ -1638,21 +1670,22 @@ func _end_day() -> void:
 	week_events = DayEvents.plan_week(report.week + 1)
 	_plan_inspections(report.week + 1)
 	report.forecast = week_events
-	_hud.show_day_report(report)
 	_rep_at_week_start = reputation
 	week = _empty_stats()
-	save_game(false)
+	# Weekly autosave to the game's slot; the report says where it went.
+	report.autosave_slot = SaveGame.active_slot if save_game(false) else 0
+	_hud.show_day_report(report)
 
 
 static func _empty_stats() -> Dictionary:
-	return {"bets": 0, "payouts": 0, "fees": 0, "lost": 0, "guests": 0, "expenses": 0,
+	return {"bets": 0, "payouts": 0, "fees": 0, "bar": 0, "mood_sum": 0, "mood_n": 0, "lost": 0, "guests": 0, "expenses": 0,
 		"fines": 0, "confiscated": 0, "caught": 0, "cheat_loss": 0, "rig_noticed": 0}
 
 
 ## Casino profit from the given stats; expenses are rent, upkeep (added at the
 ## end of the day) and shows.
 static func _net(s: Dictionary) -> int:
-	return s.bets - s.payouts + s.fees + s.confiscated - s.fines - s.expenses
+	return s.bets - s.payouts + s.fees + s.bar + s.confiscated - s.fines - s.expenses
 
 
 func _update_spawning(delta: float) -> void:
@@ -1713,6 +1746,16 @@ func _roll_guest_kind() -> String:
 	return "tourist"
 
 
+## Neon signs behind wall items (restroom doors) are hidden.
+func _update_sign_cover() -> void:
+	_covered_signs.clear()
+	for w in _walls:
+		for e: Node3D in w.extras:
+			for o in objects:
+				if o.def.get("wall", false) and Vector2(o.position.x - e.position.x, o.position.z - e.position.z).length() < 1.9:
+					_covered_signs[e] = true
+
+
 func _update_walls() -> void:
 	var cp := _cam.camera.global_position
 	var k := 1.0 - exp(-8.0 * get_process_delta_time() / maxf(Engine.time_scale, 0.001))
@@ -1720,8 +1763,11 @@ func _update_walls() -> void:
 		var outside: bool = cp.dot(w.normal) > w.plane + 0.5
 		var node: Node3D = w.node
 		node.scale.y = lerpf(node.scale.y, 0.08 if outside else 1.0, minf(k, 1.0))
+		if _signs_dirty:
+			_signs_dirty = false
+			_update_sign_cover()
 		for e: Node3D in w.extras:
-			e.visible = node.scale.y > 0.6
+			e.visible = node.scale.y > 0.6 and not _covered_signs.has(e)
 
 
 func _update_cursor() -> void:
@@ -1797,7 +1843,7 @@ func attraction() -> int:
 func seat_count() -> int:
 	var seats := 0
 	for o in objects:
-		if o.def.has("game") and o.def.game.type != "atm":
+		if o.def.has("game") and o.def.game.type not in Catalog.SERVICES:
 			seats += o.seats.size()
 	return seats
 
@@ -1814,7 +1860,7 @@ func min_bet() -> int:
 	return m if m < (1 << 30) else 5
 
 
-## Picks a free seat for `v`: kind "game" (affordable games) or "atm".
+## Picks a free seat for `v`: kind "game" (affordable games) or a service type (see Catalog.SERVICES).
 func pick_seat(v: Visitor, kind: String, avoid: Placeable) -> Dictionary:
 	var cands: Array = []
 	var total := 0.0
@@ -1822,7 +1868,10 @@ func pick_seat(v: Visitor, kind: String, avoid: Placeable) -> Dictionary:
 		if not o.def.has("game"):
 			continue
 		var g: Dictionary = o.def.game
-		if (g.type == "atm") != (kind == "atm"):
+		if (g.type in Catalog.SERVICES) != (kind != "game") or (kind != "game" and g.type != kind):
+			continue
+		# A table without a dealer is closed.
+		if o.def.has("dealer") and o.dealer == 0:
 			continue
 		if g.has("bet") and int(g.bet[0]) > v.wallet:
 			continue
@@ -1916,7 +1965,7 @@ func try_catch_cheater(v: Visitor, obj: Placeable) -> bool:
 	for o in objects:
 		if o.id == "security":
 			guards += 1
-	if randf() >= minf(0.5, 0.05 * guards):
+	if randf() >= minf(0.6, 0.05 * guards + (DEALER_PRO_CATCH if obj.dealer == 2 else 0.0)):
 		return false
 	# Security takes all of the cheater's chips: the winnings and the rest of the stake.
 	var taken := v.wallet
@@ -2013,9 +2062,10 @@ func inspector_check(_v: Visitor, obj: Placeable) -> void:
 ## at once into one card.
 func visitor_turned_away(v: Visitor) -> void:
 	today.lost += 1
-	change_reputation(-LOST_GUEST_REP)
+	var before := reputation
+	_count_mood(LOST_GUEST_MOOD, true)
 	float_text(v.global_position + Vector3.UP * 2.1, tr("FLOAT_NO_SEATS"), Color(1, 0.4, 0.4))
-	_hud.notify_guest_lost(v.model_id, LOST_GUEST_REP)
+	_hud.notify_guest_lost(v.model_id, maxf(before - reputation, 0.0))
 
 
 func visitor_left(v: Visitor) -> void:
@@ -2032,10 +2082,42 @@ func visitor_left(v: Visitor) -> void:
 	if v.spent_total == 0:
 		return
 	today.guests += 1
+	# Leaving in profit pleases; losing everything doesn't.
+	var mood := v.mood
 	if v.won_total >= v.spent_total:
-		change_reputation(0.5)
-	else:
-		change_reputation(0.2)
+		mood += 15.0
+	elif v.wallet < min_bet():
+		mood -= 10.0
+	_count_mood(clampf(mood, 0.0, 100.0), v.kind != "cheater")
+
+
+## Adds a leaving guest's mood to today's stats and, unless `moves_rep` is off
+## (cheaters), pulls the reputation towards it.
+func _count_mood(mood: float, moves_rep: bool) -> void:
+	today.mood_sum += roundi(mood)
+	today.mood_n += 1
+	if moves_rep:
+		change_reputation((mood - reputation) * REP_FOLLOW)
+
+
+## A guest bought a drink.
+func on_bar(obj: Placeable, v: Visitor) -> void:
+	var price := DRINK_PRICE_RICH if v.kind == "high_roller" else DRINK_PRICE
+	if v.wallet < price:
+		return
+	v.wallet -= price
+	money += price
+	today.bar += price
+	obj.profit += price
+	obj.rounds += 1
+	float_text(obj.position + Vector3.UP * 2.3, "+" + Hud.money_str(price), Hud.GREEN, 30)
+
+
+func has_service(type: String) -> bool:
+	for o in objects:
+		if o.def.has("game") and o.def.game.type == type:
+			return true
+	return false
 
 
 func float_text(pos: Vector3, text: String, color: Color, size := 40) -> void:
@@ -2068,6 +2150,7 @@ func _refresh_stats() -> void:
 		"reputation": reputation,
 		"attraction": attraction(),
 		"today_net": _net(today),
+		"mood": today.mood_sum / today.mood_n if today.mood_n > 0 else -1,
 		"license": license_level,
 		"goals": license_goals(),
 	})
@@ -2080,13 +2163,21 @@ func _refresh_info() -> void:
 		return
 	var d: Dictionary = Catalog.ITEMS[_moving.id] if carrying else _selected.def
 	var lines: Array[String] = [Catalog.describe(d)]
-	if d.has("game") and d.game.type != "atm":
+	if d.has("game") and d.game.type == "toilet":
+		lines.append(tr("INFO_RESTROOM") % (_moving.rounds if carrying else _selected.rounds))
+	if d.has("game") and d.game.type == "bar":
+		lines.append(tr("INFO_BAR") % [Hud.money_str(_moving.profit if carrying else _selected.profit), _moving.rounds if carrying else _selected.rounds])
+	if d.has("game") and d.game.type not in Catalog.SERVICES:
 		lines.append(tr("INFO_PROFIT") % Hud.money_str(_moving.profit if carrying else _selected.profit))
 		lines.append(tr("INFO_ROUNDS") % (_moving.rounds if carrying else _selected.rounds))
 	if not carrying and _selected.seats.size() > 0:
 		lines.append(tr("INFO_SEATS") % [_selected.occupied_seats(), _selected.seats.size()])
 	lines.append(tr("HUD_APPEAL") % d.attract)
 	lines.append(tr("HUD_UPKEEP") % d.upkeep)
+	if d.has("dealer"):
+		var level: int = _moving.dealer if carrying else _selected.dealer
+		lines.append(tr("INFO_DEALER_" + ["NONE", "NOVICE", "PRO"][level]) % Hud.money_str(DEALER_WAGE[level]))
+	_hud.set_info_dealer(_selected.dealer if not carrying and d.has("dealer") else -1)
 	var sell_price: int = d.price / 2 if not carrying and _selected.removable else -1
 	var rtp := -1.0
 	if not carrying and d.has("game") and d.game.has("rtp"):
@@ -2109,14 +2200,15 @@ func _refresh_info() -> void:
 
 # --- saving ----------------------------------------------------------------------
 
-## Writes the save; `announce` shows a card about it (the menu's Save button).
-func save_game(announce: bool) -> void:
+## Writes the save; `announce` shows a card about it (the menu's Save button). False if it failed.
+func save_game(announce: bool) -> bool:
 	var ok := SaveGame.write(SaveGame.active_slot, _save_data())
 	if announce and ok:
 		_hud.notify("saved", Hud.GREEN, "day:%d" % ((day - 1) % WEEK_DAYS + 1), tr("EVT_SAVED_TITLE"),
 			tr("SLOT_N") % SaveGame.active_slot + " · " + _date_text())
 	elif announce:
 		_hud.notify("saved", Hud.RED, "coin", tr("EVT_SAVE_FAILED_TITLE"), tr("EVT_SAVE_FAILED"))
+	return ok
 
 
 func _date_text() -> String:
@@ -2129,11 +2221,12 @@ func _save_data() -> Dictionary:
 	var objs := []
 	for o in objects:
 		objs.append({"id": o.id, "x": o.anchor.x, "y": o.anchor.y, "rot": o.rot, "removable": o.removable,
-			"rtp": o.rtp, "profit": o.profit, "rounds": o.rounds})
+			"rtp": o.rtp, "profit": o.profit, "rounds": o.rounds, "dealer": o.dealer})
 	# An object carried in move mode goes back to where it was picked up.
 	if not _moving.is_empty():
 		objs.append({"id": _moving.id, "x": _moving.anchor.x, "y": _moving.anchor.y, "rot": _moving.rot,
-			"removable": _moving.removable, "rtp": _moving.rtp, "profit": _moving.profit, "rounds": _moving.rounds})
+			"removable": _moving.removable, "rtp": _moving.rtp, "profit": _moving.profit, "rounds": _moving.rounds,
+			"dealer": _moving.dealer})
 	var hall_rects := []
 	for r in halls:
 		hall_rects.append([r.position.x, r.position.y, r.size.x, r.size.y])
@@ -2185,10 +2278,16 @@ func _load_game(d: Dictionary) -> void:
 	for o: Dictionary in d.objects:
 		if not Catalog.ITEMS.has(o.id):
 			continue
+		# Restrooms from older saves may stand in the middle of a hall: refunded instead.
+		var item: Dictionary = Catalog.ITEMS[o.id]
+		if item.get("wall", false) and not _against_wall(item, Vector2i(int(o.x), int(o.y)), int(o.rot)):
+			money += int(item.price)
+			continue
 		var obj := place_object(o.id, Vector2i(int(o.x), int(o.y)), int(o.rot), false, bool(o.removable))
 		obj.rtp = float(o.rtp)
 		obj.profit = int(o.profit)
 		obj.rounds = int(o.rounds)
+		obj.set_dealer(int(o.get("dealer", 1)))
 	_loading = false
 	# Saves from before licenses: the level the casino has already grown into.
 	license_level = int(d.get("license", 0))
@@ -2253,6 +2352,16 @@ func _plot_license() -> int:
 	return License.level_for_halls(halls.size() + 1)
 
 
+## Hires a dealer of `level` for a table (0 dismisses: the table closes and its players leave).
+func hire_dealer(obj: Placeable, level: int) -> void:
+	if obj == null or not obj.def.has("dealer") or level == obj.dealer:
+		return
+	if level == 0:
+		obj.kick_all()
+	obj.set_dealer(level)
+	_refresh_info()
+
+
 func _notify_locked(level: int, picture: String) -> void:
 	_hud.notify("locked", Hud.RED, picture, tr("EVT_LOCKED_TITLE") % level, tr("EVT_LOCKED"), "", 3.0)
 
@@ -2303,8 +2412,9 @@ func _update_tournament(delta: float) -> void:
 			_end_tournament()
 
 
+## Card tables that have a dealer.
 func _card_tables() -> Array[Placeable]:
-	return objects.filter(func(o: Placeable) -> bool: return o.def.has("game") and o.def.game.type == "cards")
+	return objects.filter(func(o: Placeable) -> bool: return o.def.has("game") and o.def.game.type == "cards" and o.dealer > 0)
 
 
 func _start_tournament() -> void:
@@ -2331,6 +2441,7 @@ func _tournament_entry(v: Visitor) -> void:
 	money += TOURNAMENT_BUYIN
 	today.fees += TOURNAMENT_BUYIN
 	_tournament_players.append(v)
+	v.add_mood(8.0)
 
 
 ## The prize goes to one of the players; the casino keeps the rake.
