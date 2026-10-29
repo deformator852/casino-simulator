@@ -34,21 +34,21 @@ const SOUNDS := {
 	"task_done": {"files": ["mixkit/task-done.mp3"], "max": 1, "db": -4.0, "flat": true},
 	"license_up": {"files": ["mixkit/license-up.mp3"], "max": 1, "db": -2.0, "flat": true},
 }
-## Radio stations in the order the switch goes through them: name key, tracks
-## [file, title]. `loop`: the tracks are short loops, each plays this long (s).
+## Radio stations in the order the switch goes through them: name key, color (of
+## the switch and its card), tracks [file, title]. `loop`: the tracks are short loops, each plays this long (s).
 const STATIONS := {
-	"lounge": {"name": "RADIO_LOUNGE", "tracks": [
+	"lounge": {"name": "RADIO_LOUNGE", "color": Color("c79bff"), "tracks": [
 		["music/lobby_time.ogg", "Lobby Time"], ["music/bossa_antigua.ogg", "Bossa Antigua"],
 		["music/local_forecast_elevator.ogg", "Local Forecast - Elevator"], ["music/smooth_lovin.ogg", "Smooth Lovin"],
 		["music/ether_vox.ogg", "Ether Vox"], ["music/cool_vibes.ogg", "Cool Vibes"]]},
-	"swing": {"name": "RADIO_SWING", "tracks": [
+	"swing": {"name": "RADIO_SWING", "color": Color("ffb44d"), "tracks": [
 		["music/hep_cats.ogg", "Hep Cats"], ["music/bass_walker.ogg", "Bass Walker"],
 		["music/george_street_shuffle.ogg", "George Street Shuffle"], ["music/hot_swing.ogg", "Hot Swing"],
 		["music/jazz_brunch.ogg", "Jazz Brunch"]]},
-	"retro": {"name": "RADIO_RETRO", "loop": 150.0, "tracks": [
+	"retro": {"name": "RADIO_RETRO", "color": Color("4fe3c1"), "loop": 150.0, "tracks": [
 		["music/chip_stage_1.ogg", "Chiptune Adventures: Stage 1"], ["music/chip_stage_2.ogg", "Chiptune Adventures: Stage 2"],
 		["music/chip_stage_select.ogg", "Chiptune Adventures: Stage Select"]]},
-	"off": {"name": "RADIO_OFF", "tracks": []},
+	"off": {"name": "RADIO_OFF", "color": Color(0.72, 0.73, 0.78), "tracks": []},
 }
 const DEFAULT_STATION := "lounge"
 const MUSIC_DB := -9.0  # the music sits under the sounds

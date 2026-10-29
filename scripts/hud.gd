@@ -134,6 +134,7 @@ var _category_buttons := {}
 var _item_buttons := {}
 var _speed_buttons := {}
 var _radio: Button  # the casino radio: station name; a click switches it
+var _radio_meter: RadioMeter  # what the radio button shows
 var _radio_switched := false  # the player just switched: the next track gets a card
 var _dev_speed: SpinBox  # dev mode only: any speed from DEV_SPEED_MIN to DEV_SPEED_MAX
 var _shop_row: HBoxContainer
@@ -949,15 +950,17 @@ func _picture_texture(spec: String) -> Texture2D:
 	return null
 
 
-## Drawn icon of a card: "coin" or "day:<weekday>"; null for pictures.
+## Drawn icon of a card: "coin", "day:<weekday>" or "record" (spinning; "record:off"
+## stands still); null for pictures.
 func _picture_glyph(spec: String, accent: Color) -> Glyph:
 	var kind := spec.get_slice(":", 0)
-	if kind not in ["coin", "day"]:
+	if kind not in ["coin", "day", "record"]:
 		return null
 	var g := Glyph.new()
 	g.kind = kind
 	g.color = accent
 	g.font = _title_font
+	g.spin = kind == "record" and spec != "record:off"
 	if kind == "day":
 		g.text = tr("WEEKDAY_" + spec.get_slice(":", 1))
 	g.custom_minimum_size = Vector2(64, 64)
@@ -1081,15 +1084,23 @@ class StarRow extends Control:
 
 ## Icon for cards without a picture: a coin or a calendar page.
 class Glyph extends Control:
+	const RECORD_RPS := 0.55  # turns a second of a spinning record
 	var kind := ""
 	var text := ""
 	var color := Color.WHITE
 	var font: Font
+	var spin := false
+
+	func _process(_delta: float) -> void:
+		if spin:
+			queue_redraw()
 
 	func _draw() -> void:
 		var c := size * 0.5
 		var r := minf(size.x, size.y) * 0.5
 		match kind:
+			"record":
+				_record(c, r * 0.84)
 			"coin":
 				draw_circle(c, r * 0.62, color.darkened(0.2))
 				draw_circle(c, r * 0.5, color)
@@ -1104,6 +1115,23 @@ class Glyph extends Control:
 					draw_line(ring - Vector2(0, 5), ring + Vector2(0, 5), Color(0.2, 0.2, 0.24), 3.0, true)
 				_text(text, 19, Color(0.15, 0.13, 0.16), r * 0.17, r * 1.05)
 
+	## A vinyl record: grooves, a light sheen that stays put, the label in `color`
+	## with a mark that turns while it spins (wall-clock time: pausing the game
+	## doesn't stop the music).
+	func _record(c: Vector2, r: float) -> void:
+		var turn := fmod(Time.get_ticks_msec() / 1000.0 * RECORD_RPS, 1.0) * TAU if spin else 0.6
+		draw_circle(c, r, Color(0.06, 0.06, 0.07))
+		for i in 5:
+			draw_arc(c, r * (0.52 + i * 0.1), 0.0, TAU, 40, Color(1, 1, 1, 0.07), 1.0, true)
+		for a: float in [-2.3, 0.85]:
+			draw_arc(c, r * 0.76, a, a + 0.7, 12, Color(1, 1, 1, 0.16), r * 0.34, true)
+		draw_arc(c, r - 0.5, 0.0, TAU, 48, Color(1, 1, 1, 0.12), 1.0, true)
+		var label := r * 0.4
+		draw_circle(c, label, color)
+		draw_arc(c, label * 0.68, turn, turn + 1.6, 12, color.lightened(0.55), 2.5, true)
+		draw_arc(c, label * 0.68, turn + PI, turn + PI + 0.5, 6, color.darkened(0.35), 2.5, true)
+		draw_circle(c, 2.5, Color(0.06, 0.06, 0.07))
+
 	## Draws `t` centered, shrinking the font until it fits `max_width`.
 	func _text(t: String, font_size: int, col: Color, shift := 0.0, max_width := INF) -> void:
 		var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
@@ -1112,6 +1140,39 @@ class Glyph extends Control:
 			w = font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var base := size.y * 0.5 + shift + (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
 		draw_string(font, Vector2((size.x - w) * 0.5, base), t, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, col)
+
+
+## The face of the radio button: four equalizer bars bouncing in the station's
+## color while music plays, a dim note when the radio is off.
+class RadioMeter extends Control:
+	const BARS := 4
+	const SPEEDS := [7.3, 9.1, 6.2, 8.4]  # radians a second of each bar's bounce
+	var color := Color.WHITE
+	var playing := false
+	var note: Texture2D
+
+	func _process(_delta: float) -> void:
+		if playing:
+			queue_redraw()
+
+	func _draw() -> void:
+		if not playing:
+			if note:
+				draw_texture_rect(note, Rect2((size - Vector2(20, 20)) * 0.5, Vector2(20, 20)), false)
+			return
+		var t := Time.get_ticks_msec() / 1000.0
+		var w := 4.0
+		var gap := 3.0
+		var full := 20.0
+		var x0 := (size.x - BARS * w - (BARS - 1) * gap) * 0.5
+		var bottom := (size.y + full) * 0.5
+		for i in BARS:
+			var bounce := 0.5 + 0.5 * sin(t * SPEEDS[i] + i * 1.7) * cos(t * SPEEDS[i] * 0.37 + i)
+			var h := lerpf(4.0, full, bounce)
+			var x := x0 + i * (w + gap)
+			draw_rect(Rect2(x, bottom - h, w, h - w * 0.5), color)
+			draw_circle(Vector2(x + w * 0.5, bottom - h), w * 0.5, color)
+			draw_circle(Vector2(x + w * 0.5, bottom - w * 0.5), w * 0.5, color)
 
 
 ## Soft gold rays behind the hall opening banner.
@@ -1655,11 +1716,15 @@ func _build_top_bar(root: Control) -> void:
 	if Settings.dev_mode():
 		_build_dev_speed(buttons)
 	_radio = Button.new()
-	_radio.icon = UiSkin.icon("note", UiSkin.TEXT, 20)
-	# Just the note: the station is in its tooltip and on the card shown when it changes.
+	_radio.theme_type_variation = "SquareButton"
 	_radio.custom_minimum_size = Vector2(44, 44)
-	_radio.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_radio.add_theme_font_size_override("font_size", 14)
+	# Bars dancing in the station's color (a dim note when it is off); the station
+	# itself is in the tooltip and on the card shown when it changes.
+	_radio_meter = RadioMeter.new()
+	_radio_meter.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_radio_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_radio_meter.note = UiSkin.icon("note", HINT, 20)
+	_radio.add_child(_radio_meter)
 	_radio.pressed.connect(func() -> void:
 		_radio_switched = true
 		radio_next.emit())
@@ -1675,13 +1740,46 @@ func _build_top_bar(root: Control) -> void:
 
 ## The radio switch shows the station (`name_key`); its tooltip, the track playing.
 ## After the player switched, a card says what's on.
-func set_radio(name_key: String, title: String) -> void:
+func set_radio(name_key: String, title: String, color: Color) -> void:
 	_radio.set_meta("title", title)
 	_radio.tooltip_text = (tr("RADIO_TIP") % [tr(name_key), title] if title != "" else tr("RADIO_TIP_OFF")) \
 		+ "\n" + tr("RADIO_TIP_SWITCH")
-	if _radio_switched:
-		_radio_switched = false
-		notify("radio", GOLD, "coin", tr("EVT_RADIO_TITLE") % tr(name_key), title if title != "" else tr("RADIO_TIP_OFF"), "", 2.5)
+	_radio_meter.color = color
+	_radio_meter.playing = title != ""
+	_radio_meter.queue_redraw()
+	if not _radio_switched:
+		return
+	_radio_switched = false
+	_pop_center(_radio_meter)
+	var spec := "record" if title != "" else "record:off"
+	var c := notify("radio", color, spec, tr("EVT_RADIO_TITLE") % tr(name_key) if title != "" else tr("RADIO_TIP_OFF"),
+		title, "", 2.5)
+	# Switching again while the card is up reuses it: repaint it for the new station.
+	(c.badge as Control).visible = false
+	_recolor_card(c, color)
+	var record := c.picture as Glyph
+	if record:
+		record.color = color
+		record.spin = title != ""
+		record.queue_redraw()
+
+
+## Paints an event card in another accent (border, title, picture frame, bar).
+func _recolor_card(c: Dictionary, accent: Color) -> void:
+	var sb := (c.card as Control).get_theme_stylebox("panel") as StyleBoxFlat
+	sb.border_color = accent
+	(c.title as Label).add_theme_color_override("font_color", accent)
+	(c.bar as ColorRect).color = Color(accent, 0.7)
+	var frame := (c.picture as Control).get_parent() as Control
+	var fsb := frame.get_theme_stylebox("panel") as StyleBoxFlat
+	fsb.bg_color = accent.darkened(0.72)
+	fsb.border_color = accent
+
+
+## Like _pop(), scaling about the node's middle.
+func _pop_center(node: Control) -> void:
+	node.pivot_offset = node.size * 0.5
+	_pop(node)
 
 
 ## Dev mode: type a speed (1-10) and press Enter; the game runs that many times faster.

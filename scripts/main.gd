@@ -264,7 +264,7 @@ func _ready() -> void:
 	audio = GameAudio.new()
 	_hud.radio_next.connect(audio.next_station)
 	audio.track_started.connect(func(station: String, title: String) -> void:
-		_hud.set_radio(GameAudio.STATIONS[station].name, title))
+		_hud.set_radio(GameAudio.STATIONS[station].name, title, GameAudio.STATIONS[station].color))
 	add_child(audio)
 	_hud.volume_changed.connect(GameAudio.set_volume)
 	_hud.build_requested.connect(_on_build_requested)
