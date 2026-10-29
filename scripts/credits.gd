@@ -30,8 +30,8 @@ const MUSIC := ["Lobby Time", "Bossa Antigua", "Local Forecast - Elevator", "Smo
 ## [name, file with its copyright line and the OFL text]
 const FONTS := [
 	["Rubik", "res://assets/ui/fonts/OFL-Rubik.txt"],
-	["Russo One", "res://assets/ui/fonts/OFL-RussoOne.txt"],
-	["Playfair Display", "res://assets/ui/fonts/OFL-PlayfairDisplay.txt"],
+	["Yeseva One", "res://assets/ui/fonts/OFL-YesevaOne.txt"],
+	["Lobster", "res://assets/ui/fonts/OFL-Lobster.txt"],
 ]
 
 static var _engine_part := ""  # built once: it is long and never changes

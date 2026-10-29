@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://cb4fs4yfpr673"
-path="res://.godot/imported/PlayfairDisplay.ttf-3f347d4faa7fe8483527be9446893b26.fontdata"
+uid="uid://6eoca3bwwit8"
+path="res://.godot/imported/YesevaOne-Regular.ttf-66764a9babca85e6dbb2a45936298bbb.fontdata"
 
 [deps]
 
-source_file="res://assets/ui/fonts/PlayfairDisplay.ttf"
-dest_files=["res://.godot/imported/PlayfairDisplay.ttf-3f347d4faa7fe8483527be9446893b26.fontdata"]
+source_file="res://assets/ui/fonts/YesevaOne-Regular.ttf"
+dest_files=["res://.godot/imported/YesevaOne-Regular.ttf-66764a9babca85e6dbb2a45936298bbb.fontdata"]
 
 [params]
 

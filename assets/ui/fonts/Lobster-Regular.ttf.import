@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://dn473simy8ti4"
-path="res://.godot/imported/RussoOne-Regular.ttf-7155eb1396838f560ed8ce06ef3c5712.fontdata"
+uid="uid://cp862nxwqkdma"
+path="res://.godot/imported/Lobster-Regular.ttf-6fc1479e17c06be71144d78afcd6347f.fontdata"
 
 [deps]
 
-source_file="res://assets/ui/fonts/RussoOne-Regular.ttf"
-dest_files=["res://.godot/imported/RussoOne-Regular.ttf-7155eb1396838f560ed8ce06ef3c5712.fontdata"]
+source_file="res://assets/ui/fonts/Lobster-Regular.ttf"
+dest_files=["res://.godot/imported/Lobster-Regular.ttf-6fc1479e17c06be71144d78afcd6347f.fontdata"]
 
 [params]
 

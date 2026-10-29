@@ -1,7 +1,8 @@
 class_name UiSkin
 extends RefCounted
 ## The look of the whole 2D interface, drawn in code (no textures): dark velvet panels,
-## thin gold edges, Playfair Display for titles. Hud asks for a Theme by palette id and
+## thin gold edges, Yeseva One for titles and money, Lobster for the big banners;
+## line icons for the stats (line_icon()). Hud asks for a Theme by palette id and
 ## uses the type variations below; changing the look is a change here only.
 ##
 ## Type variations: TopBar, BottomBar (full-width bars), HeaderPanel (+ HeaderTitle, the
@@ -41,13 +42,14 @@ static func body_font() -> Font:
 	return f
 
 
+## Titles, money, panel headers: a high-contrast display serif, like a casino's sign.
 static func title_font() -> Font:
-	var f := FontVariation.new()
-	f.base_font = load(FONT_DIR + "PlayfairDisplay.ttf")
-	f.variation_opentype = {_tag("wght"): 700}
-	# Lining figures: the default old-style ones turn "$6 000" into "$6 ooo".
-	f.opentype_features = {_tag("lnum"): 1}
-	return f
+	return load(FONT_DIR + "YesevaOne-Regular.ttf")
+
+
+## The big banners (new license, grand opening, jackpot): a neon-sign script.
+static func show_font() -> Font:
+	return load(FONT_DIR + "Lobster-Regular.ttf")
 
 
 static func make(id: String) -> Theme:
@@ -133,6 +135,18 @@ static func make(id: String) -> Theme:
 	t.set_icon("grabber", "HSlider", knob(accent))
 	t.set_icon("grabber_highlight", "HSlider", knob(accent.lightened(0.25)))
 
+	# Goal and task progress: a thin track, filled in the accent (green when done).
+	var bar_bg := _box(Color(0, 0, 0, 0.4), Color(accent, 0.2), 1, 3, 0)
+	bar_bg.content_margin_top = 3
+	bar_bg.content_margin_bottom = 3
+	for type in ["GoalBar", "GoalBarDone"]:
+		t.set_type_variation(type, "ProgressBar")
+		t.set_stylebox("background", type, bar_bg)
+		t.set_constant("outline_size", type, 0)
+		t.set_font_size("font_size", type, 1)
+	t.set_stylebox("fill", "GoalBar", _box(accent, Color.TRANSPARENT, 0, 3, 0))
+	t.set_stylebox("fill", "GoalBarDone", _box(Color("5fd36e"), Color.TRANSPARENT, 0, 3, 0))
+
 	var line := StyleBoxLine.new()
 	line.vertical = true
 	line.color = Color(accent, 0.3)
@@ -179,6 +193,66 @@ static func icon(name: String, color := TEXT, size := 22) -> Texture2D:
 	var img := Image.new()
 	img.load_svg_from_string(svg, size / 24.0 * 2.0)  # twice the size, crisp when scaled down
 	return ImageTexture.create_from_image(img)
+
+
+## Line icons (24x24, drawn with a 2 px stroke): what the stats, goals and report
+## rows are about. Elements with a fill='c' attribute are filled in the icon's color.
+const LINE_ICONS := {
+	"calendar": "<rect x='3' y='5' width='18' height='16' rx='2'/><path d='M3 10h18M8 3v4M16 3v4'/>",
+	"clock": "<circle cx='12' cy='12' r='9'/><path d='M12 7v5l3 2'/>",
+	"guests": "<circle cx='9' cy='8' r='3.2'/><path d='M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6'/><circle cx='17' cy='9' r='2.5'/><path d='M16.5 14.2c2.6.3 4.5 2.5 4.5 5.3'/>",
+	"heart": "<path d='M12 20.5s-7.5-4.6-7.5-10.1A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.8c0 5.5-7.5 10.1-7.5 10.1z'/>",
+	"magnet": "<path d='M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4z'/><path d='M5 8h4M15 8h4'/>",
+	"trend": "<path d='M3 17l6-6 4 4 8-8'/><path d='M15 7h6v6'/>",
+	"coin": "<circle cx='12' cy='12' r='9'/><path d='M14.8 9.3c-.6-.8-1.6-1.3-2.8-1.3-1.7 0-2.8.9-2.8 2s1 1.6 2.8 2 2.8 1 2.8 2.1-1.2 1.9-2.8 1.9c-1.3 0-2.4-.5-2.9-1.4M12 6.5V8M12 16v1.5'/>",
+	"building": "<path d='M3 21h18M5 21V9l7-5 7 5v12'/><path d='M9.5 21v-5h5v5'/>",
+	"palette": "<path d='M12 3a9 9 0 1 0 0 18c1 0 1.5-.7 1.5-1.5 0-.9-.6-1.3-.6-2.1 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4C21 6.9 17 3 12 3z'/><circle cx='7.5' cy='11' r='1.2' fill='c'/><circle cx='10' cy='7' r='1.2' fill='c'/><circle cx='15' cy='7.5' r='1.2' fill='c'/>",
+	"cards": "<rect x='3.5' y='6' width='10' height='14' rx='1.5'/><path d='M16 4.5l4.6 1.3-3.6 13.7'/><path d='M13.5 8.5l2.5-4'/>",
+	"star": "<path d='M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17l-5.4 2.8 1.1-6.1-4.5-4.3 6.1-.8z'/>",
+	"check": "<circle cx='12' cy='12' r='9'/><path d='M7.5 12.5l3 3 6-6.5'/>",
+	"shield": "<path d='M12 3l7 3v6c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V6z'/><path d='M9 12l2 2 4-4'/>",
+	"crown": "<path d='M3 8l4.5 4 4.5-7 4.5 7L21 8l-2 11H5z'/><path d='M6 15.5h12'/>",
+	"cuffs": "<circle cx='7' cy='15' r='3.6'/><circle cx='17' cy='15' r='3.6'/><path d='M10.6 15h2.8M7 11.4V8.5a2 2 0 0 1 4 0M17 11.4V8.5a2 2 0 0 0-4 0'/>",
+	"glass": "<path d='M5 4h14l-7 8z'/><path d='M12 12v8M8 20h8'/>",
+	"ball": "<circle cx='12' cy='12' r='9'/><path d='M12 7.5l3.5 2.5-1.3 4h-4.4l-1.3-4z'/><path d='M12 3v4.5M15.5 10L20 8.5M14.2 14l2.6 3.8M9.8 14l-2.6 3.8M8.5 10L4 8.5'/>",
+	"dice": "<rect x='4' y='4' width='16' height='16' rx='3'/><circle cx='9' cy='9' r='1.4' fill='c'/><circle cx='15' cy='15' r='1.4' fill='c'/><circle cx='12' cy='12' r='1.4' fill='c'/>",
+	"seat": "<path d='M7 11V4h10v7'/><path d='M5 11h14v3H5z'/><path d='M7 14v6M17 14v6'/>",
+	"wrench": "<circle cx='15.5' cy='8.5' r='4.5'/><path d='M12.3 11.7L4 20'/><path d='M15.5 8.5l2-2'/>",
+	"lock": "<rect x='5' y='11' width='14' height='10' rx='2'/><path d='M8 11V8a4 4 0 0 1 8 0v3'/>",
+	"door": "<path d='M6 21V4h10v17'/><path d='M3 21h18'/><circle cx='13' cy='12.5' r='1' fill='c'/><path d='M19 9l2 2-2 2'/>",
+	"gavel": "<path d='M13 3l8 8-3 3-8-8z'/><path d='M11.5 9.5L4 17l3 3 7.5-7.5'/><path d='M14 21h7'/>",
+	"thief": "<circle cx='9' cy='8' r='3.5'/><path d='M3 20c0-3.3 2.7-6 6-6 2.6 0 4.6 1.4 5.4 3.4'/><path d='M16 15l5 5M21 15l-5 5'/>",
+	"chip": "<circle cx='12' cy='12' r='9'/><circle cx='12' cy='12' r='4.5'/><path d='M12 3v3M12 18v3M3 12h3M18 12h3'/>",
+	"trophy": "<path d='M8 4h8v5a4 4 0 0 1-8 0z'/><path d='M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4'/><path d='M12 13v4M8 20h8M10 17h4'/>",
+	"atm": "<rect x='3' y='6' width='18' height='12' rx='2'/><path d='M3 10h18M7 14.5h4'/>",
+	"megaphone": "<path d='M4 10v4h3l7 4V6l-7 4z'/><path d='M17 9a4 4 0 0 1 0 6M8 14l1 5h2.5'/>",
+	"gift": "<rect x='4' y='9' width='16' height='4'/><rect x='5' y='13' width='14' height='8'/><path d='M12 9v12'/><path d='M12 9C10.5 5.5 7 5 7 7.2S10 9 12 9zM12 9c1.5-3.5 5-4 5-1.8S14 9 12 9z'/>",
+	"smile": "<circle cx='12' cy='12' r='9'/><path d='M8.5 14.5c1 1.3 2.2 2 3.5 2s2.5-.7 3.5-2'/><circle cx='9' cy='10' r='1.1' fill='c'/><circle cx='15' cy='10' r='1.1' fill='c'/>",
+	"warning": "<path d='M12 3.5l9.5 17h-19z'/><path d='M12 10v5'/><circle cx='12' cy='17.8' r='1' fill='c'/>",
+	"pin": "<path d='M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z'/><circle cx='12' cy='9.5' r='2.5'/>",
+	"bank": "<path d='M3 10l9-6 9 6z'/><path d='M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18'/>",
+	"joystick": "<rect x='4' y='14' width='16' height='6' rx='2'/><path d='M12 14V8.5'/><circle cx='12' cy='6' r='2.5'/>",
+	"lantern": "<path d='M9 4h6M12 4v2'/><path d='M8 6h8l1.5 3v6L16 18H8l-1.5-3V9z'/><path d='M6.5 12h11M10 18v2.5h4V18'/>",
+	"bus": "<rect x='4' y='4' width='16' height='13' rx='2'/><path d='M4 11h16M8 17v3M16 17v3'/><circle cx='8' cy='14' r='1' fill='c'/><circle cx='16' cy='14' r='1' fill='c'/>",
+}
+
+static var _icons := {}
+
+
+## Line icon `name` (see LINE_ICONS) in `color`, `size` px; cached.
+static func line_icon(name: String, color := TEXT, size := 18) -> Texture2D:
+	var key := "%s|%s|%d" % [name, color.to_html(), size]
+	if _icons.has(key):
+		return _icons[key]
+	var c := "#" + color.to_html(false)
+	var body := String(LINE_ICONS.get(name, LINE_ICONS["star"])).replace("fill='c'", "fill='%s' stroke='none'" % c)
+	var svg := ("<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' "
+		+ "stroke='%s' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>%s</svg>") % [c, body]
+	var img := Image.new()
+	img.load_svg_from_string(svg, size / 24.0 * 2.0)
+	var tex := ImageTexture.create_from_image(img)
+	_icons[key] = tex
+	return tex
 
 
 ## A round slider knob in `color` with a dark ring.

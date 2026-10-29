@@ -2083,8 +2083,8 @@ func _end_day() -> void:
 	today = _empty_stats()
 	if not last_of_week:
 		_hud.notify("day_done", Hud.GREEN if net >= 0 else Hud.RED, "day:%d" % weekday,
-			tr("EVT_DAY_DONE_TITLE") % tr("WEEKDAY_FULL_%d" % weekday),
-			tr("EVT_DAY_PROFIT") % (("+" if net >= 0 else "") + Hud.money_str(net)), tr("EVT_DAY_GUESTS") % guests)
+			tr("EVT_DAY_DONE_TITLE") % tr("WEEKDAY_FULL_%d" % weekday), "", "", 3.0,
+			[["trend", ("+" if net >= 0 else "") + Hud.money_str(net), Hud.GREEN if net >= 0 else Hud.RED], ["guests", str(guests)]])
 		_begin_day()
 		return
 	# The game pauses until the player starts the next week (see _start_next_day).
@@ -2178,8 +2178,8 @@ func _spawn_visitor(kind := "", from: Variant = null) -> Visitor:
 	visitors.append(v)
 	if v.kind == "high_roller":
 		today.high_rollers += 1
-		_hud.notify("high_roller", Hud.GOLD, "guest:75:happy", tr("EVT_HIGH_ROLLER_TITLE"), tr("EVT_HIGH_ROLLER") % Hud.money_str(v.wallet),
-			tr("EVT_HIGH_ROLLER_HINT"))
+		_hud.notify("high_roller", Hud.GOLD, "guest:75:happy", tr("EVT_HIGH_ROLLER_TITLE"), "", "", 3.0,
+			[["crown", "VIP"], ["coin", Hud.money_str(v.wallet)]])
 	return v
 
 
@@ -2489,8 +2489,8 @@ func on_round(obj: Placeable, bet: int, payout: int, v: Visitor) -> void:
 		else:
 			float_text(pos, "+" + Hud.money_str(bet), Hud.GREEN, 36)
 		if payout >= bet * JACKPOT_MULT:
-			_hud.notify("jackpot", Hud.GOLD, "item:" + item_id, tr("EVT_JACKPOT_TITLE"), tr("EVT_JACKPOT") % Hud.money_str(payout),
-				tr(item_name), 3.5)
+			_hud.notify("jackpot", Hud.GOLD, "item:" + item_id, tr("EVT_JACKPOT_TITLE"), tr(item_name), "", 3.5,
+				[["trophy", "-" + Hud.money_str(payout), Hud.RED]])
 	)
 
 
@@ -2544,7 +2544,7 @@ func try_catch_cheater(v: Visitor, obj: Placeable) -> bool:
 	change_reputation(1.0)
 	float_text(obj.position + Vector3.UP * 2.6, tr("FLOAT_CHEATER_CAM" if on_camera else "FLOAT_CHEATER"), Hud.GOLD, 44)
 	_hud.notify("cheater", Hud.GOLD, "guest:security", tr("EVT_CHEATER_CAM_TITLE" if on_camera else "EVT_CHEATER_TITLE"),
-		tr("EVT_CHEATER") % Hud.money_str(taken), tr("EVT_REP_UP") % "1")
+		"", "", 3.0, [["coin", "+" + Hud.money_str(taken), Hud.GREEN], ["heart", "+1", Hud.GREEN]])
 	if on_camera:
 		_send_guard(v)  # the nearest guard walks over; with none he is just shown out
 	else:
@@ -2623,7 +2623,7 @@ func inspector_check(_v: Visitor, obj: Placeable) -> void:
 	change_reputation(-INSPECTOR_FINE_REP)
 	float_text(pos, tr("FLOAT_FINE") % Hud.money_str(INSPECTOR_FINE), Hud.RED, 48)
 	_hud.notify("fine", Hud.RED, "item:" + obj.id, tr("EVT_FINE_TITLE") % Hud.money_str(INSPECTOR_FINE),
-		tr("EVT_FINE") % tr(obj.def.name), tr("EVT_REP_DOWN") % String.num(INSPECTOR_FINE_REP), 4.0)
+		tr("EVT_FINE") % tr(obj.def.name), "", 4.0, [["heart", "-" + String.num(INSPECTOR_FINE_REP), Hud.RED]])
 	if obj == _selected:
 		_refresh_info()
 
@@ -2744,21 +2744,27 @@ func _refresh_info() -> void:
 		return
 	var d: Dictionary = Catalog.ITEMS[_moving.id] if carrying else _selected.def
 	var lines: Array[String] = [Catalog.describe(d)]
+	# Numbers go to the icon grid (stats), words to the text below it.
+	var stats := []
+	var o: Variant = _moving if carrying else _selected
 	if d.has("game") and d.game.type == "toilet":
-		lines.append(tr("INFO_RESTROOM") % (_moving.rounds if carrying else _selected.rounds))
+		stats.append(["guests", str(o.rounds), tr("INFO_RESTROOM") % o.rounds])
 	if d.has("game") and d.game.type == "bar":
-		lines.append(tr("INFO_BAR") % [Hud.money_str(_moving.profit if carrying else _selected.profit), _moving.rounds if carrying else _selected.rounds])
+		stats.append(["coin", Hud.money_str(o.profit), tr("INFO_BAR") % [Hud.money_str(o.profit), o.rounds]])
+		stats.append(["glass", str(o.rounds), tr("INFO_BAR") % [Hud.money_str(o.profit), o.rounds]])
 	if d.has("game") and d.game.type not in Catalog.SERVICES:
-		lines.append(tr("INFO_PROFIT") % Hud.money_str(_moving.profit if carrying else _selected.profit))
-		lines.append(tr("INFO_ROUNDS") % (_moving.rounds if carrying else _selected.rounds))
+		stats.append(["coin", Hud.money_str(o.profit), tr("INFO_PROFIT") % Hud.money_str(o.profit), Hud.GREEN if o.profit >= 0 else Hud.RED])
+		stats.append(["dice", str(o.rounds), tr("INFO_ROUNDS") % o.rounds])
 	if not carrying and _selected.seats.size() > 0:
-		lines.append(tr("INFO_SEATS") % [_selected.occupied_seats(), _selected.seats.size()])
+		stats.append(["seat", "%d / %d" % [_selected.occupied_seats(), _selected.seats.size()],
+			tr("INFO_SEATS") % [_selected.occupied_seats(), _selected.seats.size()]])
 	var level: int = _moving.level if carrying else _selected.level
 	if Upgrades.upgradable(d):
-		lines.append(tr("INFO_LEVEL") % [tr("UPGRADE_%d" % level), roundi((Upgrades.bet(level) - 1.0) * 100)] \
-			if level > 0 else tr("INFO_LEVEL_0"))
-	lines.append(tr("HUD_APPEAL") % Upgrades.attract(d, level))
-	lines.append(tr("HUD_UPKEEP") % Upgrades.upkeep(d, level))
+		var tip := tr("INFO_LEVEL") % [tr("UPGRADE_%d" % level), roundi((Upgrades.bet(level) - 1.0) * 100)] if level > 0 \
+			else tr("INFO_LEVEL_0")
+		stats.append(["star", tr("UPGRADE_%d" % level) if level > 0 else "—", tip, Upgrades.COLORS[level] if level > 0 else Hud.HINT])
+	stats.append(["magnet", "+%d" % Upgrades.attract(d, level), tr("HUD_APPEAL") % Upgrades.attract(d, level)])
+	stats.append(["wrench", tr("UNIT_PER_DAY") % Hud.money_str(Upgrades.upkeep(d, level)), tr("HUD_UPKEEP") % Upgrades.upkeep(d, level)])
 	_hud.set_info_upgrade(_upgrade_button_text(d, level) if not carrying and Upgrades.upgradable(d) else "",
 		not carrying and Upgrades.upgrade_problem(d, level, license_level, money) == "")
 	if d.has("dealer"):
@@ -2785,7 +2791,7 @@ func _refresh_info() -> void:
 		var tags: Array = d.get("tags", [])
 		if not tags.is_empty():
 			lines.append(tr("INFO_THEME") % tr(_theme_name(tags[0])))
-	_hud.show_info(tr(d.name), "\n".join(lines), refund, not carrying, rtp, LEGAL_RTP)
+	_hud.show_info(tr(d.name), "\n".join(lines), refund, not carrying, rtp, LEGAL_RTP, stats)
 
 
 # --- saving ----------------------------------------------------------------------
@@ -2963,7 +2969,7 @@ func _plan_star_guests() -> void:
 func _tour_group() -> void:
 	var n := randi_range(TOUR_SIZE[0], TOUR_SIZE[1])
 	_city.tour_bus((door_x[0] + door_x[-1] + 1) * 0.5, n, func(at: Vector3) -> void: _spawn_visitor("tourist", at))
-	_hud.notify("tour", Hud.GOLD, "guest:75:happy", tr("EVT_TOUR_TITLE"), tr("EVT_TOUR") % n, "", 5.0)
+	_hud.notify("tour", Hud.GOLD, "guest:75:happy", tr("EVT_TOUR_TITLE"), "", "", 5.0, [["bus", "+%d" % n], ["guests", str(n)]])
 
 
 ## A leaving celebrity moves the reputation by how he liked it: mood 50 is neutral.
@@ -2972,8 +2978,8 @@ func _celebrity_left(v: Visitor) -> void:
 	change_reputation(delta)
 	var good := delta >= 0.0
 	_hud.notify("celebrity", Hud.GREEN if good else Hud.RED, "guest:75:happy", tr("EVT_CELEBRITY_LEFT_TITLE"),
-		tr("EVT_CELEBRITY_LEFT_GOOD" if good else "EVT_CELEBRITY_LEFT_BAD"),
-		tr("EVT_REP_UP") % str(roundi(delta)) if good else tr("EVT_REP_DOWN") % str(roundi(-delta)), 5.0)
+		tr("EVT_CELEBRITY_LEFT_GOOD" if good else "EVT_CELEBRITY_LEFT_BAD"), "", 5.0,
+		[["heart", ("+%d" if good else "%d") % roundi(delta), Hud.GREEN if good else Hud.RED]])
 
 
 ## Tooltip of the stars: what the rating is made of and what the next star needs.
@@ -3079,7 +3085,7 @@ func _on_task_done(t: Dictionary) -> void:
 	audio.play("task_done")
 	change_reputation(Challenges.REP)
 	_hud.notify("task", Hud.GOLD, "coin", tr("EVT_TASK_DONE_TITLE"), tr("TASK_" + String(t.kind).to_upper()) % _task_target_text(t),
-		tr("EVT_TASK_REWARD") % [Hud.money_str(int(t.reward)), roundi(Challenges.REP)], 5.0)
+		"", 5.0, [["gift", "+" + Hud.money_str(int(t.reward)), Hud.GREEN], ["heart", "+%d" % roundi(Challenges.REP), Hud.GREEN]])
 
 
 func _task_target_text(t: Dictionary) -> String:
@@ -3098,7 +3104,8 @@ func _run_ads() -> void:
 		return
 	money -= price
 	today.ads += price
-	_hud.notify("ads", Hud.GOLD, "hall", tr("EVT_ADS_TITLE"), tr("EVT_ADS") % [name, Hud.money_str(price)], "", 4.0)
+	_hud.notify("ads", Hud.GOLD, "hall", tr("EVT_ADS_TITLE"), "", "", 4.0,
+		[["megaphone", name], ["coin", "-" + Hud.money_str(price), Hud.RED]])
 
 
 # --- license -------------------------------------------------------------------
@@ -3626,9 +3633,9 @@ func _end_tournament() -> void:
 		winner.won_total += r.prize
 		float_text(winner.global_position + Vector3.UP * 2.3, tr("FLOAT_WIN") % Hud.money_str(r.prize), Hud.GOLD, 52)
 	change_reputation(r.reputation)
-	_hud.notify("tournament_end", Hud.GREEN, "item:card_table", tr("EVT_TOURNAMENT_END_TITLE"),
-		tr("EVT_TOURNAMENT_END") % [r.players, Hud.money_str(r.pool - r.prize), Hud.money_str(r.prize)],
-		tr("EVT_REP_UP") % String.num(r.reputation, 1), 5.0)
+	_hud.notify("tournament_end", Hud.GREEN, "item:card_table", tr("EVT_TOURNAMENT_END_TITLE"), "", "", 5.0,
+		[["guests", str(r.players)], ["coin", "+" + Hud.money_short(r.pool - r.prize), Hud.GREEN],
+			["trophy", Hud.money_short(r.prize)], ["heart", "+" + String.num(r.reputation, 1), Hud.GREEN]])
 	_refresh_info()
 
 

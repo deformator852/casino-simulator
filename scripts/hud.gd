@@ -90,12 +90,26 @@ const HELP := [
 ## The dev speed field's range.
 const DEV_SPEED_MIN := 1.0
 const DEV_SPEED_MAX := 10.0
+## Icons of license goals and weekly tasks (UiSkin.LINE_ICONS), by kind.
+const GOAL_ICONS := {"profit": "trend", "halls": "building", "reputation": "heart", "theme": "palette",
+	"tournament": "cards", "stars": "star", "tasks": "check", "clean": "shield"}
+## Week report rows: icon by row key (the short name is the key + "_S", the full one is the tooltip).
+const REPORT_ICONS := {"REPORT_BETS": "chip", "REPORT_PAYOUTS": "trophy", "REPORT_FEES": "atm", "REPORT_BAR": "glass",
+	"REPORT_EXPENSES": "wrench", "REPORT_ADS": "megaphone", "REPORT_FINES": "gavel", "REPORT_CAUGHT": "cuffs",
+	"REPORT_CHEAT_LOSS": "thief", "REPORT_COUNTER_LOSS": "cards", "REPORT_NET": "trend", "REPORT_GUESTS": "guests",
+	"REPORT_LOST": "door", "REPORT_REP": "heart", "REPORT_STARS": "star", "REPORT_REWARDS": "gift",
+	"REPORT_PASSIVE": "bank", "REPORT_MOOD": "smile", "REPORT_RIG": "warning"}
+## Hall themes' icons on shop items (UiSkin.LINE_ICONS).
+const THEME_ICONS := {"vip": "crown", "retro": "joystick", "oriental": "lantern"}
+const TASK_ICONS := {"guests": "guests", "profit": "trend", "high_rollers": "crown", "caught": "cuffs", "bar": "glass",
+	"sports": "ball", "tournament": "cards"}
 ## Seconds before the week report closes by itself when "auto next week" is on.
 const AUTO_NEXT_DAY_DELAY := 5.0
 ## The look (colors, fonts, frames) is UiSkin's; the palette is the "ui_theme" setting.
 
 var _money: Label
 var _day: Label
+var _clock: Label
 ## Today's event in the top bar (hidden on ordinary days); its tooltip explains it.
 var _event_chip: PanelContainer
 var _event_label: Label
@@ -136,6 +150,7 @@ var _menu_button: Button
 var _info: PanelContainer
 var _info_title: Label
 var _info_body: Label
+var _info_stats: GridContainer  # icon + number pairs, two to a row (see show_info())
 var _info_sell: Button
 var _info_move: Button
 var _info_sell_price := 0
@@ -232,6 +247,17 @@ var _stats := {}
 var _title_font: Font
 
 
+## Money in a few characters for tight spots: $950, $42.5k, $1.2M.
+static func money_short(n: int) -> String:
+	var a := absi(n)
+	var sign := "-" if n < 0 else ""
+	if a < 1000:
+		return sign + "$%d" % a
+	if a < 1_000_000:
+		return sign + ("$%.1fk" % (a / 1000.0) if a < 100_000 else "$%dk" % (a / 1000)).replace(".0k", "k")
+	return sign + ("$%.1fM" % (a / 1_000_000.0)).replace(".0M", "M")
+
+
 static func money_str(n: int) -> String:
 	var s := str(absi(n))
 	var out := ""
@@ -292,10 +318,10 @@ func update_stats(s: Dictionary) -> void:
 	_stats = s
 	_money.text = money_str(s.money)
 	_money.add_theme_color_override("font_color", GOLD if s.money >= 0 else RED)
-	# The short weekday keeps the top bar in one line; the full one is in the tooltip.
-	_day.text = tr("HUD_DAY") % [s.week, tr("WEEKDAY_%d" % s.week_day), s.clock]
-	_day.tooltip_text = tr("WEEKDAY_FULL_%d" % s.week_day)
-	_day.mouse_filter = Control.MOUSE_FILTER_PASS
+	_day.text = tr("HUD_DAY_SHORT") % [s.week, tr("WEEKDAY_%d" % s.week_day)]
+	_tip(_day, tr("TIP_DAY") % [s.week, tr("WEEKDAY_FULL_%d" % s.week_day)])
+	_clock.text = s.clock
+	_tip(_clock, tr("TIP_CLOCK"))
 	_event_chip.visible = s.event != ""
 	if s.event != "":
 		var accent := DayEvents.color(s.event)
@@ -312,18 +338,19 @@ func update_stats(s: Dictionary) -> void:
 		_event_label.text = tr("EVENT_" + String(s.event).to_upper())
 		_event_label.add_theme_color_override("font_color", accent)
 		_event_chip.tooltip_text = tr("EVENT_%s_DESC" % String(s.event).to_upper())
-	_visitors.text = tr("HUD_GUESTS") % [s.visitors, s.capacity]
-	_rep.text = tr("HUD_REP") % roundi(s.reputation)
-	_appeal.text = tr("HUD_APPEAL_TOP") % s.attraction
-	_appeal.tooltip_text = tr("APPEAL_TIP")
-	_appeal.mouse_filter = Control.MOUSE_FILTER_PASS
+	_visitors.text = "%d / %d" % [s.visitors, s.capacity]
+	_tip(_visitors, tr("HUD_GUESTS") % [s.visitors, s.capacity] + "\n" + tr("TIP_GUESTS"))
+	_rep.text = str(roundi(s.reputation))
+	_appeal.text = str(s.attraction)
+	_tip(_appeal, tr("HUD_APPEAL_TOP") % s.attraction + "\n" + tr("APPEAL_TIP"))
 	_stars.count = s.stars
 	_stars.tooltip_text = s.stars_tip
 	_stars.queue_redraw()
-	_rep.tooltip_text = tr("REP_TIP") % s.mood if s.mood >= 0 else tr("REP_TIP_NONE")
-	_rep.mouse_filter = Control.MOUSE_FILTER_PASS
+	_tip(_rep, tr("HUD_REP") % roundi(s.reputation) + "\n"
+		+ (tr("REP_TIP") % s.mood if s.mood >= 0 else tr("REP_TIP_NONE")))
 	var net: int = s.today_net
-	_today.text = tr("HUD_TODAY") % (("+" if net >= 0 else "") + money_str(net))
+	_today.text = ("+" if net >= 0 else "") + money_str(net)
+	_tip(_today, tr("HUD_TODAY") % _today.text + "\n" + tr("TIP_TODAY"))
 	_today.add_theme_color_override("font_color", GREEN if net >= 0 else RED)
 	_update_license_panel(s.license, s.goals)
 	for item_id: String in _item_buttons:
@@ -428,8 +455,18 @@ func set_speed(scale: float) -> void:
 
 ## sell_price < 0 hides the sell button; can_move=false hides the move button.
 ## rtp < 0 hides the payout rate controls (items that aren't games).
-func show_info(title: String, body: String, sell_price: int, can_move := true, rtp := -1.0, legal_rtp := 0.0) -> void:
+## `stats`: [[icon, value, tooltip, color?], ...] shown as icon + number, two a row,
+## above the `body` text (the description and warnings).
+func show_info(title: String, body: String, sell_price: int, can_move := true, rtp := -1.0, legal_rtp := 0.0,
+		stats: Array = []) -> void:
 	_info.visible = true
+	for n in _info_stats.get_children():
+		n.free()
+	_info_stats.visible = not stats.is_empty()
+	for st: Array in stats:
+		var l := _icon_label(_info_stats, st[0], 16, st[3] if st.size() > 3 else TEXT, 18)
+		l.text = st[1]
+		_tip(l, st[2])
 	_info_rtp_row.visible = rtp >= 0.0
 	if rtp >= 0.0:
 		_info_rtp.text = tr("INFO_RTP") % roundi(rtp * 100)
@@ -437,6 +474,7 @@ func show_info(title: String, body: String, sell_price: int, can_move := true, r
 	_info_move.visible = can_move
 	_info_title.text = title
 	_info_body.text = body
+	_info_body.visible = body != ""
 	_info_sell_price = sell_price
 	_info_sell.visible = sell_price >= 0
 	_info_sell.text = tr("HUD_SELL_FOR") % money_str(maxi(sell_price, 0))
@@ -488,7 +526,10 @@ func hide_info() -> void:
 ## Card notification in the left column. `picture` is a picture spec (see
 ## _picture_texture() and _picture_glyph()). A repeat of the same `key` while its
 ## card is shown updates that card and counts up its badge instead of adding one.
-func notify(key: String, accent: Color, picture: String, title: String, body: String, hint := "", duration := 3.0) -> Dictionary:
+## `chips`: [[icon, text, color?], ...] shown as a row of icons with numbers under the
+## title (instead of sentences: money, reputation, guests...).
+func notify(key: String, accent: Color, picture: String, title: String, body: String, hint := "", duration := 3.0,
+		chips: Array = []) -> Dictionary:
 	var c: Dictionary = _cards.get(key, {})
 	if c.is_empty() or not is_instance_valid(c.slot) or c.closing:
 		c = _event_card(accent, picture, duration)
@@ -503,11 +544,29 @@ func notify(key: String, accent: Color, picture: String, title: String, body: St
 	c.count += 1
 	(c.title as Label).text = title
 	(c.body as Label).text = body
+	(c.body as Label).visible = body != ""
 	(c.hint as Label).text = hint
 	(c.hint as Label).visible = hint != ""
+	_fill_chips(c.chips, chips)
 	(c.badge as Control).visible = c.count > 1
 	(c.badge.get_child(0) as Label).text = "×%d" % c.count
 	return c
+
+
+## Icon + number pairs on a card (see notify()).
+func _fill_chips(row: HBoxContainer, chips: Array) -> void:
+	for n in row.get_children():
+		n.free()
+	row.visible = not chips.is_empty()
+	for ch: Array in chips:
+		var color: Color = ch[2] if ch.size() > 2 else TEXT
+		var pair := HBoxContainer.new()
+		pair.add_theme_constant_override("separation", 4)
+		pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(pair)
+		pair.add_child(_icon(ch[0], 18, color))
+		var l := _label(pair, 16, color)
+		l.text = ch[1]
 
 
 ## A guest left without a free seat. While the card is shown, further losses
@@ -515,8 +574,9 @@ func notify(key: String, accent: Color, picture: String, title: String, body: St
 func notify_guest_lost(model_id: String, rep_loss: float) -> void:
 	var c := notify("no_seat", RED, "guest:" + model_id, tr("EVT_NO_SEAT_TITLE"), "", "-", 4.5)
 	c.rep = c.get("rep", 0.0) + rep_loss
-	(c.body as Label).text = tr("EVT_NO_SEAT_ONE") if c.count == 1 else tr("EVT_NO_SEAT_MANY") % c.count
-	(c.hint as Label).text = tr("EVT_NO_SEAT_HINT") % String.num(c.rep, 1)
+	(c.body as Label).visible = false
+	(c.hint as Label).visible = false
+	_fill_chips(c.chips, [["guests", "×%d" % c.count], ["heart", "-" + String.num(c.rep, 1), RED]])
 
 
 ## A new hall was bought: a banner in the middle of the screen.
@@ -528,7 +588,7 @@ func notify_hall_opened(number: int, area: int, rent: int, sports := false) -> v
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caption.add_theme_constant_override("outline_size", 0)
 	var title := _label(box, 34, Color.WHITE)
-	title.add_theme_font_override("font", _title_font)
+	title.add_theme_font_override("font", UiSkin.show_font())
 	title.add_theme_constant_override("outline_size", 10)
 	title.text = tr("EVT_SPORTS_OPEN_TITLE") + "!" if sports else tr("EVT_HALL_OPENED") % number
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -550,7 +610,7 @@ func notify_day_event(weekday: int, id: String) -> void:
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caption.add_theme_constant_override("outline_size", 0)
 	var title := _label(box, 30, Color.WHITE)
-	title.add_theme_font_override("font", _title_font)
+	title.add_theme_font_override("font", UiSkin.show_font())
 	title.add_theme_constant_override("outline_size", 10)
 	title.text = tr("EVENT_" + id.to_upper())
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -679,7 +739,8 @@ func _input(event: InputEvent) -> void:
 
 ## A hall got bigger: a card with the new casino area and rent.
 func notify_hall_expanded(number: int, area: int, rent: int) -> void:
-	notify("hall_expanded", GOLD, "hall", tr("EVT_HALL_EXPANDED") % number, tr("MSG_EXPANDED") % [area, money_str(rent)], "", 3.5)
+	notify("hall_expanded", GOLD, "hall", tr("EVT_HALL_EXPANDED") % number, "", "", 3.5,
+		[["building", tr("UNIT_M2") % area], ["wrench", tr("UNIT_PER_DAY") % money_short(rent)]])
 
 
 ## Card in the left column: picture, title, text and a hint line, with a bar
@@ -738,6 +799,11 @@ func _event_card(accent: Color, picture: String, duration: float) -> Dictionary:
 	var title_label := _label(text, 17, accent)
 	title_label.add_theme_font_override("font", _title_font)
 	title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var chips := HBoxContainer.new()
+	chips.add_theme_constant_override("separation", 14)
+	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chips.visible = false
+	text.add_child(chips)
 	var body := _label(text, 14, TEXT)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var hint := _label(text, 13, HINT)
@@ -765,7 +831,7 @@ func _event_card(accent: Color, picture: String, duration: float) -> Dictionary:
 	slot.add_child(badge)
 
 	var c := {"slot": slot, "card": card, "picture": frame.get_child(0), "spec": picture, "title": title_label,
-		"body": body, "hint": hint, "bar": bar, "badge": badge, "duration": duration, "closing": false, "tween": null}
+		"body": body, "hint": hint, "chips": chips, "bar": bar, "badge": badge, "duration": duration, "closing": false, "tween": null}
 	card.position.x = -EVENT_WIDTH - 20
 	var tw := card.create_tween().set_ignore_time_scale(true)
 	tw.tween_property(card, "position:x", 0.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -1196,17 +1262,55 @@ func _update_shop_texts() -> void:
 		var d: Dictionary = Catalog.ITEMS[item_id]
 		var b: Button = _item_buttons[item_id]
 		var tags: Array = d.get("tags", [])
-		var badge := "  · " + tr("THEME_SHORT_" + String(tags[0]).to_upper()) if not tags.is_empty() else ""
 		var need := License.item_level(item_id)
-		var price := tr("LICENSE_N") % need if need > level else money_str(d.price)
-		b.text = "%s\n%s%s" % [tr(d.name), price, badge]
+		b.text = "%s\n%s" % [tr(d.name), money_str(d.price)]
+		var lock := b.get_node("Lock") as Control
+		lock.visible = need > level
+		(lock.get_child(0).get_child(1) as Label).text = str(need)
+		var theme_badge := b.get_node("Theme") as Control
+		theme_badge.visible = not tags.is_empty()
+		if not tags.is_empty():
+			(theme_badge.get_child(0).get_child(0) as TextureRect).texture = UiSkin.line_icon(THEME_ICONS.get(tags[0], "palette"), GOLD, 14)
 		b.tooltip_text = "%s\n%s\n%s" % [Catalog.describe(d), tr("HUD_APPEAL") % d.attract, tr("HUD_UPKEEP") % d.upkeep]
 		if d.has("dealer"):
 			b.tooltip_text += "\n" + tr("TIP_NEEDS_DEALER") % money_str(Main.DEALER_WAGE[1])
+		if not tags.is_empty():
+			b.tooltip_text += "\n" + tr("LICENSE_THEME") % tr("THEME_" + String(tags[0]).to_upper())
 		if need > level:
 			b.tooltip_text = tr("EVT_LOCKED_TITLE") % need + "\n" + b.tooltip_text
 		# Locked items stay clickable (a click explains what they need), only dimmed.
 		b.modulate = Color(1, 1, 1, 0.45) if need > level else Color.WHITE
+
+
+## A small dark badge in a shop button's corner (top right or top left): an icon and,
+## for the lock, a number.
+func _shop_badge(b: Button, icon: String, right: bool) -> PanelContainer:
+	var badge := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0.6)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 3
+	sb.content_margin_right = 4
+	sb.content_margin_top = 1
+	sb.content_margin_bottom = 1
+	badge.add_theme_stylebox_override("panel", sb)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 2)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(row)
+	row.add_child(_icon(icon, 14, GOLD))
+	if right:
+		_label(row, 12, GOLD)
+	b.add_child(badge)
+	badge.set_anchors_preset(Control.PRESET_TOP_RIGHT if right else Control.PRESET_TOP_LEFT)
+	badge.position = Vector2(-badge.get_combined_minimum_size().x - 4, 4) if right else Vector2(4, 4)
+	badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN if right else Control.GROW_DIRECTION_END
+	badge.offset_left = -38 if right else 4
+	badge.offset_right = -4 if right else 30
+	badge.offset_top = 4
+	badge.visible = false
+	return badge
 
 
 func _build_license_panel(root: Control) -> void:
@@ -1252,14 +1356,7 @@ func _update_license_panel(level: int, goals: Array) -> void:
 		for c in _license_rows.get_children():
 			c.free()
 		for g: Dictionary in goals:
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 8)
-			_license_rows.add_child(row)
-			row.add_child(_dot(HINT, 9))
-			var l := _label(row, 14, TEXT)
-			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var v := _label(row, 14, HINT)
-			v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			_progress_row(_license_rows)
 		var title := License.title(level)
 		if goals.is_empty():
 			_license_title.text = tr("LICENSE_MAX_TITLE") % [level, tr(title)] if title != "" else tr("LICENSE_MAX") % level
@@ -1273,22 +1370,20 @@ func _update_license_panel(level: int, goals: Array) -> void:
 			_license_panel.tooltip_text = ""
 	for i in goals.size():
 		var g: Dictionary = goals[i]
-		var row := _license_rows.get_child(i)
-		var dot := row.get_child(0) as Panel
-		(dot.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = GREEN if g.done else HINT
-		var name_label := row.get_child(1) as Label
-		var value_label := row.get_child(2) as Label
-		name_label.text = tr("GOAL_" + String(g.kind).to_upper())
+		var short := ""
+		var full := ""
 		match g.kind:
 			"profit":
-				value_label.text = "%s / %s" % [money_str(mini(g.value, g.target)), money_str(g.target)]
+				short = "%s / %s" % [money_short(mini(g.value, g.target)), money_short(g.target)]
+				full = "%s / %s" % [money_str(mini(g.value, g.target)), money_str(g.target)]
 			"theme", "tournament":
-				value_label.text = ""
+				short = ""
 			_:
-				value_label.text = "%d / %d" % [mini(g.value, g.target), g.target]
-		var col := GREEN if g.done else TEXT
-		name_label.add_theme_color_override("font_color", col)
-		value_label.add_theme_color_override("font_color", GREEN if g.done else HINT)
+				short = "%d / %d" % [mini(g.value, g.target), g.target]
+		if full == "":
+			full = short
+		_set_progress_row(_license_rows.get_child(i), GOAL_ICONS.get(g.kind, "star"), float(g.value) / maxf(g.target, 1),
+			g.done, short, tr("GOAL_" + String(g.kind).to_upper()) + ("\n" + full if full != "" else ""))
 	_update_tasks(_stats.get("tasks", []))
 	_update_casinos(_stats.get("casinos", {}))
 	# Sits right above the bottom bar, whose height changes with its contents.
@@ -1304,25 +1399,49 @@ func _update_tasks(tasks: Array) -> void:
 	while _task_rows.get_child_count() > tasks.size():
 		_task_rows.get_child(-1).free()
 	while _task_rows.get_child_count() < tasks.size():
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		_task_rows.add_child(row)
-		row.add_child(_dot(HINT, 9))
-		var l := _label(row, 14, TEXT)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_label(row, 14, HINT).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_progress_row(_task_rows)
 	for i in tasks.size():
 		var t: Dictionary = tasks[i]
-		var row := _task_rows.get_child(i)
-		((row.get_child(0) as Panel).get_theme_stylebox("panel") as StyleBoxFlat).bg_color = GREEN if t.done else GOLD
-		var name_label := row.get_child(1) as Label
-		var value_label := row.get_child(2) as Label
-		name_label.text = _task_text(t)
-		name_label.add_theme_color_override("font_color", GREEN if t.done else TEXT)
-		value_label.text = tr("TASK_DONE") if t.done else _task_progress(t)
-		value_label.add_theme_color_override("font_color", GREEN if t.done else HINT)
-		row.tooltip_text = tr("TASK_REWARD") % money_str(int(t.reward))
-		row.mouse_filter = Control.MOUSE_FILTER_PASS
+		var money_task: bool = t.kind in ["profit", "bar"]
+		var short := "%s / %s" % [money_short(int(t.value)), money_short(int(t.target))] if money_task \
+			else "%d / %d" % [t.value, t.target]
+		_set_progress_row(_task_rows.get_child(i), TASK_ICONS.get(t.kind, "check"), float(t.value) / maxf(t.target, 1),
+			t.done, short, "%s\n%s\n%s" % [_task_text(t), tr("TASK_DONE") if t.done else _task_progress(t),
+				tr("TASK_REWARD") % money_str(int(t.reward))])
+
+
+## A goal or task row: its icon, a progress bar, a short value; the rest in the tooltip.
+func _progress_row(parent: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	parent.add_child(row)
+	row.add_child(_icon("star", 18))
+	var bar := ProgressBar.new()
+	bar.theme_type_variation = "GoalBar"
+	bar.show_percentage = false
+	bar.max_value = 1.0
+	bar.step = 0.0
+	bar.custom_minimum_size = Vector2(150, 10)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(bar)
+	var v := _label(row, 13, HINT)
+	v.custom_minimum_size.x = 92
+	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	return row
+
+
+func _set_progress_row(row: Node, icon: String, part: float, done: bool, value: String, tip: String) -> void:
+	(row.get_child(0) as TextureRect).texture = UiSkin.line_icon(icon, GREEN if done else GOLD, 18)
+	var bar := row.get_child(1) as ProgressBar
+	bar.value = clampf(part, 0.0, 1.0)
+	bar.theme_type_variation = "GoalBarDone" if done else "GoalBar"
+	var v := row.get_child(2) as Label
+	v.text = value
+	v.add_theme_color_override("font_color", GREEN if done else HINT)
+	(row as Control).tooltip_text = tip
 
 
 func _task_text(t: Dictionary) -> String:
@@ -1402,7 +1521,7 @@ func notify_license_up(level: int, unlocked: Array[Dictionary]) -> void:
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caption.add_theme_constant_override("outline_size", 0)
 	var title := _label(box, 34, Color.WHITE)
-	title.add_theme_font_override("font", _title_font)
+	title.add_theme_font_override("font", UiSkin.show_font())
 	title.add_theme_constant_override("outline_size", 10)
 	title.text = tr("LICENSE_TITLE") % level
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1491,20 +1610,22 @@ func _build_top_bar(root: Control) -> void:
 
 	_money = _label(hb, 26, GOLD)
 	_money.add_theme_font_override("font", _title_font)
-	_day = _label(hb, 16, TEXT)
+	# Stats as icon + number; what each one is sits in its tooltip.
+	_day = _icon_label(hb, "calendar", 16, TEXT)
+	_clock = _icon_label(hb, "clock", 16, TEXT)
 	_event_chip = PanelContainer.new()
 	_event_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_event_chip.visible = false
 	hb.add_child(_event_chip)
 	_event_label = _label(_event_chip, 14, TEXT)
-	_visitors = _label(hb, 16, TEXT)
+	_visitors = _icon_label(hb, "guests", 16, TEXT)
 	_stars = StarRow.new()
 	_stars.custom_minimum_size = Vector2(92, 20)
 	_stars.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(_stars)
-	_rep = _label(hb, 16, TEXT)
-	_appeal = _label(hb, 16, TEXT)
-	_today = _label(hb, 16, GREEN)
+	_rep = _icon_label(hb, "heart", 16, TEXT)
+	_appeal = _icon_label(hb, "magnet", 16, TEXT)
+	_today = _icon_label(hb, "trend", 16, GREEN)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1636,6 +1757,11 @@ func _build_bottom_bar(root: Control) -> void:
 		b.add_theme_font_size_override("font_size", 12)
 		b.pressed.connect(func() -> void: build_requested.emit(item_id))
 		_items_row.add_child(b)
+		# Corner badges: the license it needs (a lock and its number), its hall theme.
+		var lock := _shop_badge(b, "lock", true)
+		lock.name = "Lock"
+		var theme_badge := _shop_badge(b, "palette", false)
+		theme_badge.name = "Theme"
 		_item_buttons[item_id] = b
 
 
@@ -1706,7 +1832,12 @@ func _build_info_panel(root: Control) -> void:
 	vb.add_theme_constant_override("separation", 8)
 	_info.add_child(vb)
 	_info_title = _header_label(vb, 20)
-	_info_body = _label(vb, 16, TEXT)
+	_info_stats = GridContainer.new()
+	_info_stats.columns = 2
+	_info_stats.add_theme_constant_override("h_separation", 18)
+	_info_stats.add_theme_constant_override("v_separation", 6)
+	vb.add_child(_info_stats)
+	_info_body = _label(vb, 15, TEXT)
 	_info_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_info_body.custom_minimum_size = Vector2(260, 0)
 	_info_rtp_row = HBoxContainer.new()
@@ -1977,8 +2108,8 @@ func _build_day_report(root: Control) -> void:
 	right.add_theme_constant_override("separation", 10)
 	cols.add_child(right)
 	_report_rows = GridContainer.new()
-	_report_rows.columns = 2
-	_report_rows.add_theme_constant_override("h_separation", 24)
+	_report_rows.columns = 3
+	_report_rows.add_theme_constant_override("h_separation", 10)
 	_report_rows.add_theme_constant_override("v_separation", 4)
 	left.add_child(_report_rows)
 	_report_tip = _label(left, 15, RED)
@@ -2049,8 +2180,11 @@ func _fill_day_report() -> void:
 	if d.rig_noticed > 0:
 		rows.append(["REPORT_RIG", str(d.rig_noticed), RED])
 	for r in rows:
+		_report_rows.add_child(_icon(REPORT_ICONS.get(r[0], "star"), 18, r[2] if r[2] != TEXT else GOLD))
 		var name_label := _label(_report_rows, 17, HINT)
-		name_label.text = tr(r[0])
+		name_label.text = tr(r[0] + "_S")
+		name_label.tooltip_text = tr(r[0])
+		name_label.mouse_filter = Control.MOUSE_FILTER_PASS
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var value := _label(_report_rows, 17, r[2])
 		value.text = r[1]
@@ -2269,17 +2403,21 @@ func _update_casinos(data: Dictionary) -> void:
 		var c: Dictionary = data.casinos[i]
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
-		row.tooltip_text = tr("CASINOS_HINT")
 		row.mouse_filter = Control.MOUSE_FILTER_PASS
 		_casino_rows.add_child(row)
-		row.add_child(_dot(GOLD if c.here else HINT, 9))
+		row.add_child(_icon("building", 18, GOLD if c.here else HINT))
 		var name_label := _label(row, 14, GOLD if c.here else TEXT)
 		name_label.text = tr("CASINO_N") % c.name
+		var spacer := Control.new()
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(spacer)
+		# Where you are: a pin; elsewhere: what it earns alone a week.
+		row.add_child(_icon("pin" if c.here else "coin", 16, GOLD if c.here else HINT))
 		var status := _label(row, 13, HINT)
-		status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		status.text = tr("CASINO_HERE") if c.here else tr("CASINO_INCOME") % money_str(int(c.income)) if c.built \
-			else tr("CASINO_EMPTY")
+		status.text = "" if c.here else tr("CASINO_INCOME_SHORT") % money_short(int(c.income)) if c.built else "—"
+		row.tooltip_text = tr("CASINO_HERE") if c.here else (tr("CASINO_INCOME") % money_str(int(c.income)) if c.built \
+			else tr("CASINO_EMPTY")) + "\n" + tr("CASINOS_HINT")
 		if not c.here:
 			var go := Button.new()
 			go.text = tr("CASINO_GO")
@@ -2357,6 +2495,33 @@ func _header_label(parent: Control, size: int) -> Label:
 	l.custom_minimum_size.y = 44
 	parent.add_child(l)
 	return l
+
+
+## A line icon (UiSkin.line_icon) as a small picture.
+func _icon(name: String, size := 18, color := GOLD) -> TextureRect:
+	var r := TextureRect.new()
+	r.texture = UiSkin.line_icon(name, color, size)
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r.custom_minimum_size = Vector2(size, size)
+	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+
+## An icon and a label side by side; returns the label (its tooltip: _tip()).
+func _icon_label(parent: Control, icon: String, size: int, color: Color, icon_size := 18) -> Label:
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 5)
+	box.mouse_filter = Control.MOUSE_FILTER_PASS
+	parent.add_child(box)
+	box.add_child(_icon(icon, icon_size))
+	return _label(box, size, color)
+
+
+## Tooltip over an icon label's icon and text both.
+func _tip(l: Control, text: String) -> void:
+	(l.get_parent() as Control).tooltip_text = text
 
 
 func _label(parent: Control, size: int, color: Color) -> Label:

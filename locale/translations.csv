@@ -454,7 +454,7 @@ CREDITS_LICENSE,License: %s,Ліцензія: %s,Лицензия: %s
 CREDITS_ITHAPPY,ithappy free asset licence,безкоштовна ліцензія ithappy,бесплатная лицензия ithappy
 CREDITS_CC_BY,These models are licensed under %s:,Ці моделі під ліцензією %s:,Эти модели под лицензией %s:
 CREDITS_CHANGED,Changes: their colors were changed to the game's palette. The tour bus of the vehicles pack was recolored too.,Зміни: кольори змінено під палітру гри. Туристичний автобус з паку машин теж перефарбовано.,Изменения: цвета изменены под палитру игры. Туристический автобус из пака машин тоже перекрашен.
-CREDITS_OFL,Both fonts are licensed under the SIL Open Font License 1.1; its text is at the end of this page.,Обидва шрифти під ліцензією SIL Open Font License 1.1; її текст — наприкінці цієї сторінки.,Оба шрифта под лицензией SIL Open Font License 1.1; её текст — в конце этой страницы.
+CREDITS_OFL,All the fonts are licensed under the SIL Open Font License 1.1; its text is at the end of this page.,Усі шрифти під ліцензією SIL Open Font License 1.1; її текст — наприкінці цієї сторінки.,Все шрифты под лицензией SIL Open Font License 1.1; её текст — в конце этой страницы.
 CREDITS_GODOT,"This game uses Godot Engine (%s), available under the following license:","Ця гра використовує рушій Godot (%s), доступний за такою ліцензією:","Эта игра использует движок Godot (%s), доступный по следующей лицензии:"
 PLACE_FLOOR,"only on a hall's floor, not in doorways","лише на підлозі залу, не в проходах","только на полу зала, не в проходах"
 PLACE_TAKEN,the spot is taken,місце зайняте,место занято
@@ -544,3 +544,30 @@ EVT_CASINO_OPENED_TITLE,Casino %d is yours!,Казино %d ваше!,Казин
 EVT_CASINO_OPENED,"A new plot, the same bank. Your first casino runs by itself meanwhile.","Нова ділянка, той самий рахунок. Перше казино тим часом працює саме.","Новый участок, тот же счёт. Первое казино тем временем работает само."
 REPORT_PASSIVE,Your other casinos,Інші ваші казино,Другие ваши казино
 EVT_SECOND_CASINO_HINT,Open it and switch between casinos in the panel at the bottom right,Відкрити його й перемикатися між казино — у панелі праворуч унизу,Открыть его и переключаться между казино — в панели справа внизу
+HUD_DAY_SHORT,%d · %s,%d · %s,%d · %s
+TIP_DAY,"Week %d, %s","Тиждень %d, %s","Неделя %d, %s"
+TIP_CLOCK,Time of day in the casino (a day is 4 real minutes at normal speed),Час доби в казино (доба — 4 реальні хвилини на звичайній швидкості),Время суток в казино (сутки — 4 реальные минуты на обычной скорости)
+TIP_GUESTS,Guests inside now / how many fit (more seats at games — more room),Гостей зараз / скільки вміщається (більше місць за іграми — більше місця),Гостей сейчас / сколько помещается (больше мест за играми — больше места)
+TIP_TODAY,"The casino's profit today: bets, bar and fees minus winnings and expenses","Прибуток казино сьогодні: ставки, бар і комісії мінус виграші та витрати","Прибыль казино за сегодня: ставки, бар и комиссии минус выигрыши и расходы"
+CASINO_INCOME_SHORT,%s/wk,%s/тиж,%s/нед
+UNIT_M2,%d m²,%d м²,%d м²
+UNIT_PER_DAY,%s/day,%s/день,%s/день
+REPORT_BETS_S,Bets,Ставки,Ставки
+REPORT_PAYOUTS_S,Winnings,Виграші,Выигрыши
+REPORT_FEES_S,Fees,Комісії,Комиссии
+REPORT_BAR_S,Bar,Бар,Бар
+REPORT_EXPENSES_S,Expenses,Витрати,Расходы
+REPORT_ADS_S,Ads,Реклама,Реклама
+REPORT_FINES_S,Fines,Штрафи,Штрафы
+REPORT_CAUGHT_S,Caught,Спіймано,Поймано
+REPORT_CHEAT_LOSS_S,Cheaters took,Шахраї взяли,Шулеры унесли
+REPORT_COUNTER_LOSS_S,Counters won,Рахувальники,Счётчики карт
+REPORT_NET_S,Profit,Прибуток,Прибыль
+REPORT_GUESTS_S,Guests,Гості,Гости
+REPORT_LOST_S,No seat,Без місця,Без места
+REPORT_REP_S,Reputation,Репутація,Репутация
+REPORT_STARS_S,Rating,Оцінка,Оценка
+REPORT_REWARDS_S,Rewards,Нагороди,Награды
+REPORT_PASSIVE_S,Other casinos,Інші казино,Другие казино
+REPORT_MOOD_S,Mood,Настрій,Настроение
+REPORT_RIG_S,Rigging noticed,Підкрутку помітили,Подкрутку заметили
