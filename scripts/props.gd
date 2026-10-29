@@ -208,3 +208,44 @@ static func _label(parent: Node3D, text: String, font_size: int, pixel: float, c
 	l.position = pos
 	parent.add_child(l)
 	return l
+
+
+## The mark of an upgraded game (Upgrades): a glowing frame around its `size` cells
+## on the floor and `level` stars floating `height` up, in the level's color.
+static func upgrade_mark(level: int, size: Vector2i, height: float) -> Node3D:
+	var mark := Node3D.new()
+	var c: Color = Upgrades.COLORS[level]
+	# Weak glow: a strong one washes all three colors out to the same pale yellow.
+	var mat := glow_mat(c, 0.35 + 0.15 * level)
+	var w := 0.05 + 0.02 * level
+	var hx := size.x * 0.5 - 0.06
+	var hz := size.y * 0.5 - 0.06
+	add_boxes(mark, [
+		[Vector3(hx * 2, 0.03, w), Vector3(0, 0.02, -hz), mat],
+		[Vector3(hx * 2, 0.03, w), Vector3(0, 0.02, hz), mat],
+		[Vector3(w, 0.03, hz * 2), Vector3(-hx, 0.02, 0), mat],
+		[Vector3(w, 0.03, hz * 2), Vector3(hx, 0.02, 0), mat],
+	])
+	var stars := Sprite3D.new()
+	stars.texture = stars_texture(level, c)
+	stars.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	stars.shaded = false
+	stars.pixel_size = 0.0045
+	stars.position.y = height + 0.35
+	stars.render_priority = 1
+	mark.add_child(stars)
+	return mark
+
+
+## `count` five-pointed stars in a row, with a dark edge so they read on any floor.
+static func stars_texture(count: int, color: Color) -> Texture2D:
+	var star := "M12 1.8l2.9 6.6 7.2.7-5.4 4.8 1.6 7.1L12 17.3 5.7 21l1.6-7.1L1.9 9.1l7.2-.7z"
+	var body := ""
+	for i in count:
+		body += "<path transform='translate(%d 0)' d='%s'/>" % [i * 24, star]
+	var svg := ("<svg xmlns='http://www.w3.org/2000/svg' width='%d' height='24' viewBox='0 0 %d 24' fill='#%s' "
+		+ "stroke='#1a1208' stroke-width='1.6' stroke-linejoin='round'>%s</svg>") \
+		% [count * 24, count * 24, color.to_html(false), body]
+	var img := Image.new()
+	img.load_svg_from_string(svg, 3.0)
+	return ImageTexture.create_from_image(img)

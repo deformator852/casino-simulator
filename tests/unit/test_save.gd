@@ -16,11 +16,12 @@ func _new_game() -> Main:
 func _summary(main: Main) -> Dictionary:
 	var objs := []
 	for o in main.objects:
-		objs.append([o.id, o.anchor, o.rot, o.removable, o.profit, o.rounds, snappedf(o.rtp, 0.001), o.dealer])
+		objs.append([o.id, o.anchor, o.rot, o.removable, o.profit, o.rounds, snappedf(o.rtp, 0.001), o.dealer, o.level])
 	objs.sort_custom(func(a: Array, b: Array) -> bool: return str(a) < str(b))
 	return {"money": main.money, "halls": main.halls.duplicate(), "themes": main.hall_themes.duplicate(),
 		"kinds": main.hall_kinds.duplicate(), "expansions": main.expansions, "staff": main.staff_rooms.duplicate(),
-		"objects": objs, "day": main.day, "license": main.license_level, "held": main.tournament.held}
+		"objects": objs, "day": main.day, "license": main.license_level, "held": main.tournament.held,
+		"tasks": main.challenges.tasks.duplicate(true), "tasks_done": main.challenges.done_total, "ads": main.marketing}
 
 
 func test_round_trip() -> void:
@@ -38,6 +39,12 @@ func test_round_trip() -> void:
 	table.profit = 1234
 	table.rounds = 56
 	table.rtp = 0.9
+	a.upgrade_object(table)
+	a.upgrade_object(table)
+	check_eq(table.level, 2, "upgraded twice")
+	a.challenges.done_total = 4
+	a.challenges.tasks[0].done = true
+	a.marketing = "radio"
 	a.tournament.held = 2
 	var before := _summary(a)
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(a._save_data()))

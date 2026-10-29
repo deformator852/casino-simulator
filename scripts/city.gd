@@ -26,6 +26,40 @@ const CAR_SPEED := 9.0  # m/s
 const BUS_MODEL := "res://assets/vehicles/tour_bus.fbx"  # rgsdev, CC0; 13.7 m long, front towards +z
 const BUS_SCALE := 0.85
 const BUS_COLOR := Color(0.42, 0.1, 0.5)  # instead of the model's blue
+## VIP cars (Kenney Car Kit, CC0): model, the hue of its paint in the texture (0..1),
+## paints it may get instead. Front towards +z; the models are 1/SCALE of real size.
+const VIP_DIR := "res://assets/kenney_cars/"
+const VIP_SCALE := 1.5
+const VIP_CARS := {
+	"sedan-sports": {"hue": 0.03, "paints": ["0b0b0f", "f2f2f5", "7a1024", "e3b63c"]},
+	"suv-luxury": {"hue": 0.10, "paints": ["0b0b0f", "1a1d24", "f2f2f5", "2b2b33"]},
+}
+## Paint recolor: texels with the paint's hue and some saturation take the new paint
+## (keeping their light and shade); glass, tyres and chrome are greyish and stay.
+const PAINT_SHADER := """
+shader_type spatial;
+uniform sampler2D tex : source_color, filter_nearest;
+uniform vec4 paint : source_color;
+uniform float hue = 0.05;
+vec3 hsv(vec3 c) {
+	vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+	vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+	vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+	float d = q.x - min(q.w, q.y);
+	return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 1e-10)), d / (q.x + 1e-10), q.x);
+}
+void fragment() {
+	vec3 c = texture(tex, UV).rgb;
+	vec3 h = hsv(c);
+	float dh = abs(fract(h.x - hue + 0.5) - 0.5);
+	float body = step(0.4, h.y) * (1.0 - smoothstep(0.06, 0.1, dh));
+	// Glossy paint: a clear coat's highlights rather than metal (there is no sky to reflect).
+	ALBEDO = mix(c, paint.rgb * (0.75 + 0.35 * h.z), body);
+	METALLIC = 0.25 * body;
+	ROUGHNESS = mix(0.8, 0.3, body);
+	SPECULAR = mix(0.5, 0.9, body);
+}
+"""
 
 var _front := 12.0
 var _road := Vector2(-60.0, 120.0)  # x range where cars appear and vanish
@@ -33,8 +67,9 @@ var _mats := {}
 var _scenes := {}
 var _night_road: Material  # the road's own material, darkened for the night
 var _traffic: Node3D  # vehicles driving through; kept when the city is rebuilt
-var _bus_here := false
+var _curb_busy := false
 var _next_car := 2.0
+var _paint_shader: Shader
 
 
 func _ready() -> void:
@@ -49,7 +84,7 @@ func _process(delta: float) -> void:
 		return
 	_next_car = randf_range(2.5, 7.0)
 	var near := randf() < 0.5
-	if near and _bus_here:
+	if near and _curb_busy:
 		return
 	var car := _model(CARS.pick_random(), _traffic)
 	var from := _road.y if near else _road.x
@@ -209,6 +244,48 @@ func _plane(r: Rect2, y: float, c: Color) -> void:
 	add_child(mi)
 
 
+## A VIP car pulls up at the door (`door_x`), lets one guest out on the sidewalk
+## side, calling `unload(where)`, and drives away. Returns false when the bus or
+## another car is at the curb (the guest walks in instead).
+func vip_car(door_x: float, unload: Callable) -> bool:
+	if _curb_busy:
+		return false
+	_curb_busy = true
+	var model_id: String = VIP_CARS.keys().pick_random()
+	var spec: Dictionary = VIP_CARS[model_id]
+	var car := (load(VIP_DIR + model_id + ".glb") as PackedScene).instantiate() as Node3D
+	car.scale = Vector3.ONE * VIP_SCALE
+	car.rotation.y = -PI * 0.5  # its front (+z) leads the way, towards -x
+	if _paint_shader == null:
+		_paint_shader = Shader.new()
+		_paint_shader.code = PAINT_SHADER
+	var paint := ShaderMaterial.new()
+	paint.shader = _paint_shader
+	paint.set_shader_parameter("paint", Color(spec.paints.pick_random()))
+	paint.set_shader_parameter("hue", spec.hue)
+	for mi: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
+		var base := mi.get_active_material(0) as BaseMaterial3D
+		if base and base.albedo_texture:
+			paint.set_shader_parameter("tex", base.albedo_texture)
+			mi.material_override = paint
+	var holder := Node3D.new()
+	holder.name = "VipCar"
+	holder.add_child(car)
+	_traffic.add_child(holder)
+	var z := _front + SIDEWALK + ROAD * 0.25
+	holder.position = Vector3(door_x + 70.0, 0, z)
+	var tw := holder.create_tween()
+	tw.tween_property(holder, "position:x", door_x, 4.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.6)
+	tw.tween_callback(unload.bind(Vector3(door_x, 0, z - 1.4)))
+	tw.tween_interval(1.4)
+	tw.tween_property(holder, "position:x", door_x - 80.0, 4.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void:
+		_curb_busy = false
+		holder.queue_free())
+	return true
+
+
 ## A tour bus drives in along the lane next to the casino (traffic keeps right, so it
 ## comes from +x), stops with its door at `door_x`, lets `n` passengers off on the
 ## sidewalk side, calling `unload(where)` for each, and drives away.
@@ -216,7 +293,7 @@ func tour_bus(door_x: float, n: int, unload: Callable) -> void:
 	var bus := Node3D.new()
 	bus.name = "TourBus"
 	_traffic.add_child(bus)
-	_bus_here = true
+	_curb_busy = true
 	var z := _front + SIDEWALK + ROAD * 0.25
 	var half := 13.7 * BUS_SCALE * 0.5
 	var model: Node3D = (load(BUS_MODEL) as PackedScene).instantiate()
@@ -251,5 +328,5 @@ func tour_bus(door_x: float, n: int, unload: Callable) -> void:
 	tw.tween_interval(1.2)
 	tw.tween_property(bus, "position:x", stop - 80.0, 5.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(func() -> void:
-		_bus_here = false
+		_curb_busy = false
 		bus.queue_free())

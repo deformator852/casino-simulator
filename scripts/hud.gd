@@ -8,6 +8,15 @@ signal speed_requested(scale: float)
 signal sell_selected_requested
 signal move_selected_requested
 signal menu_toggled(open: bool)
+## "My casinos" page: go to casino `index`, or open a new one (see Empire).
+signal casino_switch_requested(index: int)
+signal casino_open_requested
+## The radio switch was clicked: the next station, please.
+signal radio_next
+## A volume slider moved: bus ("Master", "Music", "SFX") and its volume 0..1.
+signal volume_changed(bus: String, value: float)
+## A banner that waits for a click opened or closed (Main pauses the game meanwhile).
+signal modal_toggled(open: bool)
 ## The player finished the day break (report or "start day" button).
 signal next_day_requested
 ## Hall panel (shown instead of the shop when a hall is selected).
@@ -18,6 +27,10 @@ signal hall_sports_pressed
 signal hall_panel_closed
 signal rtp_change_requested(delta: float)
 signal tournament_requested
+## The selected game goes up a level (see Upgrades).
+signal upgrade_requested
+## The ad campaign for the coming weeks ("" none, see Marketing).
+signal ad_chosen(id: String)
 ## A decision card was answered: `yes` is its first button.
 signal decision_made(id: int, yes: bool)
 ## Info panel of a table: hire a dealer of this level (0 = none).
@@ -47,9 +60,13 @@ const EVENT_WIDTH := 340.0
 const EVENT_MAX := 5
 const PORTRAIT_SIZE := Vector2i(96, 96)
 const HALL_PICTURE_SIZE := Vector2i(320, 180)
+## What a new license opens: picture size and tiles per row.
+const UNLOCK_TILE := Vector2i(120, 75)
+const UNLOCK_COLUMNS := 5
+## Width of each of the week report's two columns.
+const REPORT_COLUMN := 430
 const BANNER_TIME := 2.0
 const SLOTS_TITLES := {"save": "MENU_SAVE", "load": "MENU_LOAD", "new": "MENU_NEW_GAME"}
-const PANEL_DARK := Color(0.07, 0.06, 0.09, 0.94)
 ## Portraits for cards ("guest:<key>"): key, character model, animation pose.
 const PORTRAITS := [["36", "36", "_Sad"], ["75", "75", "_Sad"], ["75:happy", "75", "_Happy"],
 	["inspector", "1_Cashier", "_TalkGestureActive"], ["inspector:happy", "1_Cashier", "_Clap"],
@@ -70,19 +87,12 @@ const HELP := [
 			["F11", "HELP_GAME_FULLSCREEN"]]],
 	],
 ]
+## The dev speed field's range.
+const DEV_SPEED_MIN := 1.0
+const DEV_SPEED_MAX := 10.0
 ## Seconds before the week report closes by itself when "auto next week" is on.
 const AUTO_NEXT_DAY_DELAY := 5.0
-## UI art: Wenrexa "UI Casual Free #5" (CC0, recolored to graphite/gold), fonts Rubik and Russo One (OFL).
-const UI_DIR := "res://assets/ui/"
-## Interface themes: [id, name key, tint]. The graphite textures are multiplied by the tint.
-const UI_THEMES := [
-	["graphite", "THEME_GRAPHITE", Color(1, 1, 1)],
-	["emerald", "THEME_EMERALD", Color(0.55, 1.05, 0.75)],
-	["burgundy", "THEME_BURGUNDY", Color(1.25, 0.55, 0.62)],
-	["navy", "THEME_NAVY", Color(0.6, 0.8, 1.35)],
-	["black_gold", "THEME_BLACK", Color(0.5, 0.5, 0.52)],
-	["neon", "THEME_NEON", Color(1.35, 0.6, 1.3)],
-]
+## The look (colors, fonts, frames) is UiSkin's; the palette is the "ui_theme" setting.
 
 var _money: Label
 var _day: Label
@@ -91,6 +101,7 @@ var _event_chip: PanelContainer
 var _event_label: Label
 var _visitors: Label
 var _rep: Label
+var _appeal: Label  # appeal has its own tooltip: what brings guests
 var _stars: StarRow
 var _today: Label
 var _hint: Label
@@ -100,11 +111,17 @@ var _license_panel: PanelContainer
 var _license_title: Label
 var _license_next: Label
 var _license_rows: VBoxContainer
+var _tasks_title: Label  # this week's tasks, under the license goals
+var _license_casino: Button  # "Open a second casino" once the license allows it
+var _task_rows: VBoxContainer
 var _license_level := 0  # level the shop and the panel were last laid out for
 var _items_row: HBoxContainer
 var _category_buttons := {}
 var _item_buttons := {}
 var _speed_buttons := {}
+var _radio: Button  # the casino radio: station name; a click switches it
+var _radio_switched := false  # the player just switched: the next track gets a card
+var _dev_speed: SpinBox  # dev mode only: any speed from DEV_SPEED_MIN to DEV_SPEED_MAX
 var _shop_row: HBoxContainer
 var _hall_row: HBoxContainer
 var _hall_title: Label
@@ -123,6 +140,7 @@ var _info_sell: Button
 var _info_move: Button
 var _info_sell_price := 0
 var _info_tournament: Button
+var _info_upgrade: Button
 var _select_box: Panel  # the box drawn while selecting with the mouse
 var _info_dealer_row: VBoxContainer
 var _info_dealer_buttons: Array[Button] = []
@@ -136,6 +154,7 @@ var _decisions := {}
 ## The "no free seats" card while it is shown: {slot, card, count, ...}, see notify_guest_lost().
 var _banner: Control
 var _banner_tween: Tween
+var _banner_modal := false  # the banner waits for a click (see _open_banner)
 ## Rendered guest faces by character model id, and the hall picture for hall events.
 var _portraits := {}
 var _hall_picture: Texture2D
@@ -148,6 +167,10 @@ var _menu_history: VBoxContainer
 var _menu_credits: VBoxContainer  # authors and licenses (Credits)
 var _credits_text: RichTextLabel
 var _credits_button: Button
+## "My casinos" in the license panel: one row per casino (go there), then "open another".
+var _casino_title: Label
+var _casino_rows: VBoxContainer
+var _casinos_key := ""  # the data the rows were built from (rebuilt only when it changes)
 var _credits_back_button: Button
 var _history_button: Button
 var _history_back_button: Button
@@ -178,6 +201,8 @@ var _back_button: Button
 var _language_label: Label
 var _language_option: OptionButton
 var _theme_label: Label
+var _volume_labels := {}  # bus -> Label
+var _volume_values := {}  # bus -> Label with the percent
 var _theme_option: OptionButton
 var _report: ColorRect
 var _report_title: Label
@@ -186,6 +211,8 @@ var _report_rows: GridContainer
 var _report_tip: Label
 ## Next week's events, see Main.week_events.
 var _report_forecast: VBoxContainer
+var _report_tasks: VBoxContainer  # the week's tasks, done or not
+var _report_ads: VBoxContainer  # advertising for the next weeks
 var _report_next: Button
 var _report_stay: Button
 var _start_day_button: Button
@@ -195,7 +222,7 @@ var _auto_week_toggle: CheckButton  # the same setting in the menu's settings pa
 var _report_data := {}
 var _report_deadline_ms := 0  # 0 when the report waits for the player
 var _root: Control
-var _tint := Color.WHITE
+var _skin := UiSkin.DEFAULT  # palette id
 var _category := "game"
 var _mode := ""
 var _place_problem := ""  # see set_place_problem
@@ -219,8 +246,9 @@ func _ready() -> void:
 	_root = root
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tint = _theme_tint(Settings.get_value("ui_theme", "graphite"))
-	root.theme = _make_theme()
+	_skin = Settings.get_value("ui_theme", UiSkin.DEFAULT)
+	_title_font = UiSkin.title_font()
+	root.theme = UiSkin.make(_skin)
 	# All texts are translated by hand in _retranslate().
 	root.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	add_child(root)
@@ -264,7 +292,10 @@ func update_stats(s: Dictionary) -> void:
 	_stats = s
 	_money.text = money_str(s.money)
 	_money.add_theme_color_override("font_color", GOLD if s.money >= 0 else RED)
-	_day.text = tr("HUD_DAY") % [s.week, tr("WEEKDAY_FULL_%d" % s.week_day), s.clock]
+	# The short weekday keeps the top bar in one line; the full one is in the tooltip.
+	_day.text = tr("HUD_DAY") % [s.week, tr("WEEKDAY_%d" % s.week_day), s.clock]
+	_day.tooltip_text = tr("WEEKDAY_FULL_%d" % s.week_day)
+	_day.mouse_filter = Control.MOUSE_FILTER_PASS
 	_event_chip.visible = s.event != ""
 	if s.event != "":
 		var accent := DayEvents.color(s.event)
@@ -282,7 +313,10 @@ func update_stats(s: Dictionary) -> void:
 		_event_label.add_theme_color_override("font_color", accent)
 		_event_chip.tooltip_text = tr("EVENT_%s_DESC" % String(s.event).to_upper())
 	_visitors.text = tr("HUD_GUESTS") % [s.visitors, s.capacity]
-	_rep.text = tr("HUD_REP") % [roundi(s.reputation), s.attraction]
+	_rep.text = tr("HUD_REP") % roundi(s.reputation)
+	_appeal.text = tr("HUD_APPEAL_TOP") % s.attraction
+	_appeal.tooltip_text = tr("APPEAL_TIP")
+	_appeal.mouse_filter = Control.MOUSE_FILTER_PASS
 	_stars.count = s.stars
 	_stars.tooltip_text = s.stars_tip
 	_stars.queue_redraw()
@@ -388,6 +422,8 @@ func set_mode(mode: String, item_id: String, count := 0) -> void:
 func set_speed(scale: float) -> void:
 	for k: float in _speed_buttons:
 		(_speed_buttons[k] as Button).set_pressed_no_signal(is_equal_approx(k, scale))
+	if _dev_speed and scale > 0.0:
+		_dev_speed.set_value_no_signal(clampf(scale, DEV_SPEED_MIN, DEV_SPEED_MAX))
 
 
 ## sell_price < 0 hides the sell button; can_move=false hides the move button.
@@ -435,6 +471,14 @@ func set_info_tournament(text: String, enabled: bool) -> void:
 	_info_tournament.visible = text != ""
 	_info_tournament.text = text
 	_info_tournament.disabled = not enabled
+
+
+## The upgrade button of the info panel: hidden with "", greyed out when not `enabled`
+## (a click still explains why: no license or no money).
+func set_info_upgrade(text: String, enabled: bool) -> void:
+	_info_upgrade.visible = text != ""
+	_info_upgrade.text = text
+	_info_upgrade.modulate = Color.WHITE if enabled else Color(1, 1, 1, 0.55)
 
 
 func hide_info() -> void:
@@ -517,28 +561,54 @@ func notify_day_event(weekday: int, id: String) -> void:
 
 ## Framed panel in the middle of the screen that pops in, holds and fades;
 ## any click or Escape closes it. Returns the box for its contents.
-func _open_banner(accent: Color, with_rays: bool) -> VBoxContainer:
+## `modal`: the banner dims the screen and stays until a click (or Enter, Space,
+## Escape) instead of fading by itself; the game pauses meanwhile (modal_toggled).
+## A modal banner is never replaced by an ordinary one: that one is skipped.
+func _open_banner(accent: Color, with_rays: bool, modal := false) -> VBoxContainer:
+	var box := VBoxContainer.new()
 	if is_instance_valid(_banner):
-		_banner.queue_free()
-	_banner = CenterContainer.new()
-	_banner.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_banner.offset_top = 90
-	_banner.custom_minimum_size.y = 460
-	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_banner)
+		if _banner_modal and not modal:
+			return box  # not added anywhere; the caller fills it and it is dropped
+		_close_banner_now()
+	_banner_modal = modal
+	if modal:
+		modal_toggled.emit(true)
+	var holder: Control = _root
+	if modal:
+		var dim := ColorRect.new()
+		dim.color = Color(0, 0, 0, 0.55)
+		dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+		dim.mouse_filter = Control.MOUSE_FILTER_STOP
+		_root.add_child(dim)
+		holder = dim
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT if modal else Control.PRESET_TOP_WIDE)
+	if not modal:
+		center.offset_top = 90
+		center.custom_minimum_size.y = 460
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if modal:
+		holder.add_child(center)
+	else:
+		_root.add_child(center)
+	_banner = holder if modal else center
 	if with_rays:
 		var rays := Rays.new()
 		rays.custom_minimum_size = Vector2(640, 640)
 		rays.pivot_offset = rays.custom_minimum_size * 0.5
 		rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_banner.add_child(rays)
+		center.add_child(rays)
 		var spin := rays.create_tween().set_ignore_time_scale(true)
-		spin.tween_property(rays, "rotation", 1.2, BANNER_TIME + 1.4)
+		if modal:
+			spin.set_loops()
+			spin.tween_property(rays, "rotation", TAU, 40.0).as_relative()
+		else:
+			spin.tween_property(rays, "rotation", 1.2, BANNER_TIME + 1.4)
 
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = PANEL_DARK
+	sb.bg_color = Color(UiSkin.palette(_skin).panel, UiSkin.PANEL_ALPHA)
 	sb.border_color = accent
 	sb.set_border_width_all(3)
 	sb.set_corner_radius_all(16)
@@ -546,8 +616,7 @@ func _open_banner(accent: Color, with_rays: bool) -> VBoxContainer:
 	sb.shadow_size = 14
 	sb.set_content_margin_all(18)
 	panel.add_theme_stylebox_override("panel", sb)
-	_banner.add_child(panel)
-	var box := VBoxContainer.new()
+	center.add_child(panel)
 	box.add_theme_constant_override("separation", 6)
 	panel.add_child(box)
 
@@ -560,6 +629,8 @@ func _open_banner(accent: Color, with_rays: bool) -> VBoxContainer:
 	_banner_tween = tw
 	tw.tween_property(banner, "modulate:a", 1.0, 0.25)
 	tw.parallel().tween_property(panel, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if modal:
+		return box
 	tw.tween_interval(BANNER_TIME)
 	tw.tween_property(banner, "modulate:a", 0.0, 0.6)
 	tw.parallel().tween_property(banner, "offset_top", banner.offset_top - 40, 0.6)
@@ -572,9 +643,24 @@ func _dismiss_banner() -> void:
 	_banner_tween.kill()
 	var banner := _banner
 	_banner = null
+	_end_modal()
 	var tw := banner.create_tween().set_ignore_time_scale(true)
 	tw.tween_property(banner, "modulate:a", 0.0, 0.15)
 	tw.tween_callback(banner.queue_free)
+
+
+## Drops the banner at once (another one takes its place, or a report covers it).
+func _close_banner_now() -> void:
+	if is_instance_valid(_banner):
+		_banner.queue_free()
+	_banner = null
+	_end_modal()
+
+
+func _end_modal() -> void:
+	if _banner_modal:
+		_banner_modal = false
+		modal_toggled.emit(false)
 
 
 func _input(event: InputEvent) -> void:
@@ -582,9 +668,12 @@ func _input(event: InputEvent) -> void:
 		return
 	var click := event as InputEventMouseButton
 	var key := event as InputEventKey
-	if (click and click.pressed and click.button_index <= MOUSE_BUTTON_MIDDLE) \
-			or (key and key.pressed and key.physical_keycode == KEY_ESCAPE):
+	var close_key := key and key.pressed and not key.echo and key.physical_keycode in [KEY_ESCAPE, KEY_ENTER, KEY_SPACE, KEY_KP_ENTER]
+	if (click and click.pressed and click.button_index <= MOUSE_BUTTON_MIDDLE) or (key and close_key and (_banner_modal or key.physical_keycode == KEY_ESCAPE)):
 		_dismiss_banner()
+		get_viewport().set_input_as_handled()
+	elif _banner_modal and (key or click):
+		# Nothing else reaches the game under a modal banner (speed keys, the wheel).
 		get_viewport().set_input_as_handled()
 
 
@@ -614,7 +703,7 @@ func _event_card(accent: Color, picture: String, duration: float) -> Dictionary:
 	card.custom_minimum_size.x = EVENT_WIDTH
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = PANEL_DARK
+	sb.bg_color = Color(UiSkin.palette(_skin).panel, UiSkin.PANEL_ALPHA)
 	sb.border_color = accent
 	sb.border_width_left = 5
 	sb.set_corner_radius_all(10)
@@ -789,6 +878,8 @@ func _picture_texture(spec: String) -> Texture2D:
 			return (_item_buttons[id] as Button).icon if _item_buttons.has(id) else _hall_picture
 		"theme":
 			return (_hall_theme_buttons[id] as Button).icon if _hall_theme_buttons.has(id) else _hall_picture
+		"stars":
+			return Props.stars_texture(int(id), Upgrades.COLORS[int(id)])
 	return null
 
 
@@ -988,8 +1079,7 @@ class Rays extends Control:
 func show_day_report(data: Dictionary) -> void:
 	_next_week = data.week + 1
 	# A banner would cover the report.
-	if is_instance_valid(_banner):
-		_banner.queue_free()
+	_close_banner_now()
 	_report_data = data
 	_report_auto.set_pressed_no_signal(Settings.get_value("auto_next_day", false))
 	_restart_countdown()
@@ -1026,8 +1116,7 @@ func is_menu_open() -> bool:
 func open_menu() -> void:
 	if _menu.visible:
 		return
-	if is_instance_valid(_banner):
-		_banner.queue_free()
+	_close_banner_now()
 	_show_menu_page(_menu_main)
 	_menu.visible = true
 	menu_toggled.emit(true)
@@ -1081,8 +1170,11 @@ func _retranslate() -> void:
 	_back_button.text = tr("MENU_BACK")
 	_language_label.text = tr("SETTINGS_LANGUAGE")
 	_theme_label.text = tr("SETTINGS_THEME")
-	for i in UI_THEMES.size():
-		_theme_option.set_item_text(i, tr(UI_THEMES[i][1]))
+	for bus: String in _volume_labels:
+		(_volume_labels[bus] as Label).text = tr("SETTINGS_VOLUME_" + bus.to_upper())
+	var skins := UiSkin.ids()
+	for i in skins.size():
+		_theme_option.set_item_text(i, tr(UiSkin.palette(skins[i]).name))
 	_report_auto.text = tr("REPORT_AUTO")
 	_auto_week_toggle.text = tr("REPORT_AUTO")
 	if not _hall_data.is_empty():
@@ -1132,6 +1224,24 @@ func _build_license_panel(root: Control) -> void:
 	_license_rows = VBoxContainer.new()
 	_license_rows.add_theme_constant_override("separation", 3)
 	vb.add_child(_license_rows)
+	_tasks_title = _label(vb, 15, GOLD)
+	_tasks_title.add_theme_font_override("font", _title_font)
+	_task_rows = VBoxContainer.new()
+	_task_rows.add_theme_constant_override("separation", 3)
+	vb.add_child(_task_rows)
+	_casino_title = _label(vb, 15, GOLD)
+	_casino_title.add_theme_font_override("font", _title_font)
+	_casino_title.mouse_filter = Control.MOUSE_FILTER_PASS
+	_casino_title.visible = false
+	_casino_rows = VBoxContainer.new()
+	_casino_rows.add_theme_constant_override("separation", 4)
+	_casino_rows.visible = false
+	vb.add_child(_casino_rows)
+	_license_casino = Button.new()
+	_license_casino.visible = false
+	_license_casino.add_theme_font_size_override("font_size", 14)
+	_license_casino.pressed.connect(func() -> void: casino_open_requested.emit())
+	vb.add_child(_license_casino)
 
 
 ## Level, then one row per goal of the next level: a dot (green when met) and progress.
@@ -1150,7 +1260,11 @@ func _update_license_panel(level: int, goals: Array) -> void:
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var v := _label(row, 14, HINT)
 			v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_license_title.text = tr("LICENSE_TITLE") % level if not goals.is_empty() else tr("LICENSE_MAX") % level
+		var title := License.title(level)
+		if goals.is_empty():
+			_license_title.text = tr("LICENSE_MAX_TITLE") % [level, tr(title)] if title != "" else tr("LICENSE_MAX") % level
+		else:
+			_license_title.text = tr("LICENSE_TITLE") % level + (" · " + tr(title) if title != "" else "")
 		_license_next.visible = not goals.is_empty()
 		if not goals.is_empty():
 			_license_next.text = tr("LICENSE_NEXT") % (level + 1)
@@ -1175,10 +1289,51 @@ func _update_license_panel(level: int, goals: Array) -> void:
 		var col := GREEN if g.done else TEXT
 		name_label.add_theme_color_override("font_color", col)
 		value_label.add_theme_color_override("font_color", GREEN if g.done else HINT)
+	_update_tasks(_stats.get("tasks", []))
+	_update_casinos(_stats.get("casinos", {}))
 	# Sits right above the bottom bar, whose height changes with its contents.
 	_license_panel.size = _license_panel.get_combined_minimum_size()
 	_license_panel.position = Vector2(_root.size.x - _license_panel.size.x - 14,
 		_bottom_bar.position.y - _license_panel.size.y - 10)
+
+
+## This week's tasks under the license goals: a dot, the task, progress and the reward.
+func _update_tasks(tasks: Array) -> void:
+	_tasks_title.visible = not tasks.is_empty()
+	_tasks_title.text = tr("TASKS_TITLE")
+	while _task_rows.get_child_count() > tasks.size():
+		_task_rows.get_child(-1).free()
+	while _task_rows.get_child_count() < tasks.size():
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		_task_rows.add_child(row)
+		row.add_child(_dot(HINT, 9))
+		var l := _label(row, 14, TEXT)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_label(row, 14, HINT).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	for i in tasks.size():
+		var t: Dictionary = tasks[i]
+		var row := _task_rows.get_child(i)
+		((row.get_child(0) as Panel).get_theme_stylebox("panel") as StyleBoxFlat).bg_color = GREEN if t.done else GOLD
+		var name_label := row.get_child(1) as Label
+		var value_label := row.get_child(2) as Label
+		name_label.text = _task_text(t)
+		name_label.add_theme_color_override("font_color", GREEN if t.done else TEXT)
+		value_label.text = tr("TASK_DONE") if t.done else _task_progress(t)
+		value_label.add_theme_color_override("font_color", GREEN if t.done else HINT)
+		row.tooltip_text = tr("TASK_REWARD") % money_str(int(t.reward))
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+
+
+func _task_text(t: Dictionary) -> String:
+	var money_task: bool = t.kind in ["profit", "bar"]
+	return tr("TASK_" + String(t.kind).to_upper()) % (money_str(int(t.target)) if money_task else str(t.target))
+
+
+func _task_progress(t: Dictionary) -> String:
+	if t.kind in ["profit", "bar"]:
+		return "%s / %s" % [money_str(maxi(int(t.value), 0)), money_str(int(t.target))]
+	return "%d / %d" % [t.value, t.target]
 
 
 ## Finished weeks and personal records (see Main.history); shown on the menu's History page.
@@ -1205,6 +1360,10 @@ func _fill_history() -> void:
 		rows.append(["HISTORY_GUESTS", tr("HISTORY_WEEK_VALUE") % [str(int(r.guests)), int(r.guests_week)]])
 		rows.append(["HISTORY_REPUTATION", str(roundi(float(r.reputation)))])
 		rows.append(["HISTORY_TOTAL", _signed_money(total)])
+	if int(r.get("title_week", 0)) > 0:
+		rows.append(["HISTORY_TITLE", tr("HISTORY_TITLE_VALUE") % int(r.title_week)])
+	if int(r.get("resort_week", 0)) > 0:
+		rows.append(["HISTORY_RESORT", tr("HISTORY_TITLE_VALUE") % int(r.resort_week)])
 	if int(r.get("win", 0)) > 0:
 		rows.append(["HISTORY_WIN", tr("HISTORY_WIN_VALUE") % [money_str(int(r.win)), tr(String(r.win_item)), int(r.win_week)]])
 	for row: Array in rows:
@@ -1234,8 +1393,10 @@ func _signed_money(v: int) -> String:
 
 
 ## A new license: a banner with what it opens.
-func notify_license_up(level: int, unlocked: Array[String]) -> void:
-	var box := _open_banner(GOLD, true)
+## A new license: a banner with what it opens, a picture of each; it waits for a click.
+## `unlocked`: [{text, picture}] (see License.unlocked).
+func notify_license_up(level: int, unlocked: Array[Dictionary]) -> void:
+	var box := _open_banner(GOLD, true, true)
 	var caption := _label(box, 15, GOLD)
 	caption.text = tr("EVT_LICENSE_UP")
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1246,13 +1407,42 @@ func notify_license_up(level: int, unlocked: Array[String]) -> void:
 	title.text = tr("LICENSE_TITLE") % level
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var opened := _label(box, 17, TEXT)
-	opened.text = tr("EVT_LICENSE_OPENED") % ", ".join(unlocked)
+	opened.text = tr("EVT_LICENSE_OPENS")
 	opened.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	opened.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	opened.custom_minimum_size.x = 460
+	# Rows of up to UNLOCK_COLUMNS tiles, the last one centered.
+	var grid := HFlowContainer.new()
+	grid.alignment = FlowContainer.ALIGNMENT_CENTER
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	var tile_w := UNLOCK_TILE.x + 8  # the picture and its frame's border
+	grid.custom_minimum_size.x = clampi(unlocked.size(), 1, UNLOCK_COLUMNS) * (tile_w + 12) - 12
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(grid)
+	for u: Dictionary in unlocked:
+		var tile := VBoxContainer.new()
+		tile.add_theme_constant_override("separation", 4)
+		tile.custom_minimum_size.x = tile_w
+		grid.add_child(tile)
+		var frame := _rounded_picture(_picture_texture(u.picture), Vector2(UNLOCK_TILE), 8, GOLD)
+		frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		if String(u.picture).begins_with("stars:"):
+			# A row of stars is wider than the tile: shown whole, not cropped.
+			var pic := frame.get_child(0) as TextureRect
+			pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tile.add_child(frame)
+		var name_label := _label(tile, 13, TEXT)
+		name_label.text = u.text
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		name_label.custom_minimum_size.x = UNLOCK_TILE.x
 	var hint := _label(box, 14, HINT)
 	hint.text = tr("EVT_LICENSE_HINT") if level < License.MAX_LEVEL else tr("EVT_LICENSE_TOP")
+	if level == License.SECOND_CASINO_LEVEL:
+		hint.text += "\n" + tr("EVT_SECOND_CASINO_HINT")
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var more := _label(box, 13, GOLD)
+	more.text = tr("BANNER_CLICK")
+	more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
 ## Why the carried or new item can't go where the cursor is ("" when it can):
@@ -1292,11 +1482,11 @@ func _update_hint() -> void:
 
 func _build_top_bar(root: Control) -> void:
 	var bar := PanelContainer.new()
-	bar.theme_type_variation = "BarPanel"
+	bar.theme_type_variation = "TopBar"
 	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	root.add_child(bar)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 22)
+	hb.add_theme_constant_override("separation", 12)
 	bar.add_child(hb)
 
 	_money = _label(hb, 26, GOLD)
@@ -1313,6 +1503,7 @@ func _build_top_bar(root: Control) -> void:
 	_stars.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(_stars)
 	_rep = _label(hb, 16, TEXT)
+	_appeal = _label(hb, 16, TEXT)
 	_today = _label(hb, 16, GREEN)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1328,9 +1519,11 @@ func _build_top_bar(root: Control) -> void:
 	_start_day_button.visible = false
 	_start_day_button.pressed.connect(start_next_day)
 	buttons.add_child(_start_day_button)
-	for pair in [[0.0, "||"], [1.0, ">"], [2.0, ">>"]]:
+	for pair in [[0.0, "pause"], [1.0, "play"], [2.0, "fast"]]:
 		var b := Button.new()
-		b.text = pair[1]
+		b.icon = UiSkin.icon(pair[1])
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.expand_icon = true
 		b.toggle_mode = true
 		b.theme_type_variation = "SquareButton"
 		b.custom_minimum_size = Vector2(44, 44)
@@ -1338,19 +1531,57 @@ func _build_top_bar(root: Control) -> void:
 		b.pressed.connect(func() -> void: speed_requested.emit(scale))
 		buttons.add_child(b)
 		_speed_buttons[scale] = b
+	if Settings.dev_mode():
+		_build_dev_speed(buttons)
+	_radio = Button.new()
+	_radio.icon = UiSkin.icon("note", UiSkin.TEXT, 20)
+	# Just the note: the station is in its tooltip and on the card shown when it changes.
+	_radio.custom_minimum_size = Vector2(44, 44)
+	_radio.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_radio.add_theme_font_size_override("font_size", 14)
+	_radio.pressed.connect(func() -> void:
+		_radio_switched = true
+		radio_next.emit())
+	buttons.add_child(_radio)
 	_menu_button = Button.new()
 	_menu_button.theme_type_variation = "IconButton"
-	_menu_button.icon = load(UI_DIR + "icon_menu.png")
+	_menu_button.icon = UiSkin.icon("menu", UiSkin.TEXT, 32)
 	_menu_button.expand_icon = true
 	_menu_button.custom_minimum_size = Vector2(44, 44)
 	_menu_button.pressed.connect(open_menu)
 	buttons.add_child(_menu_button)
 
 
+## The radio switch shows the station (`name_key`); its tooltip, the track playing.
+## After the player switched, a card says what's on.
+func set_radio(name_key: String, title: String) -> void:
+	_radio.set_meta("title", title)
+	_radio.tooltip_text = (tr("RADIO_TIP") % [tr(name_key), title] if title != "" else tr("RADIO_TIP_OFF")) \
+		+ "\n" + tr("RADIO_TIP_SWITCH")
+	if _radio_switched:
+		_radio_switched = false
+		notify("radio", GOLD, "coin", tr("EVT_RADIO_TITLE") % tr(name_key), title if title != "" else tr("RADIO_TIP_OFF"), "", 2.5)
+
+
+## Dev mode: type a speed (1-10) and press Enter; the game runs that many times faster.
+func _build_dev_speed(parent: Control) -> void:
+	_dev_speed = SpinBox.new()
+	_dev_speed.min_value = DEV_SPEED_MIN
+	_dev_speed.max_value = DEV_SPEED_MAX
+	_dev_speed.step = 0.5
+	_dev_speed.value = 1.0
+	_dev_speed.custom_minimum_size = Vector2(70, 44)
+	_dev_speed.tooltip_text = "Dev: game speed %d-%d" % [DEV_SPEED_MIN, DEV_SPEED_MAX]
+	_dev_speed.value_changed.connect(func(v: float) -> void: speed_requested.emit(v))
+	# Enter applies the typed number and gives the keys back to the game.
+	_dev_speed.get_line_edit().text_submitted.connect(func(_t: String) -> void: _dev_speed.get_line_edit().release_focus())
+	parent.add_child(_dev_speed)
+
+
 func _build_bottom_bar(root: Control) -> void:
 	var bar := PanelContainer.new()
 	_bottom_bar = bar
-	bar.theme_type_variation = "BarPanel"
+	bar.theme_type_variation = "BottomBar"
 	bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	root.add_child(bar)
@@ -1520,6 +1751,10 @@ func _build_info_panel(root: Control) -> void:
 	_info_tournament.visible = false
 	_info_tournament.pressed.connect(func() -> void: tournament_requested.emit())
 	vb.add_child(_info_tournament)
+	_info_upgrade = Button.new()
+	_info_upgrade.visible = false
+	_info_upgrade.pressed.connect(func() -> void: upgrade_requested.emit())
+	vb.add_child(_info_upgrade)
 	_info_move = Button.new()
 	_info_move.pressed.connect(func() -> void: move_selected_requested.emit())
 	vb.add_child(_info_move)
@@ -1588,10 +1823,12 @@ func _build_menu(root: Control) -> void:
 	_theme_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_theme_option = OptionButton.new()
 	_theme_option.custom_minimum_size = Vector2(180, 40)
-	for th in UI_THEMES:
-		_theme_option.add_item(th[1])
+	for id: String in UiSkin.ids():
+		_theme_option.add_item(UiSkin.palette(id).name)
 	_theme_option.item_selected.connect(_on_theme_selected)
 	theme_row.add_child(_theme_option)
+	for bus: String in GameAudio.BUSES:
+		_volume_row(bus)
 	_auto_week_toggle = CheckButton.new()
 	_auto_week_toggle.add_theme_font_size_override("font_size", 18)
 	_auto_week_toggle.toggled.connect(_set_auto_week)
@@ -1717,7 +1954,6 @@ func _build_day_report(root: Control) -> void:
 	_report.add_child(center)
 	var panel := PanelContainer.new()
 	panel.theme_type_variation = "HeaderPanel"
-	panel.custom_minimum_size = Vector2(440, 0)
 	center.add_child(panel)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
@@ -1726,19 +1962,45 @@ func _build_day_report(root: Control) -> void:
 	_report_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_report_saved = _label(vb, 13, HINT)
 	_report_saved.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Two columns, so the report fits a 900 px high screen: the numbers on the
+	# left; the tasks, advertising and the next week's events on the right.
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 20)
+	vb.add_child(cols)
+	var left := VBoxContainer.new()
+	left.custom_minimum_size.x = REPORT_COLUMN
+	left.add_theme_constant_override("separation", 10)
+	cols.add_child(left)
+	cols.add_child(VSeparator.new())
+	var right := VBoxContainer.new()
+	right.custom_minimum_size.x = REPORT_COLUMN
+	right.add_theme_constant_override("separation", 10)
+	cols.add_child(right)
 	_report_rows = GridContainer.new()
 	_report_rows.columns = 2
 	_report_rows.add_theme_constant_override("h_separation", 24)
-	_report_rows.add_theme_constant_override("v_separation", 6)
-	vb.add_child(_report_rows)
-	_report_tip = _label(vb, 15, RED)
+	_report_rows.add_theme_constant_override("v_separation", 4)
+	left.add_child(_report_rows)
+	_report_tip = _label(left, 15, RED)
 	_report_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_report_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_report_tip.custom_minimum_size.x = REPORT_COLUMN
+	_report_tasks = VBoxContainer.new()
+	_report_tasks.add_theme_constant_override("separation", 4)
+	right.add_child(_report_tasks)
+	_report_ads = VBoxContainer.new()
+	_report_ads.add_theme_constant_override("separation", 6)
+	right.add_child(_report_ads)
 	_report_forecast = VBoxContainer.new()
 	_report_forecast.add_theme_constant_override("separation", 4)
-	vb.add_child(_report_forecast)
-	_report_next = _menu_entry(vb, start_next_day)
-	_report_stay = _menu_entry(vb, close_day_report)
+	right.add_child(_report_forecast)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 12)
+	vb.add_child(buttons)
+	_report_next = _menu_entry(buttons, start_next_day)
+	_report_stay = _menu_entry(buttons, close_day_report)
+	for b in [_report_next, _report_stay]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_report_auto = CheckBox.new()
 	_report_auto.add_theme_font_size_override("font_size", 15)
 	_report_auto.toggled.connect(_set_auto_week)
@@ -1750,7 +2012,7 @@ func _fill_day_report() -> void:
 	_report_title.text = tr("REPORT_TITLE") % d.week
 	for c in _report_rows.get_children():
 		c.free()
-	var net: int = d.bets - d.payouts + d.fees + d.bar + d.confiscated - d.fines - d.expenses
+	var net: int = d.net
 	var rep: float = d.rep_delta
 	var rows := [
 		["REPORT_BETS", money_str(d.bets), TEXT],
@@ -1759,6 +2021,8 @@ func _fill_day_report() -> void:
 		["REPORT_BAR", "+" + money_str(d.bar), TEXT],
 		["REPORT_EXPENSES", "-" + money_str(d.expenses), TEXT],
 	]
+	if d.get("ads", 0) > 0:
+		rows.append(["REPORT_ADS", "-" + money_str(d.ads), TEXT])
 	# Rows that only matter on days when they happened.
 	if d.fines > 0:
 		rows.append(["REPORT_FINES", "-" + money_str(d.fines), RED])
@@ -1775,6 +2039,10 @@ func _fill_day_report() -> void:
 		["REPORT_REP", "%+.1f" % rep, GREEN if rep >= 0 else RED],
 		["REPORT_STARS", "%d / 5" % d.get("stars", 1), GOLD],
 	]
+	if d.get("rewards", 0) > 0:
+		rows.append(["REPORT_REWARDS", "+" + money_str(d.rewards), GREEN])
+	if d.get("passive", 0) > 0:
+		rows.append(["REPORT_PASSIVE", "+" + money_str(d.passive), GREEN])
 	if d.mood_n > 0:
 		var mood: int = d.mood_sum / d.mood_n
 		rows.append(["REPORT_MOOD", "%d / 100" % mood, GREEN if mood >= 65 else RED if mood < 45 else TEXT])
@@ -1793,8 +2061,67 @@ func _fill_day_report() -> void:
 	_report_saved.text = tr("REPORT_AUTOSAVED") % slot if slot > 0 else tr("REPORT_AUTOSAVE_FAILED")
 	_report_saved.add_theme_color_override("font_color", HINT if slot > 0 else RED)
 	_report_saved.visible = slot > 0 or SaveGame.enabled
+	_fill_report_tasks(d.get("tasks", []))
+	_fill_ads(d.get("ad_choice", {}))
 	_fill_forecast(d.get("forecast", []))
 	_update_report_button()
+
+
+## The week's tasks in the report: done (green) or missed.
+func _fill_report_tasks(tasks: Array) -> void:
+	for c in _report_tasks.get_children():
+		c.free()
+	_report_tasks.visible = not tasks.is_empty()
+	if tasks.is_empty():
+		return
+	var title := _label(_report_tasks, 17, GOLD)
+	title.add_theme_font_override("font", _title_font)
+	title.text = tr("TASKS_TITLE")
+	for t: Dictionary in tasks:
+		var row := HBoxContainer.new()
+		_report_tasks.add_child(row)
+		var l := _label(row, 15, GREEN if t.done else HINT)
+		l.text = _task_text(t)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var v := _label(row, 15, GREEN if t.done else HINT)
+		v.text = "+" + money_str(int(t.reward)) if t.done else _task_progress(t)
+
+
+## Advertising for the next weeks: a toggle per campaign, the running one pressed.
+## data: {current, options: [{id, name, price, locked}]} (see Marketing.options).
+func _fill_ads(data: Dictionary) -> void:
+	for c in _report_ads.get_children():
+		c.free()
+	if data.is_empty():
+		_report_ads.visible = false
+		return
+	_report_ads.visible = true
+	_report_ads.add_child(HSeparator.new())
+	var title := _label(_report_ads, 17, GOLD)
+	title.add_theme_font_override("font", _title_font)
+	title.text = tr("REPORT_ADS_TITLE")
+	var hint := _label(_report_ads, 13, HINT)
+	hint.text = tr("REPORT_ADS_HINT")
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	_report_ads.add_child(row)
+	var group := ButtonGroup.new()
+	for o: Dictionary in data.options:
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_group = group
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 13)
+		var cost := tr("LICENSE_N") % o.locked if o.locked > 0 else (money_str(o.price) + tr("REPORT_ADS_WEEK") if o.price > 0 else "")
+		b.text = tr(o.name) + ("\n" + cost if cost != "" else "")
+		b.disabled = o.locked > 0
+		b.set_pressed_no_signal(o.id == data.current)
+		if o.id != "":
+			b.tooltip_text = tr("AD_TIP") % [Marketing.attract(o.id)]
+		var id: String = o.id
+		b.pressed.connect(func() -> void: ad_chosen.emit(id))
+		row.add_child(b)
 
 
 ## "Next week" list in the report: weekday and event, ordinary days left out.
@@ -1852,20 +2179,38 @@ func _process(_delta: float) -> void:
 
 
 func _on_theme_selected(i: int) -> void:
-	Settings.set_value("ui_theme", UI_THEMES[i][0])
-	_tint = UI_THEMES[i][2]
-	_root.theme = _make_theme()
+	_skin = UiSkin.ids()[i]
+	Settings.set_value("ui_theme", _skin)
+	_root.theme = UiSkin.make(_skin)
+
+
+## A volume row on the settings page: name, slider, percent.
+func _volume_row(bus: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	_menu_settings.add_child(row)
+	_volume_labels[bus] = _label(row, 18, TEXT)
+	(_volume_labels[bus] as Label).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var slider := HSlider.new()
+	slider.min_value = 0
+	slider.max_value = 100
+	slider.step = 5
+	slider.custom_minimum_size = Vector2(220, 32)
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.value = roundi(GameAudio.volume(bus) * 100)
+	row.add_child(slider)
+	var value := _label(row, 16, HINT)
+	value.custom_minimum_size.x = 48
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value.text = "%d%%" % slider.value
+	_volume_values[bus] = value
+	slider.value_changed.connect(func(v: float) -> void:
+		value.text = "%d%%" % v
+		volume_changed.emit(bus, v / 100.0))
 
 
 func _theme_index(id: String) -> int:
-	for i in UI_THEMES.size():
-		if UI_THEMES[i][0] == id:
-			return i
-	return 0
-
-
-func _theme_tint(id: String) -> Color:
-	return UI_THEMES[_theme_index(id)][2]
+	return maxi(UiSkin.ids().find(id), 0)
 
 
 func _menu_entry(parent: Control, cb: Callable) -> Button:
@@ -1890,7 +2235,7 @@ func _show_menu_page(page: Control) -> void:
 	_load_button.disabled = not any_save
 	_language_option.select(Lang.current_index())
 	_auto_week_toggle.set_pressed_no_signal(Settings.get_value("auto_next_day", false))
-	_theme_option.select(_theme_index(Settings.get_value("ui_theme", "graphite")))
+	_theme_option.select(_theme_index(Settings.get_value("ui_theme", UiSkin.DEFAULT)))
 	_update_menu_title()
 
 
@@ -1898,6 +2243,50 @@ func _update_menu_title() -> void:
 	_menu_title.text = tr("MENU_SETTINGS") if _menu_settings.visible else tr("MENU_HELP") if _menu_help.visible \
 		else tr(SLOTS_TITLES[_slots_mode]) if _menu_slots.visible else tr("MENU_HISTORY") if _menu_history.visible \
 		else tr("MENU_CREDITS") if _menu_credits.visible else tr("MENU_TITLE")
+
+
+## "My casinos" in the license panel, from Main._casinos_data(): {casinos: [{name, here,
+## income, built}], problem ("" | "max" | "license" | "money"), price, license, shown}.
+## Shown once a second casino is in reach; rebuilt only when the data changes.
+func _update_casinos(data: Dictionary) -> void:
+	var shown: bool = data.get("shown", false)
+	_casino_title.visible = shown
+	_casino_rows.visible = shown
+	var problem: String = data.get("problem", "max")
+	_license_casino.visible = shown and problem != "max"
+	_license_casino.disabled = problem == "license"
+	_license_casino.text = tr("CASINO_OPEN") % money_str(int(data.get("price", 0))) if problem != "license" \
+		else tr("CASINO_OPEN_LOCKED") % int(data.get("license", 0))
+	var key := str(data.get("casinos", [])) + TranslationServer.get_locale()
+	if not shown or key == _casinos_key:
+		return
+	_casinos_key = key
+	_casino_title.text = tr("MENU_CASINOS")
+	_casino_title.tooltip_text = tr("CASINOS_HINT")
+	for c in _casino_rows.get_children():
+		c.free()
+	for i in (data.casinos as Array).size():
+		var c: Dictionary = data.casinos[i]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		row.tooltip_text = tr("CASINOS_HINT")
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+		_casino_rows.add_child(row)
+		row.add_child(_dot(GOLD if c.here else HINT, 9))
+		var name_label := _label(row, 14, GOLD if c.here else TEXT)
+		name_label.text = tr("CASINO_N") % c.name
+		var status := _label(row, 13, HINT)
+		status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		status.text = tr("CASINO_HERE") if c.here else tr("CASINO_INCOME") % money_str(int(c.income)) if c.built \
+			else tr("CASINO_EMPTY")
+		if not c.here:
+			var go := Button.new()
+			go.text = tr("CASINO_GO")
+			go.add_theme_font_size_override("font_size", 13)
+			var index := i
+			go.pressed.connect(func() -> void: casino_switch_requested.emit(index))
+			row.add_child(go)
 
 
 func _open_slots(mode: String) -> void:
@@ -1961,11 +2350,12 @@ func _select_category(cat: String) -> void:
 
 ## Title that sits inside the header band of a "HeaderPanel".
 func _header_label(parent: Control, size: int) -> Label:
-	var l := _label(parent, size, Color.WHITE)
-	l.add_theme_font_override("font", _title_font)
-	l.add_theme_constant_override("outline_size", 6)
-	l.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.1))
+	var l := Label.new()
+	l.theme_type_variation = "HeaderTitle"
+	l.add_theme_font_size_override("font_size", size)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.custom_minimum_size.y = 44
+	parent.add_child(l)
 	return l
 
 
@@ -2159,110 +2549,3 @@ func _bounds(node: Node3D) -> AABB:
 		box = b if first else box.merge(b)
 		first = false
 	return box
-
-
-# --- theme -------------------------------------------------------------------
-
-func _make_theme() -> Theme:
-	var t := Theme.new()
-	var body := FontVariation.new()
-	body.base_font = load(UI_DIR + "fonts/Rubik.ttf")
-	body.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 500}
-	t.default_font = body
-	t.default_font_size = 16
-	_title_font = load(UI_DIR + "fonts/RussoOne-Regular.ttf")
-
-	var panel := _tex_box("panel_body.png", 14, 12)
-	panel.modulate_color = Color(_tint, 0.96)
-	t.set_stylebox("panel", "PanelContainer", panel)
-	var bar := _tex_box("panel_body.png", 14, 6)
-	bar.modulate_color = Color(_tint, 0.96)
-	t.set_type_variation("BarPanel", "PanelContainer")
-	t.set_stylebox("panel", "BarPanel", bar)
-	t.set_stylebox("panel", "TooltipPanel", _tex_box("panel_body.png", 14, 10))
-	t.set_stylebox("panel", "PopupMenu", _tex_box("panel_body.png", 14, 8))
-	t.set_stylebox("hover", "PopupMenu", _tex_box("button.png", 12, 4))
-	t.set_color("font_color", "PopupMenu", TEXT)
-	t.set_color("font_hover_color", "PopupMenu", Color.WHITE)
-
-	# Panel with a title band; its title label fills the band (see _header_label).
-	var header := _tex_box("panel.png", 14, 14)
-	header.texture_margin_top = 66
-	header.modulate_color = _tint
-	t.set_type_variation("HeaderPanel", "PanelContainer")
-	t.set_stylebox("panel", "HeaderPanel", header)
-
-	_button_styles(t, "Button", "button.png", "button_gold.png", 14, Vector4(14, 6, 14, 8))
-	_button_styles(t, "OptionButton", "button.png", "button_gold.png", 14, Vector4(14, 6, 30, 8))
-	t.set_type_variation("CardButton", "Button")
-	_button_styles(t, "CardButton", "panel_body.png", "panel_body_gold.png", 14, Vector4(6, 6, 6, 6))
-	t.set_type_variation("SquareButton", "Button")
-	_button_styles(t, "SquareButton", "square.png", "square_gold.png", 14, Vector4(6, 4, 6, 6))
-	t.set_type_variation("IconButton", "Button")
-	for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
-		var empty := StyleBoxEmpty.new()
-		t.set_stylebox(state, "IconButton", empty)
-	t.set_color("icon_normal_color", "IconButton", _tint)
-	t.set_color("icon_hover_color", "IconButton", _tint * Color(1.25, 1.2, 1.3))
-
-	t.set_color("font_color", "Button", Color.WHITE)
-	t.set_color("font_hover_color", "Button", Color.WHITE)
-	t.set_color("font_pressed_color", "Button", Color.WHITE)
-	t.set_color("font_hover_pressed_color", "Button", Color.WHITE)
-	t.set_color("font_disabled_color", "Button", Color(0.6, 0.55, 0.62))
-	# Dark outline keeps text readable on both the graphite and the gold buttons.
-	t.set_color("font_outline_color", "Button", Color(0.08, 0.08, 0.1))
-	t.set_constant("outline_size", "Button", 5)
-	t.set_font_size("font_size", "Button", 15)
-	t.set_color("font_color", "OptionButton", Color.WHITE)
-	t.set_color("font_hover_color", "OptionButton", Color.WHITE)
-
-	var line := StyleBoxLine.new()
-	line.vertical = true
-	line.color = Color(Color(0.75, 0.75, 0.8) * _tint, 0.35)
-	line.thickness = 2
-	t.set_stylebox("separator", "VSeparator", line)
-
-	var track := StyleBoxFlat.new()
-	track.bg_color = Color(0.08, 0.08, 0.1, 0.8)
-	track.set_corner_radius_all(4)
-	track.content_margin_top = 6
-	t.set_stylebox("scroll", "HScrollBar", track)
-	for state in ["grabber", "grabber_highlight", "grabber_pressed"]:
-		var grab := StyleBoxFlat.new()
-		grab.bg_color = Color(0.62, 0.63, 0.68) * _tint if state == "grabber" else GOLD
-		grab.set_corner_radius_all(4)
-		t.set_stylebox(state, "HScrollBar", grab)
-
-	t.set_color("font_color", "Label", TEXT)
-	t.set_color("font_outline_color", "Label", Color(0, 0, 0, 0.85))
-	t.set_color("font_color", "TooltipLabel", TEXT)
-	return t
-
-
-func _tex_box(file: String, margin: float, content: float) -> StyleBoxTexture:
-	var sb := StyleBoxTexture.new()
-	sb.texture = load(UI_DIR + file)
-	sb.set_texture_margin_all(margin)
-	sb.set_content_margin_all(content)
-	return sb
-
-
-## normal/hover/disabled from `normal_file`, pressed states from `pressed_file`;
-## hover and disabled are tinted versions. `content` = left, top, right, bottom.
-func _button_styles(t: Theme, type: String, normal_file: String, pressed_file: String,
-		margin: float, content: Vector4) -> void:
-	var make := func(file: String, tint: Color) -> StyleBoxTexture:
-		var sb := _tex_box(file, margin, 0)
-		sb.content_margin_left = content.x
-		sb.content_margin_top = content.y
-		sb.content_margin_right = content.z
-		sb.content_margin_bottom = content.w
-		sb.modulate_color = tint
-		return sb
-	t.set_stylebox("normal", type, make.call(normal_file, _tint))
-	t.set_stylebox("hover", type, make.call(normal_file, _tint * Color(1.25, 1.18, 1.3)))
-	t.set_stylebox("pressed", type, make.call(pressed_file, Color.WHITE))
-	t.set_stylebox("hover_pressed", type, make.call(pressed_file, Color(1.1, 1.08, 1.05)))
-	t.set_stylebox("disabled", type, make.call(normal_file, _tint * Color(0.45, 0.4, 0.5)))
-	t.set_stylebox("focus", type, StyleBoxEmpty.new())

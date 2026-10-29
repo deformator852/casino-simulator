@@ -51,6 +51,10 @@ func _process(_delta: float) -> bool:
 			_new_main()
 			step += 1
 		return false
+	# A new license waits for a click and pauses the game: the player clicks on.
+	if main._hud._banner_modal:
+		log_line("license %d banner, clicked away" % main.license_level)
+		main._hud._dismiss_banner()
 	if main._day_break:
 		log_line("week report, next week")
 		main._start_next_day()
@@ -129,7 +133,8 @@ func _process(_delta: float) -> bool:
 		6:
 			_chaos()
 			if main.day > DAYS:
-				log_line("money %d, reputation %.1f, stars %d, history %d weeks" % [main.money, main.reputation, main.stars, main.history.size()])
+				log_line("money %d, reputation %.1f, stars %d, history %d weeks, license %d, tasks done %d" % [main.money,
+					main.reputation, main.stars, main.history.size(), main.license_level, main.challenges.done_total])
 				print("chaos actions: %s" % _chaos_done)
 				print("SOAK DONE")
 				Engine.time_scale = 1.0
@@ -149,7 +154,7 @@ func _chaos() -> void:
 	if now < _next_chaos:
 		return
 	_next_chaos = now + randf_range(1.0, 3.0)
-	var action := randi_range(0, 6)
+	var action := randi_range(0, 8)
 	_chaos_done[action] = _chaos_done.get(action, 0) + 1
 	match action:
 		0:  # sell something in use
@@ -195,3 +200,13 @@ func _chaos() -> void:
 			main._tour_group()
 			for i in 3:
 				main._spawn_visitor(["cheater", "counter", "high_roller", "celebrity"].pick_random())
+		7:  # upgrade a game, even one in use, then maybe move it
+			var games: Array = main.objects.filter(func(o: Placeable) -> bool: return Upgrades.upgradable(o.def))
+			if not games.is_empty():
+				var o: Placeable = games.pick_random()
+				var before := o.level
+				main.upgrade_object(o)
+				log_line("chaos: upgrade %s %d -> %d (%d guests)" % [o.id, before, o.level, o.occupied_seats()])
+		8:  # change the ads
+			main.marketing = Marketing.ORDER.pick_random()
+			log_line("chaos: ads %s, tasks %s" % [main.marketing, main.challenges.rows(main._task_stats())])

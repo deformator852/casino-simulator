@@ -24,6 +24,14 @@ How the code is split, who may talk to whom, and how to check a change.
 | `rating.gd`, `license.gd`, `day_events.gd` | Star rating, license goals, events of the day. Data and pure functions. | catalog |
 | `camera_rig.gd`, `confetti.gd`, `char_util.gd` | Camera, an effect, character animation helpers. | nothing |
 | `save_game.gd`, `settings.gd`, `lang.gd` | Save slots on disk, settings, language. | nothing |
+| `upgrades.gd` (`Upgrades`) | Game upgrade levels (bronze, silver, gold): prices, licenses, what each level adds. The look is `Props.upgrade_mark`. | catalog data |
+| `challenges.gd` (`Challenges`) | Weekly tasks: picking them, targets, progress from the week's stats, rewards (signal `completed`), saving. | nothing |
+| `marketing.gd` (`Marketing`) | Ad campaigns: price, appeal, high rollers, the license each needs. | nothing |
+| `creative_guest.gd` (`CreativeGuest`) | Guests put together from Creative Characters parts (face, hair, clothes, extras by kind) playing the casino characters' animations (same skeleton); faces for wins and losses. | `Outfits`, `CharUtil` |
+| `outfits.gd` (`Outfits`) | Guests' clothes: model parts recolored from palettes by guest kind, hats on or off. | nothing |
+| `empire.gd` (`Empire`) | The player's casinos: the one played is the save itself, the others are kept whole inside it and earn a share of their profit weekly; switching saves and restarts the scene with the other one. | nothing |
+| `game_audio.gd` (`GameAudio`) | Sounds by name (positional in the world, capped per kind), the music playlist, bus volumes kept in Settings; every button clicks. Main calls `audio.play(...)`. | Settings |
+| `ui_skin.gd` (`UiSkin`) | The look of the 2D interface: palettes, fonts, frames and buttons drawn in code, icons; one `Theme` per palette. | nothing |
 | `credits.gd` (`Credits`) | Text of the Credits page (licenses). | nothing |
 
 ## Rules that keep a change from breaking half the game
@@ -60,7 +68,8 @@ godot --headless --path . --script tests/soak_test.gd
 
 Unit tests live in `tests/unit/test_*.gd`, extend `TestCase` and name their methods `test_*`. They
 run on the first frame, so a test may also start the real game scene (see `test_save.gd`).
-Pure modules (`Sportsbook`, `Tournament`, `Halls`, `GuestFlow`, `Security`, `StaffRooms`, catalog,
+Pure modules (`Sportsbook`, `Tournament`, `Halls`, `GuestFlow`, `Security`, `StaffRooms`, `Upgrades`,
+`Challenges`, `Marketing`, catalog,
 footprints, translations) are tested there; the soak test covers how `Main` puts them together.
 
 Saves of the player are never touched by the tests (`SaveGame.enabled = false`); run them with

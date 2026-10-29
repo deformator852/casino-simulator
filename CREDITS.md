@@ -6,11 +6,17 @@ including the text of the SIL OFL and Godot's license with its third-party notic
 | Assets | Author | License | In the project |
 |---|---|---|---|
 | [Casino Free](https://ithappystudios.com/free/casino-free/): casino furniture, slot machines, characters | ithappy studios | [ithappy free asset licence](https://ithappystudios.com/free-asset-usage-policy/): commercial games allowed, no attribution required, the raw assets may not be redistributed | `assets/Casino_Free_glb` |
+| [Creative Characters Free](https://ithappystudios.com/free/creative-characters-free/): guests put together from parts | ithappy studios | [ithappy free asset licence](https://ithappystudios.com/free-asset-usage-policy/), as above | `assets/creative_characters` |
+| [Casino Audio](https://kenney.nl/assets/casino-audio), [UI Audio](https://kenney.nl/assets/ui-audio): cards, chips, dice, clicks | Kenney | CC0 1.0 | `assets/audio/kenney` |
+| [Chiptune Adventures](https://opengameart.org/content/4-chiptunes-adventure): the Retro radio station | Juhani Junkala | CC0 1.0; re-encoded | `assets/audio/music/chip_*` |
+| [Mixkit casino sound effects](https://mixkit.co/free-sound-effects/casino/): slot reels, wins, jackpot, coins, roulette | Mixkit | [Mixkit Sound Effects Free License](https://mixkit.co/license/#sfxFree): commercial use, no attribution required (credited anyway) | `assets/audio/mixkit` |
+| "Lobby Time", "Bossa Antigua", "Local Forecast - Elevator", "Smooth Lovin", "Ether Vox", "Hep Cats", "Bass Walker", "George Street Shuffle", "Cool Vibes", "Hot Swing", "Jazz Brunch" | Kevin MacLeod ([incompetech.com](https://incompetech.com)) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); re-encoded to Ogg Vorbis | `assets/audio/music` |
 | [KayKit City Builder Bits](https://kaylousberg.itch.io/city-builder-bits): the city | Kay Lousberg | CC0 1.0 | `assets/kaykit_city` |
+| [Car Kit](https://kenney.nl/assets/car-kit): the VIP cars (sports sedan, luxury SUV; repainted in the game) | Kenney | CC0 1.0 | `assets/kenney_cars` |
 | [Free Low Poly Vehicles Pack](https://opengameart.org/content/free-low-poly-vehicles-pack): the tour bus (recolored) | Raphael Gonçalves (rgsdev) | CC0 1.0 | `assets/vehicles` |
 | 11 models from [Poly Pizza](https://poly.pizza), recolored (list in `assets/polypizza/CREDITS.txt`) | various | **CC BY 3.0: credit required** (done on the Credits page) | `assets/polypizza` |
 | [UI Casual Free #5](https://wenrexa.itch.io/free-ui5): buttons and panels | Wenrexa | CC0 1.0 | `assets/ui` |
-| Rubik, Russo One fonts | The Rubik Project Authors; Jovanny Lemonad | SIL OFL 1.1 (license text exported with the game) | `assets/ui/fonts` |
+| Rubik, Russo One, Playfair Display fonts | The Rubik Project Authors; Jovanny Lemonad; The Playfair Display Project Authors | SIL OFL 1.1 (license text exported with the game) | `assets/ui/fonts` |
 | Godot Engine | Godot contributors | MIT, plus third-party notices (shown in game) | — |
 
 Everything else (the game icon, roulette, dice and wheel tables, restroom, staff

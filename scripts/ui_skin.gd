@@ -1,0 +1,244 @@
+class_name UiSkin
+extends RefCounted
+## The look of the whole 2D interface, drawn in code (no textures): dark velvet panels,
+## thin gold edges, Playfair Display for titles. Hud asks for a Theme by palette id and
+## uses the type variations below; changing the look is a change here only.
+##
+## Type variations: TopBar, BottomBar (full-width bars), HeaderPanel (+ HeaderTitle, the
+## title on its top), CardButton (pictured buttons), SquareButton, IconButton.
+
+const FONT_DIR := "res://assets/ui/fonts/"
+const DEFAULT := "burgundy"
+## Palettes: id -> name key, panel color, button color, accent (edges, the selected state).
+const PALETTES := {
+	"burgundy": {"name": "THEME_BURGUNDY", "panel": Color("1c0910"), "button": Color("3b1420"), "accent": Color("d6b25e")},
+	"emerald": {"name": "THEME_EMERALD", "panel": Color("0a1d16"), "button": Color("143a2b"), "accent": Color("d6b25e")},
+	"navy": {"name": "THEME_NAVY", "panel": Color("0b1226"), "button": Color("18264a"), "accent": Color("d6b25e")},
+	"black_gold": {"name": "THEME_BLACK", "panel": Color("0e0d0c"), "button": Color("23201b"), "accent": Color("e0bd63")},
+	"graphite": {"name": "THEME_GRAPHITE", "panel": Color("16171b"), "button": Color("2a2c33"), "accent": Color("c9cdd6")},
+	"neon": {"name": "THEME_NEON", "panel": Color("150a22"), "button": Color("2c1446"), "accent": Color("ff5ad9")},
+}
+const TEXT := Color("f4ead6")
+const DIM := Color(0.6, 0.56, 0.52)
+## Text on a filled accent (the selected button).
+const INK := Color("1a0d08")
+const PANEL_ALPHA := 0.95
+const RADIUS := 8
+
+
+static func ids() -> Array:
+	return PALETTES.keys()
+
+
+static func palette(id: String) -> Dictionary:
+	return PALETTES.get(id, PALETTES[DEFAULT])
+
+
+static func body_font() -> Font:
+	var f := FontVariation.new()
+	f.base_font = load(FONT_DIR + "Rubik.ttf")
+	f.variation_opentype = {_tag("wght"): 500}
+	return f
+
+
+static func title_font() -> Font:
+	var f := FontVariation.new()
+	f.base_font = load(FONT_DIR + "PlayfairDisplay.ttf")
+	f.variation_opentype = {_tag("wght"): 700}
+	# Lining figures: the default old-style ones turn "$6 000" into "$6 ooo".
+	f.opentype_features = {_tag("lnum"): 1}
+	return f
+
+
+static func make(id: String) -> Theme:
+	var p := palette(id)
+	var accent: Color = p.accent
+	var t := Theme.new()
+	t.default_font = body_font()
+	t.default_font_size = 16
+
+	t.set_stylebox("panel", "PanelContainer", panel_box(p))
+	t.set_stylebox("panel", "TooltipPanel", panel_box(p, 10))
+	t.set_stylebox("panel", "PopupMenu", panel_box(p, 6))
+	t.set_stylebox("hover", "PopupMenu", _box(Color(accent, 0.18), Color.TRANSPARENT, 0, 4, 4))
+	t.set_color("font_color", "PopupMenu", TEXT)
+	t.set_color("font_hover_color", "PopupMenu", Color.WHITE)
+
+	# Full-width bars: square corners, one gold line towards the game.
+	t.set_type_variation("TopBar", "PanelContainer")
+	t.set_stylebox("panel", "TopBar", _bar(p, false))
+	t.set_type_variation("BottomBar", "PanelContainer")
+	t.set_stylebox("panel", "BottomBar", _bar(p, true))
+
+	t.set_type_variation("HeaderPanel", "PanelContainer")
+	var header := panel_box(p, 14)
+	header.content_margin_top = 6
+	t.set_stylebox("panel", "HeaderPanel", header)
+	t.set_type_variation("HeaderTitle", "Label")
+	var band := StyleBoxFlat.new()
+	band.bg_color = Color.TRANSPARENT
+	band.border_color = Color(accent, 0.55)
+	band.border_width_bottom = 1
+	band.content_margin_bottom = 6
+	t.set_stylebox("normal", "HeaderTitle", band)
+	t.set_font("font", "HeaderTitle", title_font())
+	t.set_color("font_color", "HeaderTitle", accent.lightened(0.15))
+
+	_buttons(t, "Button", p, Vector4(16, 7, 16, 8))
+	_buttons(t, "OptionButton", p, Vector4(14, 6, 32, 7))
+	t.set_type_variation("CardButton", "Button")
+	_buttons(t, "CardButton", p, Vector4(6, 6, 6, 6))
+	t.set_type_variation("SquareButton", "Button")
+	_buttons(t, "SquareButton", p, Vector4(6, 4, 6, 4))
+	t.set_type_variation("IconButton", "Button")
+	for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		t.set_stylebox(state, "IconButton", StyleBoxEmpty.new())
+	t.set_color("icon_normal_color", "IconButton", TEXT)
+	t.set_color("icon_hover_color", "IconButton", accent)
+	t.set_color("icon_pressed_color", "IconButton", accent)
+	for type in ["Button", "OptionButton"]:
+		t.set_color("font_color", type, TEXT)
+		t.set_color("font_hover_color", type, Color.WHITE)
+		t.set_color("font_focus_color", type, TEXT)
+		t.set_color("font_pressed_color", type, INK)
+		t.set_color("font_hover_pressed_color", type, INK)
+		t.set_color("font_disabled_color", type, DIM)
+		t.set_color("icon_normal_color", type, TEXT)
+		t.set_color("icon_hover_color", type, Color.WHITE)
+		t.set_color("icon_pressed_color", type, INK)
+		t.set_color("icon_hover_pressed_color", type, INK)
+		t.set_constant("outline_size", type, 0)
+	t.set_font_size("font_size", "Button", 15)
+	# A picture keeps its colors on a selected card.
+	t.set_color("icon_pressed_color", "CardButton", Color.WHITE)
+	t.set_color("icon_hover_pressed_color", "CardButton", Color.WHITE)
+
+	# Text fields (the dev speed box): like a button, the edge lights up with focus.
+	t.set_stylebox("normal", "LineEdit", _box(p.button.darkened(0.25), Color(accent, 0.35), 1, RADIUS, 8))
+	t.set_stylebox("focus", "LineEdit", _box(Color.TRANSPARENT, accent, 1, RADIUS, 8))
+	t.set_color("font_color", "LineEdit", TEXT)
+	t.set_color("caret_color", "LineEdit", accent)
+	t.set_color("selection_color", "LineEdit", Color(accent, 0.35))
+
+	# Volume sliders: a thin dark track, the filled part and the knob in the accent.
+	var slider_track := _box(Color(0, 0, 0, 0.45), Color(accent, 0.25), 1, 4, 0)
+	slider_track.content_margin_top = 4
+	slider_track.content_margin_bottom = 4
+	t.set_stylebox("slider", "HSlider", slider_track)
+	var filled := _box(Color(accent, 0.75), Color.TRANSPARENT, 0, 4, 0)
+	filled.content_margin_top = 4
+	filled.content_margin_bottom = 4
+	t.set_stylebox("grabber_area", "HSlider", filled)
+	t.set_stylebox("grabber_area_highlight", "HSlider", filled)
+	t.set_icon("grabber", "HSlider", knob(accent))
+	t.set_icon("grabber_highlight", "HSlider", knob(accent.lightened(0.25)))
+
+	var line := StyleBoxLine.new()
+	line.vertical = true
+	line.color = Color(accent, 0.3)
+	line.thickness = 1
+	t.set_stylebox("separator", "VSeparator", line)
+
+	var track := _box(Color(0, 0, 0, 0.35), Color.TRANSPARENT, 0, 4, 0)
+	track.content_margin_top = 6
+	t.set_stylebox("scroll", "HScrollBar", track)
+	t.set_stylebox("grabber", "HScrollBar", _box(Color(accent, 0.45), Color.TRANSPARENT, 0, 4, 0))
+	t.set_stylebox("grabber_highlight", "HScrollBar", _box(accent, Color.TRANSPARENT, 0, 4, 0))
+	t.set_stylebox("grabber_pressed", "HScrollBar", _box(accent, Color.TRANSPARENT, 0, 4, 0))
+
+	t.set_color("font_color", "Label", TEXT)
+	t.set_color("font_outline_color", "Label", Color(0, 0, 0, 0.85))
+	t.set_color("font_color", "TooltipLabel", TEXT)
+	return t
+
+
+## A floating panel: velvet, a thin gold edge, a soft shadow.
+static func panel_box(p: Dictionary, content := 12) -> StyleBoxFlat:
+	var sb := _box(Color(p.panel, PANEL_ALPHA), Color(p.accent, 0.5), 1, RADIUS + 2, content)
+	sb.shadow_color = Color(0, 0, 0, 0.45)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 3)
+	return sb
+
+
+## Icons drawn for the interface, by name: pause, play, fast, menu.
+static func icon(name: String, color := TEXT, size := 22) -> Texture2D:
+	var c := "#" + color.to_html(false)
+	var shapes := {
+		"pause": "<rect x='5' y='4' width='5' height='16' rx='1.5'/><rect x='14' y='4' width='5' height='16' rx='1.5'/>",
+		"play": "<path d='M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.7l-12-7.5A1 1 0 0 0 7 4.5z'/>",
+		"fast": "<path d='M2 5.5v13a1 1 0 0 0 1.6.8l8.4-6.5a1 1 0 0 0 0-1.6L3.6 4.7A1 1 0 0 0 2 5.5z'/>"
+			+ "<path d='M12 5.5v13a1 1 0 0 0 1.6.8l8.4-6.5a1 1 0 0 0 0-1.6l-8.4-6.5A1 1 0 0 0 12 5.5z'/>",
+		"note": "<path d='M9 17.5V5.2l11-2.2v12.3'/><circle cx='6.5' cy='17.5' r='3'/><circle cx='17.5' cy='15.3' r='3'/>"
+			+ "<path d='M9 5.2l11-2.2' stroke-width='2.4'/>",
+		"menu": "<rect x='3' y='5' width='18' height='2.2' rx='1.1'/><rect x='3' y='10.9' width='18' height='2.2' rx='1.1'/>"
+			+ "<rect x='3' y='16.8' width='18' height='2.2' rx='1.1'/>",
+	}
+	var svg := "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='%s' stroke='%s' stroke-width='%s'>%s</svg>" \
+		% [c, c, "1.6" if name == "note" else "0", shapes.get(name, "")]
+	var img := Image.new()
+	img.load_svg_from_string(svg, size / 24.0 * 2.0)  # twice the size, crisp when scaled down
+	return ImageTexture.create_from_image(img)
+
+
+## A round slider knob in `color` with a dark ring.
+static func knob(color: Color) -> Texture2D:
+	var svg := "<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'><circle cx='10' cy='10' r='8' fill='#%s' stroke='#1a0d08' stroke-width='2'/></svg>" % color.to_html(false)
+	var img := Image.new()
+	img.load_svg_from_string(svg, 1.0)
+	return ImageTexture.create_from_image(img)
+
+
+static func _bar(p: Dictionary, bottom: bool) -> StyleBoxFlat:
+	var sb := _box(Color(p.panel, PANEL_ALPHA), Color(p.accent, 0.55), 0, 0, 6)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	if bottom:
+		sb.border_width_top = 1
+	else:
+		sb.border_width_bottom = 1
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 8
+	return sb
+
+
+## normal / hover / pressed (selected: filled with the accent) / disabled.
+static func _buttons(t: Theme, type: String, p: Dictionary, content: Vector4) -> void:
+	var accent: Color = p.accent
+	var button: Color = p.button
+	var states := {
+		"normal": _box(button, Color(accent, 0.35), 1, RADIUS, 0),
+		"hover": _box(button.lightened(0.1), Color(accent, 0.9), 1, RADIUS, 0),
+		"pressed": _box(accent, accent.lightened(0.3), 1, RADIUS, 0),
+		"hover_pressed": _box(accent.lightened(0.1), accent.lightened(0.4), 1, RADIUS, 0),
+		"disabled": _box(Color(button.darkened(0.35), 0.8), Color(accent, 0.12), 1, RADIUS, 0),
+	}
+	for state: String in states:
+		var sb: StyleBoxFlat = states[state]
+		sb.content_margin_left = content.x
+		sb.content_margin_top = content.y
+		sb.content_margin_right = content.z
+		sb.content_margin_bottom = content.w
+		if state != "disabled":
+			# A lighter top edge reads as a slight bevel.
+			sb.border_width_top = 1
+			sb.shadow_color = Color(0, 0, 0, 0.3)
+			sb.shadow_size = 3
+			sb.shadow_offset = Vector2(0, 2)
+		t.set_stylebox(state, type, sb)
+	t.set_stylebox("focus", type, StyleBoxEmpty.new())
+
+
+static func _box(bg: Color, border: Color, border_width: int, radius: int, content: float) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(border_width)
+	sb.set_corner_radius_all(radius)
+	sb.set_content_margin_all(content)
+	sb.anti_aliasing = true
+	return sb
+
+
+static func _tag(name: String) -> int:
+	return TextServerManager.get_primary_interface().name_to_tag(name)

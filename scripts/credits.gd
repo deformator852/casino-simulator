@@ -23,10 +23,15 @@ const POLY_PIZZA := [
 	["Record player", "Poly by Google", "https://poly.pizza/m/4-d0cvpHjpS"],
 ]
 
+## Kevin MacLeod's tracks (CC BY 4.0), each credited as the license asks.
+const MUSIC := ["Lobby Time", "Bossa Antigua", "Local Forecast - Elevator", "Smooth Lovin", "Ether Vox", "Hep Cats",
+	"Bass Walker", "George Street Shuffle", "Cool Vibes", "Hot Swing", "Jazz Brunch"]
+
 ## [name, file with its copyright line and the OFL text]
 const FONTS := [
 	["Rubik", "res://assets/ui/fonts/OFL-Rubik.txt"],
 	["Russo One", "res://assets/ui/fonts/OFL-RussoOne.txt"],
+	["Playfair Display", "res://assets/ui/fonts/OFL-PlayfairDisplay.txt"],
 ]
 
 static var _engine_part := ""  # built once: it is long and never changes
@@ -39,7 +44,11 @@ static func bbcode() -> String:
 	t.append(_header(_tr("CREDITS_MODELS")))
 	t.append(_entry("Casino Free", "ithappy studios", "https://ithappystudios.com/free/casino-free/",
 		_tr("CREDITS_ITHAPPY"), "https://ithappystudios.com/free-asset-usage-policy/"))
+	t.append(_entry("Creative Characters Free", "ithappy studios", "https://ithappystudios.com/free/creative-characters-free/",
+		_tr("CREDITS_ITHAPPY"), "https://ithappystudios.com/free-asset-usage-policy/"))
 	t.append(_entry("KayKit : City Builder Bits", "Kay Lousberg", "https://kaylousberg.itch.io/city-builder-bits",
+		"CC0 1.0", "https://creativecommons.org/publicdomain/zero/1.0/"))
+	t.append(_entry("Car Kit", "Kenney", "https://kenney.nl/assets/car-kit",
 		"CC0 1.0", "https://creativecommons.org/publicdomain/zero/1.0/"))
 	t.append(_entry("Free Low Poly Vehicles Pack", "Raphael Gonçalves (rgsdev)",
 		"https://opengameart.org/content/free-low-poly-vehicles-pack",
@@ -48,6 +57,20 @@ static func bbcode() -> String:
 	for m: Array in POLY_PIZZA:
 		t.append("  • \"%s\" — %s · %s" % [m[0], m[1], _link(m[2], m[2])])
 	t.append(_hint(_tr("CREDITS_CHANGED")))
+
+	t.append(_header(_tr("CREDITS_AUDIO")))
+	t.append(_entry("Casino Audio", "Kenney", "https://kenney.nl/assets/casino-audio",
+		"CC0 1.0", "https://creativecommons.org/publicdomain/zero/1.0/"))
+	t.append(_entry("UI Audio", "Kenney", "https://kenney.nl/assets/ui-audio",
+		"CC0 1.0", "https://creativecommons.org/publicdomain/zero/1.0/"))
+	t.append(_entry("Casino and slot machine sound effects", "Mixkit", "https://mixkit.co/free-sound-effects/casino/",
+		"Mixkit Sound Effects Free License", "https://mixkit.co/license/#sfxFree"))
+	for m: String in MUSIC:
+		t.append("\"%s\" Kevin MacLeod (%s)\n%s" % [m, _link("incompetech.com", "https://incompetech.com"),
+			_hint(_tr("CREDITS_LICENSE") % _link("Creative Commons: By Attribution 4.0", "https://creativecommons.org/licenses/by/4.0/"))])
+	t.append(_entry("Chiptune Adventures", "Juhani Junkala", "https://opengameart.org/content/4-chiptunes-adventure",
+		"CC0 1.0", "https://creativecommons.org/publicdomain/zero/1.0/"))
+	t.append(_hint(_tr("CREDITS_MUSIC_CHANGED")))
 
 	t.append(_header(_tr("CREDITS_UI")))
 	t.append(_entry("UI Casual Free #5", "Wenrexa", "https://wenrexa.itch.io/free-ui5",

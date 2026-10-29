@@ -58,7 +58,7 @@ MSG_EXPANDED,The casino now has %d m². Rent: %s per day,Тепер площа �
 CAT_SERVICE,Service,Сервіс,Сервис
 HUD_DAY,Week %d · %s   %s,Тиждень %d · %s   %s,Неделя %d · %s   %s
 HUD_GUESTS,Guests: %d / %d,Гості: %d / %d,Гости: %d / %d
-HUD_REP,Reputation: %d   Appeal: %d,Репутація: %d   Привабливість: %d,Репутация: %d   Привлекательность: %d
+HUD_REP,Reputation: %d,Репутація: %d,Репутация: %d
 HUD_TODAY,Today: %s,Сьогодні: %s,Сегодня: %s
 HUD_SELL_FOR,Sell for %s,Продати за %s,Продать за %s
 HUD_PAUSE_TIP,Pause (Space),Пауза (Пробіл),Пауза (Пробел)
@@ -464,3 +464,83 @@ PLACE_WALL,goes against an outer wall,ставиться до зовнішньо
 PLACE_HALL,"sportsbook items only in the sportsbook, casino games only in casino halls","речі спортбуку — лише в спортбуці, ігри казино — лише в залах казино","вещи спортбука — только в спортбуке, игры казино — только в залах казино"
 PLACE_PATH,would cut off a seat or the door,перекриє шлях до місця чи дверей,перекроет путь к месту или двери
 PLACE_MONEY,not enough money,не вистачає грошей,не хватает денег
+UPGRADE_1,Bronze,Бронза,Бронза
+UPGRADE_2,Silver,Срібло,Серебро
+UPGRADE_3,Gold,Золото,Золото
+INFO_LEVEL_0,Not upgraded,Не прокачано,Не прокачан
+INFO_LEVEL,"Upgrade: %s, bets +%d%%","Прокачка: %s, ставки +%d%%","Прокачка: %s, ставки +%d%%"
+HUD_UPGRADE,Upgrade to %s: %s,Прокачати до рівня «%s»: %s,Прокачать до уровня «%s»: %s
+HUD_UPGRADE_MAX,Fully upgraded,Прокачано повністю,Прокачан полностью
+FLOAT_UPGRADED,%s!,%s!,%s!
+LICENSE_UPGRADE,%s upgrades for games,прокачка ігор до рівня «%s»,прокачка игр до уровня «%s»
+LICENSE_TOP_TITLE,"the title ""Casino of the Year""",звання «Казино року»,звание «Казино года»
+GOAL_STARS,"Casino rating, stars","Оцінка казино, зірки","Оценка казино, звёзды"
+GOAL_TASKS,Weekly tasks done,Виконано завдань тижня,Выполнено заданий недели
+HISTORY_TITLE,Casino of the Year,Казино року,Казино года
+HISTORY_TITLE_VALUE,since week %d,з тижня %d,с недели %d
+TASKS_TITLE,Tasks of the week,Завдання тижня,Задания недели
+TASK_DONE,Done,Виконано,Выполнено
+TASK_REWARD,Reward: %s and reputation,Нагорода: %s і репутація,Награда: %s и репутация
+TASK_GUESTS,Host %s guests,Прийняти %s гостей,Принять %s гостей
+TASK_PROFIT,Make %s profit,Заробити %s прибутку,Заработать %s прибыли
+TASK_HIGH_ROLLERS,Host %s high rollers,Прийняти хайролерів: %s,Принять хайроллеров: %s
+TASK_CAUGHT,Catch %s cheaters,Спіймати шахраїв: %s,Поймать шулеров: %s
+TASK_BAR,Sell %s at the bar,Продати в барі на %s,Продать в баре на %s
+TASK_SPORTS,Take %s sports bets,Прийняти ставок на спорт: %s,Принять ставок на спорт: %s
+TASK_TOURNAMENT,Hold %s poker tournament,Провести покерних турнірів: %s,Провести покерных турниров: %s
+EVT_TASK_DONE_TITLE,Task done!,Завдання виконано!,Задание выполнено!
+EVT_TASK_REWARD,"+%s, reputation +%d","+%s, репутація +%d","+%s, репутация +%d"
+REPORT_ADS,Advertising,Реклама,Реклама
+REPORT_REWARDS,Task rewards,Нагороди за завдання,Награды за задания
+REPORT_ADS_TITLE,Advertising,Реклама,Реклама
+REPORT_ADS_HINT,Paid at the start of every week until you change it. Brings more guests.,"Оплачується на початку кожного тижня, доки не зміните. Приводить більше гостей.","Оплачивается в начале каждой недели, пока не смените. Приводит больше гостей."
+REPORT_ADS_WEEK,/wk,/тиж,/нед
+AD_NONE,No ads,Без реклами,Без рекламы
+AD_FLYERS,Flyers,Листівки,Листовки
+AD_RADIO,Radio,Радіо,Радио
+AD_TV,TV,Телебачення,Телевидение
+AD_TIP,Appeal +%d; bigger campaigns also bring high rollers,Привабливість +%d; великі кампанії приводять і хайролерів,Привлекательность +%d; большие кампании приводят и хайроллеров
+EVT_ADS_TITLE,Advertising,Реклама,Реклама
+EVT_ADS,%s this week: %s,%s цього тижня: %s,%s на этой неделе: %s
+EVT_ADS_STOPPED_TITLE,Advertising stopped,Рекламу зупинено,Реклама остановлена
+EVT_ADS_STOPPED,Not enough money for %s (%s),Не вистачає грошей на «%s» (%s),Не хватает денег на «%s» (%s)
+EVT_LICENSE_OPENS,Now open to you:,Тепер вам доступно:,Теперь вам доступно:
+BANNER_CLICK,Click to continue,"Клацніть, щоб продовжити","Нажмите, чтобы продолжить"
+HUD_APPEAL_TOP,Appeal: %d,Привабливість: %d,Привлекательность: %d
+APPEAL_TIP,"Appeal decides how often guests come in. It grows with games and decor (upgraded games count more), reputation, stars, advertising and a match on at the sportsbook.","Привабливість визначає, як часто приходять гості. Її піднімають ігри й декор (прокачані ігри — більше), репутація, зірки, реклама та матч у букмекерській.","Привлекательность определяет, как часто приходят гости. Её поднимают игры и декор (прокачанные игры — сильнее), репутация, звёзды, реклама и матч в букмекерской."
+SETTINGS_VOLUME_MASTER,Volume,Гучність,Громкость
+SETTINGS_VOLUME_MUSIC,Music,Музика,Музыка
+SETTINGS_VOLUME_SFX,Sound effects,Звукові ефекти,Звуковые эффекты
+CREDITS_AUDIO,Sound and music,Звук і музика,Звук и музыка
+CREDITS_MUSIC_CHANGED,Changes: the music was re-encoded to a smaller file size.,Зміни: музику перекодовано в менший розмір файлу.,Изменения: музыка перекодирована в меньший размер файла.
+RADIO_LOUNGE,Lounge,Лаунж,Лаунж
+RADIO_SWING,Swing,Свінг,Свинг
+RADIO_RETRO,Retro,Ретро,Ретро
+RADIO_OFF,Radio off,Радіо вимк.,Радио выкл.
+RADIO_TIP,"Radio: %s
+Now playing: %s","Радіо: %s
+Зараз грає: %s","Радио: %s
+Сейчас играет: %s"
+RADIO_TIP_OFF,The radio is off,Радіо вимкнено,Радио выключено
+RADIO_TIP_SWITCH,Click to switch the station,"Натисніть, щоб перемкнути станцію","Нажмите, чтобы переключить станцию"
+EVT_RADIO_TITLE,Radio: %s,Радіо: %s,Радио: %s
+TITLE_YEAR,Casino of the Year,Казино року,Казино года
+TITLE_RESORT,World-class resort,Курорт світового класу,Курорт мирового класса
+LICENSE_RESORT_TITLE,"the status ""World-class resort""",статус «Курорт світового класу»,статус «Курорт мирового класса»
+LICENSE_SECOND_CASINO,a second casino,друге казино,второе казино
+HISTORY_RESORT,World-class resort,Курорт світового класу,Курорт мирового класса
+GOAL_CLEAN,Days in a row without fines,Днів поспіль без штрафів,Дней подряд без штрафов
+LICENSE_MAX_TITLE,License %d: %s,Ліцензія %d: %s,Лицензия %d: %s
+MENU_CASINOS,My casinos,Мої казино,Мои казино
+CASINOS_HINT,Money and time are shared. A casino you are not in runs by itself and brings 75% of its average weekly profit (last 4 weeks) every week.,"Гроші й час спільні. Казино, де вас немає, працює саме й щотижня приносить 75% свого середнього тижневого прибутку (за останні 4 тижні).","Деньги и время общие. Казино, где вас нет, работает само и каждую неделю приносит 75% своей средней недельной прибыли (за последние 4 недели)."
+CASINO_N,Casino %d,Казино %d,Казино %d
+CASINO_HERE,You are here,Ви тут,Вы здесь
+CASINO_INCOME,Runs by itself: %s a week,Працює саме: %s на тиждень,Работает само: %s в неделю
+CASINO_EMPTY,Not built yet,Ще не збудовано,Ещё не построено
+CASINO_GO,Go there,Перейти,Перейти
+CASINO_OPEN,Open a second casino — %s,Відкрити друге казино — %s,Открыть второе казино — %s
+CASINO_OPEN_LOCKED,Second casino: needs license %d,Друге казино: потрібна ліцензія %d,Второе казино: нужна лицензия %d
+EVT_CASINO_OPENED_TITLE,Casino %d is yours!,Казино %d ваше!,Казино %d ваше!
+EVT_CASINO_OPENED,"A new plot, the same bank. Your first casino runs by itself meanwhile.","Нова ділянка, той самий рахунок. Перше казино тим часом працює саме.","Новый участок, тот же счёт. Первое казино тем временем работает само."
+REPORT_PASSIVE,Your other casinos,Інші ваші казино,Другие ваши казино
+EVT_SECOND_CASINO_HINT,Open it and switch between casinos in the panel at the bottom right,Відкрити його й перемикатися між казино — у панелі праворуч унизу,Открыть его и переключаться между казино — в панели справа внизу

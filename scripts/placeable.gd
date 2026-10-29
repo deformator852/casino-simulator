@@ -31,6 +31,9 @@ var _t := 0.0
 ## Dealer at a table that needs one: 0 none (the table is closed), 1 novice, 2 pro.
 var dealer := 0
 var _dealer_node: Node3D
+## Upgrade level of a game (see Upgrades), shown by Props.upgrade_mark.
+var level := 0
+var _level_mark: Node3D
 var _npcs: Array[Node3D] = []  # characters standing in the model (a guard at his post)
 
 ## Payout rate a cheater gets at card and table games.
@@ -150,6 +153,33 @@ func set_dealer(level: int) -> void:
 	_dealer_node.rotation.y = def.dealer.get("yaw", 0.0)
 	add_child(_dealer_node)
 	CharUtil.play(CharUtil.get_player(_dealer_node), "_TalkGestureActive", 0.0, true, true)
+
+
+## Sets the upgrade level and its mark (a frame on the floor, stars above).
+func set_level(l: int) -> void:
+	level = l if Upgrades.upgradable(def) else 0
+	if _level_mark:
+		_level_mark.free()
+		_level_mark = null
+	if level > 0:
+		_level_mark = Props.upgrade_mark(level, def.size, _top())
+		# The frame lies square to the footprint, which turns with the object.
+		add_child(_level_mark)
+
+
+## Height of the model's top above the floor, in the object's own space.
+func _top() -> float:
+	var top := 1.0
+	for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		if _level_mark and _level_mark.is_ancestor_of(mi):
+			continue
+		var t := Transform3D.IDENTITY
+		var n: Node = mi
+		while n != self:
+			t = (n as Node3D).transform * t
+			n = n.get_parent()
+		top = maxf(top, (t * mi.get_aabb()).end.y)
+	return top
 
 
 ## A guard leaves his post (and comes back) to walk a guest out.

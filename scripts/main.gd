@@ -92,15 +92,19 @@ var money := START_MONEY
 var license_level := 1
 ## Profit of the last completed days (up to 6; with today they make the 7-day goal).
 var _day_profits: Array[int] = []
+var _clean_days := 0  # days in a row the inspector fined nothing (a goal of the last license)
 var tournament := Tournament.new()
 var security := Security.new()
+var challenges := Challenges.new()  # this week's tasks
+var empire := Empire.new()  # the player's casinos: this one and those left to run alone
+var marketing := ""  # the running ad campaign (Marketing.CAMPAIGNS key), paid at the start of each week
 var guest_flow := GuestFlow.new()  # how often and which guests come  # the odds of catching cheaters, when to ask about winners  # the weekly poker tournament (see the tournament section)
 ## One entry per finished week: {week, net, reputation, guests}.
 var history: Array[Dictionary] = []
 ## Personal records: best week, biggest single win of a guest, most guests in a week,
 ## highest reputation at a week's end.
 var records := {"best_week": 0, "best_week_n": 0, "win": 0, "win_item": "", "win_week": 0,
-	"guests": 0, "guests_week": 0, "reputation": 0.0}
+	"guests": 0, "guests_week": 0, "reputation": 0.0, "title_week": 0, "resort_week": 0}
 ## Street door columns, in the first hall; they move with it when halls shift.
 var door_x: Array[int] = [W / 2 - 1, W / 2]
 var reputation := 50.0
@@ -157,6 +161,7 @@ var _keep_clear: Dictionary:  # floor nothing may stand on: doorways, the entran
 		return plan.keep_clear
 var _cam: CameraRig
 var _hud: Hud
+var audio: GameAudio
 var _walls: Array[Dictionary] = []
 var _grid_overlay: Node3D
 var _grid_mat: ShaderMaterial
@@ -209,6 +214,7 @@ var _press_pos := Vector2.ZERO
 var _press_point := Vector3.ZERO  # point of the object under the cursor at the press
 var _drag_button := MOUSE_BUTTON_NONE  # button held while dragging an object
 var _speed_before_menu := 1.0
+var _speed_before_modal := 1.0
 var _speed_before_pause := 1.0
 var _speed_before_report := 1.0
 ## Between weeks: the game is paused until the player starts the next week.
@@ -255,6 +261,12 @@ func _ready() -> void:
 
 	_hud = Hud.new()
 	add_child(_hud)
+	audio = GameAudio.new()
+	_hud.radio_next.connect(audio.next_station)
+	audio.track_started.connect(func(station: String, title: String) -> void:
+		_hud.set_radio(GameAudio.STATIONS[station].name, title))
+	add_child(audio)
+	_hud.volume_changed.connect(GameAudio.set_volume)
 	_hud.build_requested.connect(_on_build_requested)
 	_hud.speed_requested.connect(_set_speed)
 	_hud.sell_selected_requested.connect(func() -> void:
@@ -268,6 +280,7 @@ func _ready() -> void:
 		elif _selected:
 			start_move(_selected))
 	_hud.menu_toggled.connect(_on_menu_toggled)
+	_hud.modal_toggled.connect(_on_modal_toggled)
 	_hud.next_day_requested.connect(_start_next_day)
 	_hud.hall_theme_chosen.connect(func(theme: String) -> void: apply_upgrade("theme:%d:%s" % [_selected_hall, theme]))
 	_hud.hall_expand_pressed.connect(func() -> void: _start_expand_mode("expand"))
@@ -281,7 +294,12 @@ func _ready() -> void:
 	_hud.rtp_change_requested.connect(func(delta: float) -> void: change_rtp(_selected, delta))
 	_hud.tournament_requested.connect(book_tournament)
 	_hud.decision_made.connect(_on_counter_decision)
+	_hud.casino_switch_requested.connect(switch_casino)
+	_hud.casino_open_requested.connect(open_casino)
 	_hud.dealer_requested.connect(func(level: int) -> void: hire_dealer(_selected, level))
+	_hud.upgrade_requested.connect(func() -> void: upgrade_object(_selected))
+	_hud.ad_chosen.connect(func(id: String) -> void: marketing = id)
+	challenges.completed.connect(_on_task_done)
 	_hud.save_requested.connect(func(slot: int) -> void:
 		SaveGame.active_slot = slot
 		save_game(true))
@@ -305,10 +323,13 @@ func _ready() -> void:
 			start = -SaveGame.first_free_slot()
 	SaveGame.active_slot = absi(start)
 	var saved := SaveGame.read(start) if start > 0 else {}
-	if saved.is_empty():
+	if saved.get("new_casino", false):
+		_start_new_casino(saved)
+	elif saved.is_empty():
 		_place_starter()
 		_hud.notify("welcome", Hud.GOLD, "hall", tr("EVT_WELCOME_TITLE"), tr("EVT_WELCOME"), tr("MSG_HELP_WHERE"), 6.0)
 		_plan_inspections(1)
+		_plan_tasks({})
 		# The slot holds this game from the start.
 		save_game(false)
 	else:
@@ -626,6 +647,7 @@ func apply_upgrade(id: String) -> bool:
 	while _theme_active.size() < halls.size():
 		_theme_active.append(false)
 	money -= price
+	audio.play("buy")
 	_build_halls()
 	for v in _walkers():
 		v.repath()
@@ -1092,8 +1114,11 @@ func hall_bonus_of(obj: Placeable) -> String:
 	return hall_bonus(hall_of(obj))
 
 
-func bet_multiplier(obj: Placeable) -> int:
-	return 2 if obj != null and hall_bonus_of(obj) == "vip" else 1
+## Bets at `obj` are this many times the guest's own: a VIP hall doubles them, upgrades raise them.
+func bet_multiplier(obj: Placeable) -> float:
+	if obj == null:
+		return 1.0
+	return (2.0 if hall_bonus_of(obj) == "vip" else 1.0) * Upgrades.bet(obj.level)
 
 
 ## Announces halls whose theme bonus just started or stopped working.
@@ -1277,6 +1302,7 @@ func place_object(item_id: String, a: Vector2i, r: int, pay := true, removable :
 	if pay:
 		money -= d.price
 		float_text(obj.position + Vector3.UP * 2.0, "-" + Hud.money_str(d.price), Hud.RED)
+		audio.play("buy")
 	for v in visitors:
 		v.repath()
 	_check_themes()
@@ -1287,8 +1313,9 @@ func sell_object(obj: Placeable) -> void:
 	if not obj.removable:
 		_hud.notify("cant_sell", Hud.RED, "item:" + obj.id, tr("EVT_CANT_SELL_TITLE"), tr(obj.def.name), "", 2.5)
 		return
-	var refund: int = obj.def.price / 2
+	var refund := sell_price(obj)
 	money += refund
+	audio.play("buy")
 	float_text(obj.position + Vector3.UP * 2.0, "+" + Hud.money_str(refund), Hud.GREEN)
 	_detach(obj)
 
@@ -1403,6 +1430,7 @@ func _restore(m: Dictionary, a: Vector2i, r: int) -> Placeable:
 	obj.rounds = m.rounds
 	obj.rtp = m.rtp
 	obj.set_dealer(m.dealer)
+	obj.set_level(m.level)
 	return obj
 
 
@@ -1410,13 +1438,13 @@ func _restore(m: Dictionary, a: Vector2i, r: int) -> Placeable:
 ## same record moves it (_restore()) and, through _save_record(), saves it.
 func _picked(obj: Placeable) -> Dictionary:
 	return {"id": obj.id, "anchor": obj.anchor, "rot": obj.rot, "removable": obj.removable,
-		"profit": obj.profit, "rounds": obj.rounds, "rtp": obj.rtp, "dealer": obj.dealer}
+		"profit": obj.profit, "rounds": obj.rounds, "rtp": obj.rtp, "dealer": obj.dealer, "level": obj.level}
 
 
 ## A picked record as the save stores it (JSON: no Vector2i).
 static func _save_record(m: Dictionary) -> Dictionary:
 	return {"id": m.id, "x": m.anchor.x, "y": m.anchor.y, "rot": m.rot, "removable": m.removable,
-		"rtp": m.rtp, "profit": m.profit, "rounds": m.rounds, "dealer": m.dealer}
+		"rtp": m.rtp, "profit": m.profit, "rounds": m.rounds, "dealer": m.dealer, "level": m.level}
 
 
 ## Back from the save; keys missing in older saves get their defaults.
@@ -1424,7 +1452,8 @@ static func _from_record(o: Dictionary) -> Dictionary:
 	var rtp: float = Catalog.ITEMS[o.id].get("game", {}).get("rtp", 1.0)
 	return {"id": String(o.id), "anchor": Vector2i(int(o.x), int(o.y)), "rot": int(o.rot),
 		"removable": bool(o.get("removable", true)), "profit": int(o.get("profit", 0)), "rounds": int(o.get("rounds", 0)),
-		"rtp": float(o.get("rtp", rtp)), "dealer": int(o.get("dealer", 1))}
+		"rtp": float(o.get("rtp", rtp)), "dealer": int(o.get("dealer", 1)),
+		"level": clampi(int(o.get("level", 0)), 0, Upgrades.MAX)}
 
 
 # --- several objects at once ---------------------------------------------------
@@ -1657,6 +1686,7 @@ func _start_next_day() -> void:
 	_day_break = false
 	Engine.time_scale = _speed_before_report
 	_hud.set_speed(Engine.time_scale)
+	_run_ads()
 	_begin_day()
 
 
@@ -1698,6 +1728,17 @@ func _on_menu_toggled(open: bool) -> void:
 		Engine.time_scale = 0.0
 	else:
 		Engine.time_scale = _speed_before_menu
+
+
+## A banner that waits for a click (a new license) pauses the game while it is open.
+func _on_modal_toggled(open: bool) -> void:
+	_cam.input_enabled = not open
+	if open:
+		_cancel_modes()
+		_speed_before_modal = Engine.time_scale
+		Engine.time_scale = 0.0
+	else:
+		Engine.time_scale = _speed_before_modal
 
 
 # --- input -------------------------------------------------------------------
@@ -1790,8 +1831,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Ctrl shortcuts. In debug builds Ctrl+M then K (within a second) adds CHEAT_MONEY.
+## Dev cheats (debug builds only): Ctrl+M then K gives money, Ctrl+M then D the next license.
 func _on_ctrl_key(e: InputEventKey) -> void:
-	if not OS.is_debug_build():
+	if not Settings.dev_mode():
 		return
 	match e.physical_keycode:
 		KEY_M:
@@ -1802,6 +1844,12 @@ func _on_ctrl_key(e: InputEventKey) -> void:
 				money += CHEAT_MONEY
 				_hud.notify("cheat", Hud.GOLD, "coin", tr("EVT_CHEAT_TITLE"), "+" + Hud.money_str(CHEAT_MONEY))
 				_refresh_stats()
+		KEY_D:
+			if Time.get_ticks_msec() - _cheat_m_ms < 1000:
+				_cheat_m_ms = -100000
+				if license_level < License.MAX_LEVEL:
+					_raise_license()
+					_refresh_stats()
 
 
 ## Pressing LMB on an object and moving the mouse drags it (see the motion handler);
@@ -1999,6 +2047,7 @@ func _process(delta: float) -> void:
 	if _ui_timer <= 0.0 or Engine.time_scale == 0.0:
 		_ui_timer = 0.2
 		_check_license()
+		challenges.update(_task_stats())
 		_refresh_stats()
 		if _selected or not _moving.is_empty() or not _group.is_empty():
 			_refresh_info()
@@ -2016,7 +2065,7 @@ func _end_day() -> void:
 	for s in staff_rooms:
 		upkeep += int(StaffRooms.ROOMS[s].upkeep)
 	for o in objects:
-		upkeep += int(o.def.upkeep) + DEALER_WAGE[o.dealer]
+		upkeep += object_upkeep(o)
 	money -= upkeep
 	today.expenses += upkeep
 	for k: String in today:
@@ -2025,6 +2074,7 @@ func _end_day() -> void:
 	_day_profits.append(net)
 	if _day_profits.size() > WEEK_DAYS - 1:
 		_day_profits.pop_front()
+	_clean_days = _clean_days + 1 if today.fines == 0 else 0
 	_review_stars()
 	var guests: int = today.guests
 	var weekday := (day - 1) % WEEK_DAYS + 1
@@ -2046,6 +2096,15 @@ func _end_day() -> void:
 	var report := week.duplicate()
 	report.week = (day - 1) / WEEK_DAYS
 	report.stars = stars
+	report.net = _net(week)
+	report.tasks = challenges.rows(_task_stats())
+	report.ad_choice = {"current": marketing, "options": Marketing.options(license_level)}
+	# The other casinos' week, earned while nobody ran them.
+	report.passive = empire.weekly_income()
+	money += report.passive
+	var last := week.duplicate()
+	last.net = report.net
+	_plan_tasks(last)
 	_add_history(report.week, _net(week), week.guests)
 	report.rep_delta = reputation - _rep_at_week_start
 	week_events = DayEvents.plan_week(report.week + 1)
@@ -2060,13 +2119,14 @@ func _end_day() -> void:
 
 static func _empty_stats() -> Dictionary:
 	return {"counter_loss": 0, "bets": 0, "payouts": 0, "fees": 0, "bar": 0, "mood_sum": 0, "mood_n": 0, "lost": 0, "guests": 0, "expenses": 0,
-		"fines": 0, "confiscated": 0, "caught": 0, "cheat_loss": 0, "rig_noticed": 0}
+		"fines": 0, "confiscated": 0, "caught": 0, "cheat_loss": 0, "rig_noticed": 0,
+		"high_rollers": 0, "sports_bets": 0, "tournaments": 0, "rewards": 0, "ads": 0}
 
 
 ## Casino profit from the given stats; expenses are rent, upkeep (added at the
-## end of the day) and shows.
+## end of the day) and advertising. Task rewards are not profit (see "rewards").
 static func _net(s: Dictionary) -> int:
-	return s.bets - s.payouts + s.fees + s.bar + s.confiscated - s.fines - s.expenses
+	return s.bets - s.payouts + s.fees + s.bar + s.confiscated - s.fines - s.expenses - s.ads
 
 
 func _update_spawning(delta: float) -> void:
@@ -2077,10 +2137,10 @@ func _update_spawning(delta: float) -> void:
 		_tour_group()
 	if _celebrity_at >= 0.0 and hour() >= _celebrity_at:
 		_celebrity_at = -1.0
-		var star := _spawn_visitor("celebrity")
-		_hud.notify("celebrity", Color(1.0, 0.55, 0.9), "guest:75:happy", tr("EVT_CELEBRITY_TITLE"), tr("EVT_CELEBRITY"),
-			tr("EVT_CELEBRITY_HINT"), 6.0)
-		star.add_mood(10.0)
+		_arrive("celebrity", func(star: Visitor) -> void:
+			_hud.notify("celebrity", Color(1.0, 0.55, 0.9), "guest:75:happy", tr("EVT_CELEBRITY_TITLE"), tr("EVT_CELEBRITY"),
+				tr("EVT_CELEBRITY_HINT"), 6.0)
+			star.add_mood(10.0))
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0:
 		return
@@ -2089,7 +2149,21 @@ func _update_spawning(delta: float) -> void:
 		flow *= CELEBRITY_FLOW
 	_spawn_timer = GuestFlow.interval(hour(), attraction(), flow, visitors.size(), seat_count())
 	if GuestFlow.room_for_one_more(visitors.size(), capacity()):
-		_spawn_visitor()
+		_arrive(_roll_guest_kind())
+
+
+## A guest of `kind` comes: VIPs (VIP_CAR_KINDS) by car to the door when the curb is
+## free, everyone else on foot. `then(guest)` runs once he is there.
+func _arrive(kind: String, then := Callable()) -> void:
+	var door := (door_x[0] + door_x[-1] + 1) * 0.5
+	var by_car := kind in VIP_CAR_KINDS and _city.vip_car(door, func(at: Vector3) -> void:
+		var v := _spawn_visitor(kind, at)
+		if then.is_valid():
+			then.call(v))
+	if not by_car:
+		var v := _spawn_visitor(kind)
+		if then.is_valid():
+			then.call(v)
 
 
 ## A guest walks in along the sidewalk, or from `from` (e.g. off the tour bus).
@@ -2103,6 +2177,7 @@ func _spawn_visitor(kind := "", from: Variant = null) -> Visitor:
 		return v
 	visitors.append(v)
 	if v.kind == "high_roller":
+		today.high_rollers += 1
 		_hud.notify("high_roller", Hud.GOLD, "guest:75:happy", tr("EVT_HIGH_ROLLER_TITLE"), tr("EVT_HIGH_ROLLER") % Hud.money_str(v.wallet),
 			tr("EVT_HIGH_ROLLER_HINT"))
 	return v
@@ -2115,7 +2190,8 @@ func _roll_guest_kind() -> String:
 		if hall_bonus(i) == "vip":
 			vip_halls += 1
 	var event := day_event()
-	var weights := GuestFlow.kind_weights(reputation, vip_halls, float(Rating.HIGH_ROLLERS[stars - 1]), day,
+	var rollers := float(Rating.HIGH_ROLLERS[stars - 1]) + Marketing.rollers(marketing)
+	var weights := GuestFlow.kind_weights(reputation, vip_halls, rollers, day,
 		func(kind: String) -> float: return DayEvents.kind_multiplier(event, kind))
 	return guest_flow.pick_kind(weights)
 
@@ -2261,7 +2337,8 @@ func _show_quads(list: Array) -> void:
 func attraction() -> int:
 	var items := 0
 	for o in objects:
-		items += int(o.def.attract)
+		items += Upgrades.attract(o.def, o.level)
+	items += Marketing.attract(marketing)
 	return GuestFlow.attraction(reputation, int(Rating.ATTRACTION[stars - 1]), items, live_match() != null,
 		open_match() != null, SPORTS_LIVE_ATTRACT)
 
@@ -2331,7 +2408,7 @@ func pick_seat(v: Visitor, kind: String, avoid: Placeable) -> Dictionary:
 					nearest_len = length
 				continue
 			if o.seats[i].occupant == null:
-				var w := (1.0 + float(o.def.attract)) * pref
+				var w := (1.0 + float(Upgrades.attract(o.def, o.level))) * pref
 				if o == avoid:
 					w *= 0.15
 				cands.append([o, i, w])
@@ -2392,12 +2469,20 @@ func on_round(obj: Placeable, bet: int, payout: int, v: Visitor) -> void:
 		records.win_week = current_week()
 		_hud.set_history(history, records)
 	var pos := obj.position + Vector3.UP * 2.4
-	var delay: float = obj.def.game.get("reveal", 1.4 if obj.def.game.type == "slot" else 0.2)
+	var game_type: String = obj.def.game.type
+	audio.play(_round_sound(obj), obj.position)
+	var delay: float = obj.def.game.get("reveal", 1.4 if game_type == "slot" else 0.2)
 	# The game may be sold before the result shows, so keep what the card needs.
 	var item_id := obj.id
 	var item_name: String = obj.def.name
 	get_tree().create_timer(delay).timeout.connect(func() -> void:
 		# The guest's winnings over the bet, as the casino loses them.
+		if payout >= bet * JACKPOT_MULT:
+			audio.play("jackpot")
+		elif payout >= bet * Placeable.BIG_WIN:
+			audio.play("win_big", pos)
+		elif payout > 0:
+			audio.play("win_small" if game_type == "slot" else "chips", pos)
 		if payout > 0:
 			var big := payout >= bet * Placeable.BIG_WIN
 			float_text(pos, tr("FLOAT_WIN") % Hud.money_str(payout - bet), Hud.RED if big else Color(1, 0.7, 0.5), 56 if big else 40)
@@ -2409,9 +2494,26 @@ func on_round(obj: Placeable, bet: int, payout: int, v: Visitor) -> void:
 	)
 
 
+## What a round at `obj` sounds like: reels, cards, the roulette ball, dice or chips.
+func _round_sound(obj: Placeable) -> String:
+	var g: Dictionary = obj.def.game
+	match g.type:
+		"slot":
+			return "slot_spin"
+		"cards":
+			return "cards"
+	match g.get("fx", ""):
+		"roulette":
+			return "roulette"
+		"dice":
+			return "dice"
+	return "chips"
+
+
 func on_atm(obj: Placeable, cash: int) -> void:
 	money += 10
 	today.fees += 10
+	audio.play("coins", obj.position)
 	float_text(obj.position + Vector3.UP * 2.0, tr("FLOAT_FEE"), Hud.GREEN, 32)
 	float_text(obj.position + Vector3.UP * 2.4, tr("FLOAT_WITHDRAW") % Hud.money_str(cash), Hud.TEXT, 28)
 
@@ -2533,7 +2635,7 @@ func visitor_turned_away(v: Visitor) -> void:
 	var before := reputation
 	_count_mood(LOST_GUEST_MOOD, true)
 	float_text(v.global_position + Vector3.UP * 2.1, tr("FLOAT_NO_SEATS"), Color(1, 0.4, 0.4))
-	_hud.notify_guest_lost(v.model_id, maxf(before - reputation, 0.0))
+	_hud.notify_guest_lost(v.portrait(), maxf(before - reputation, 0.0))
 
 
 func visitor_left(v: Visitor) -> void:
@@ -2627,6 +2729,8 @@ func _refresh_stats() -> void:
 		"goals": license_goals(),
 		"stars": stars,
 		"stars_tip": _stars_tip(),
+		"tasks": challenges.rows(_task_stats()),
+		"casinos": _casinos_data(),
 	})
 
 
@@ -2649,14 +2753,20 @@ func _refresh_info() -> void:
 		lines.append(tr("INFO_ROUNDS") % (_moving.rounds if carrying else _selected.rounds))
 	if not carrying and _selected.seats.size() > 0:
 		lines.append(tr("INFO_SEATS") % [_selected.occupied_seats(), _selected.seats.size()])
-	lines.append(tr("HUD_APPEAL") % d.attract)
-	lines.append(tr("HUD_UPKEEP") % d.upkeep)
+	var level: int = _moving.level if carrying else _selected.level
+	if Upgrades.upgradable(d):
+		lines.append(tr("INFO_LEVEL") % [tr("UPGRADE_%d" % level), roundi((Upgrades.bet(level) - 1.0) * 100)] \
+			if level > 0 else tr("INFO_LEVEL_0"))
+	lines.append(tr("HUD_APPEAL") % Upgrades.attract(d, level))
+	lines.append(tr("HUD_UPKEEP") % Upgrades.upkeep(d, level))
+	_hud.set_info_upgrade(_upgrade_button_text(d, level) if not carrying and Upgrades.upgradable(d) else "",
+		not carrying and Upgrades.upgrade_problem(d, level, license_level, money) == "")
 	if d.has("dealer"):
-		var level: int = _moving.dealer if carrying else _selected.dealer
-		var dealer_line := tr("INFO_DEALER_" + ["NONE", "NOVICE", "PRO"][level])
-		lines.append(dealer_line % Hud.money_str(DEALER_WAGE[level]) if level > 0 else dealer_line)
+		var staff: int = _moving.dealer if carrying else _selected.dealer
+		var dealer_line := tr("INFO_DEALER_" + ["NONE", "NOVICE", "PRO"][staff])
+		lines.append(dealer_line % Hud.money_str(DEALER_WAGE[staff]) if staff > 0 else dealer_line)
 	_hud.set_info_dealer(_selected.dealer if not carrying and d.has("dealer") else -1)
-	var sell_price: int = d.price / 2 if not carrying and _selected.removable else -1
+	var refund := sell_price(_selected) if not carrying and _selected.removable else -1
 	var rtp := -1.0
 	if not carrying and d.has("game") and d.game.has("rtp"):
 		rtp = _selected.rtp
@@ -2675,7 +2785,7 @@ func _refresh_info() -> void:
 		var tags: Array = d.get("tags", [])
 		if not tags.is_empty():
 			lines.append(tr("INFO_THEME") % tr(_theme_name(tags[0])))
-	_hud.show_info(tr(d.name), "\n".join(lines), sell_price, not carrying, rtp, LEGAL_RTP)
+	_hud.show_info(tr(d.name), "\n".join(lines), refund, not carrying, rtp, LEGAL_RTP)
 
 
 # --- saving ----------------------------------------------------------------------
@@ -2711,9 +2821,10 @@ func _save_data() -> Dictionary:
 		"week_events": week_events, "inspection_days": inspection_days, "inspector_at": _inspector_at,
 		# A tournament that is on starts over after loading.
 		"tournament_week": tournament.week, "tournament_at": hour() if tournament.running() else tournament.at,
-		"license": license_level, "day_profits": _day_profits, "tournaments_held": tournament.held, "stars": stars,
+		"license": license_level, "day_profits": _day_profits, "clean_days": _clean_days, "tournaments_held": tournament.held, "stars": stars,
 		"history": history, "records": records,
-		"staff_rooms": staff_rooms, "door_x": door_x[0], "objects": objs}
+		"staff_rooms": staff_rooms, "door_x": door_x[0], "objects": objs,
+		"challenges": challenges.to_save(), "marketing": marketing, "empire": empire.to_save()}
 	d.merge(hall_data.to_save())
 	return d
 
@@ -2749,6 +2860,7 @@ func _load_game(d: Dictionary) -> void:
 	_day_profits.clear()
 	for p: float in d.get("day_profits", []):
 		_day_profits.append(int(p))
+	_clean_days = int(d.get("clean_days", 0))
 	tournament.held = int(d.get("tournaments_held", 0))
 	stars = int(d.get("stars", 1))
 	history.clear()
@@ -2799,11 +2911,20 @@ func _load_game(d: Dictionary) -> void:
 			license_level = maxi(license_level, License.item_level(o.id))
 		for theme in hall_themes:
 			license_level = maxi(license_level, License.theme_level(theme))
+	empire.from_save(d.get("empire", {}))
+	challenges.from_save(d.get("challenges", {}))
+	if challenges.tasks.is_empty():
+		_plan_tasks({})
+	marketing = String(d.get("marketing", ""))
+	if not Marketing.CAMPAIGNS.has(marketing):
+		marketing = ""
 	_build_plot()
 
 
 # --- star rating ---------------------------------------------------------------
 
+## Guests who come by car (City.vip_car).
+const VIP_CAR_KINDS := ["high_roller", "celebrity"]
 ## A celebrity in the casino brings this many more guests.
 const CELEBRITY_FLOW := 1.5
 ## Size of a tour group.
@@ -2886,6 +3007,100 @@ func _add_history(week_n: int, net: int, guests: int) -> void:
 	_hud.set_history(history, records)
 
 
+# --- upgrades, tasks, advertising ----------------------------------------------
+
+## What selling `o` gives back: half of its price and of its upgrades.
+func sell_price(o: Placeable) -> int:
+	return (int(o.def.price) + Upgrades.invested(o.def, o.level)) / 2
+
+
+## A day's upkeep of `o`: the item (more for an upgraded game) and its dealer.
+func object_upkeep(o: Placeable) -> int:
+	return Upgrades.upkeep(o.def, o.level) + DEALER_WAGE[o.dealer]
+
+
+## Raises a game one level (see Upgrades) if the license and the money allow.
+func upgrade_object(obj: Placeable) -> void:
+	if obj == null:
+		return
+	match Upgrades.upgrade_problem(obj.def, obj.level, license_level, money):
+		Upgrades.NO_LICENSE:
+			_notify_locked(Upgrades.LICENSE[obj.level + 1], "item:" + obj.id)
+			return
+		Upgrades.NO_MONEY:
+			_notify_no_money("item:" + obj.id, Upgrades.price(obj.def, obj.level))
+			return
+		"":
+			pass
+		_:
+			return
+	var price := Upgrades.price(obj.def, obj.level)
+	money -= price
+	audio.play("buy")
+	obj.set_level(obj.level + 1)
+	obj.update_bounds()
+	float_text(obj.position + Vector3.UP * 2.6, tr("FLOAT_UPGRADED") % tr("UPGRADE_%d" % obj.level), Upgrades.COLORS[obj.level], 40)
+	Confetti.burst(self, obj.position + Vector3.UP * 1.5, Vector2(obj.def.size), 40)
+	_refresh_info()
+
+
+func _upgrade_button_text(d: Dictionary, level: int) -> String:
+	if level >= Upgrades.MAX:
+		return tr("HUD_UPGRADE_MAX")
+	var need: int = Upgrades.LICENSE[level + 1]
+	var cost := tr("LICENSE_N") % need if need > license_level else Hud.money_str(Upgrades.price(d, level))
+	return tr("HUD_UPGRADE") % [tr("UPGRADE_%d" % (level + 1)), cost]
+
+
+## The week so far (finished days and today) with its profit: what tasks count.
+func _task_stats() -> Dictionary:
+	var s := week.duplicate()
+	for k: String in today:
+		s[k] += today[k]
+	s.net = _net(s)
+	return s
+
+
+## New tasks for the coming week; `last` is the week that ended (empty at the start).
+func _plan_tasks(last: Dictionary) -> void:
+	var has: Array[String] = []
+	if has_service("bar"):
+		has.append("bar")
+	if has_sports_hall():
+		has.append("sports")
+	if not _card_tables().is_empty():
+		has.append("cards")
+	challenges.plan(license_level, last, has)
+
+
+func _on_task_done(t: Dictionary) -> void:
+	money += int(t.reward)
+	today.rewards += int(t.reward)
+	audio.play("task_done")
+	change_reputation(Challenges.REP)
+	_hud.notify("task", Hud.GOLD, "coin", tr("EVT_TASK_DONE_TITLE"), tr("TASK_" + String(t.kind).to_upper()) % _task_target_text(t),
+		tr("EVT_TASK_REWARD") % [Hud.money_str(int(t.reward)), roundi(Challenges.REP)], 5.0)
+
+
+func _task_target_text(t: Dictionary) -> String:
+	return Hud.money_str(int(t.target)) if t.kind in ["profit", "bar"] else str(t.target)
+
+
+## Pays for this week's advertising, or stops it when there is no money for it.
+func _run_ads() -> void:
+	if marketing == "":
+		return
+	var price := Marketing.price(marketing)
+	var name := tr(Marketing.CAMPAIGNS[marketing].name)
+	if money < price:
+		_hud.notify("ads", Hud.RED, "coin", tr("EVT_ADS_STOPPED_TITLE"), tr("EVT_ADS_STOPPED") % [name, Hud.money_str(price)], "", 5.0)
+		marketing = ""
+		return
+	money -= price
+	today.ads += price
+	_hud.notify("ads", Hud.GOLD, "hall", tr("EVT_ADS_TITLE"), tr("EVT_ADS") % [name, Hud.money_str(price)], "", 4.0)
+
+
 # --- license -------------------------------------------------------------------
 
 ## Goals for the next license level with progress: [{kind, target, value, done}];
@@ -2913,6 +3128,13 @@ func _goal_value(kind: String) -> int:
 			return _theme_active.count(true)
 		"tournament":
 			return tournament.held
+		"stars":
+			return stars
+		"tasks":
+			return challenges.done_total
+		"clean":
+			# Today counts once it ends without a fine.
+			return _clean_days if today.fines == 0 else 0
 	return 0
 
 
@@ -2923,8 +3145,17 @@ func _check_license() -> void:
 	for g in goals:
 		if not g.done:
 			return
+	_raise_license()
+
+
+## The next license: its banner, confetti, the plot and panels that depend on it.
+func _raise_license() -> void:
 	license_level += 1
-	_hud.notify_license_up(license_level, License.unlocks(license_level))
+	audio.play("license_up")
+	if License.TITLES.has(license_level):
+		records[License.TITLES[license_level][2]] = current_week()
+		_hud.set_history(history, records)
+	_hud.notify_license_up(license_level, License.unlocked(license_level))
 	var r := halls[0]
 	Confetti.burst(self, Vector3(r.get_center().x, 3.0, r.get_center().y), Vector2(r.size), 200)
 	_build_plot()
@@ -3140,6 +3371,7 @@ func place_sports_bet(v: Visitor, counter: Placeable) -> bool:
 	v.wallet -= stake
 	v.spent_total += stake
 	v.sports_bet = m
+	today.sports_bets += 1
 	money += stake
 	today.bets += stake
 	counter.profit += stake
@@ -3242,6 +3474,78 @@ func tournament_running() -> bool:
 	return tournament.running()
 
 
+# --- several casinos (Empire) ---------------------------------------------------
+
+## "My casinos" in the license panel: each casino, where the player is, what the others earn,
+## whether another can be opened.
+func _casinos_data() -> Dictionary:
+	var list := []
+	for i in empire.casinos.size():
+		var c: Dictionary = empire.casinos[i]
+		list.append({"name": int(c.name), "here": i == empire.active, "income": int(c.income),
+			"built": i == empire.active or not (c.save as Dictionary).is_empty()})
+	return {"casinos": list, "problem": empire.open_problem(license_level, money), "price": Empire.OPEN_PRICE,
+		"license": Empire.LICENSE, "shown": license_level >= Empire.LICENSE or empire.casinos.size() > 1}
+
+
+## Buys a plot for a new casino and goes there.
+func open_casino() -> void:
+	match empire.open_problem(license_level, money):
+		"license":
+			_notify_locked(Empire.LICENSE, "hall")
+			return
+		"money":
+			_notify_no_money("hall", Empire.OPEN_PRICE)
+			return
+		"":
+			pass
+		_:
+			return
+	money -= Empire.OPEN_PRICE
+	switch_casino(empire.add())
+
+
+## Leaves this casino to run alone and goes to casino `to`: the game is saved with
+## `to` as the casino played, then the scene starts over from that save.
+func switch_casino(to: int) -> void:
+	if to == empire.active or to < 0 or to >= empire.casinos.size() or _day_break:
+		return
+	_cancel_modes()
+	var next := empire.switch(_save_data(), history, to)
+	var data := next if not next.is_empty() else {"new_casino": true}
+	# Time went on here while that casino ran alone: its week starts afresh.
+	if not next.is_empty() and int(next.day) != day:
+		data.today = {}
+		data.week = {}
+		data.day_profits = []
+		data.week_events = DayEvents.plan_week(current_week())
+		data.inspection_days = []
+		data.inspector_at = -1.0
+	data.money = money
+	data.day = day
+	data.day_time = day_time
+	data.empire = empire.to_save()
+	SaveGame.write(SaveGame.active_slot, data)
+	SaveGame.next_start = SaveGame.active_slot
+	get_tree().reload_current_scene()
+
+
+## A casino not built yet: the starter casino, with the bank, the day and the
+## other casinos carried over from `d` (see switch_casino()).
+func _start_new_casino(d: Dictionary) -> void:
+	empire.from_save(d.get("empire", {}))
+	money = int(d.money)
+	day = int(d.day)
+	day_time = float(d.day_time)
+	week_events = DayEvents.plan_week(current_week())
+	_place_starter()
+	_plan_inspections(current_week())
+	_plan_tasks({})
+	_hud.notify("welcome", Hud.GOLD, "hall", tr("EVT_CASINO_OPENED_TITLE") % int(empire.casinos[empire.active].name),
+		tr("EVT_CASINO_OPENED"), tr("MSG_HELP_WHERE"), 8.0)
+	save_game(false)
+
+
 func current_week() -> int:
 	return (day - 1) / WEEK_DAYS + 1
 
@@ -3286,6 +3590,7 @@ func _start_tournament() -> void:
 		_hud.notify("tournament", Hud.RED, "item:card_table", tr("EVT_TOURNAMENT_CANCELLED_TITLE"), tr("EVT_TOURNAMENT_CANCELLED"))
 		return
 	tournament.start(Tournament.HOURS / 24.0 * DAY_LENGTH)
+	audio.play("shuffle", _card_tables()[0].position)
 	for o in _card_tables():
 		_set_tournament_tag(o, true)
 	_hud.notify("tournament", Hud.GOLD, "item:card_table", tr("EVT_TOURNAMENT_TITLE"),
@@ -3312,6 +3617,7 @@ func _end_tournament() -> void:
 		_set_tournament_tag(o, false)
 	var present := tournament.players.filter(func(v: Variant) -> bool: return is_instance_valid(v) and not (v as Visitor).leaving)
 	var r := tournament.finish(present)
+	today.tournaments += 1
 	if r.winner != null:
 		var winner := r.winner as Visitor
 		money -= r.prize
@@ -3357,9 +3663,9 @@ func _refresh_group_info() -> void:
 		counts[o.def.name] = counts.get(o.def.name, 0) + 1
 		if o.def.has("game") and o.def.game.type not in Catalog.SERVICES:
 			profit += o.profit
-		upkeep += int(o.def.upkeep) + DEALER_WAGE[o.dealer]
+		upkeep += object_upkeep(o)
 		if o.removable:
-			refund += o.def.price / 2
+			refund += sell_price(o)
 	var lines: Array[String] = []
 	for n: String in counts:
 		lines.append("%s ×%d" % [tr(n), counts[n]])
@@ -3369,6 +3675,7 @@ func _refresh_group_info() -> void:
 	_hud.show_info(tr("INFO_GROUP") % _group.size(), "\n".join(lines), refund if refund > 0 else -1, true)
 	_hud.set_info_dealer(-1)
 	_hud.set_info_tournament("", false)
+	_hud.set_info_upgrade("", false)
 
 
 func _theme_name(theme: String) -> String:

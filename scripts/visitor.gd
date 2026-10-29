@@ -12,18 +12,19 @@ const MODELS := ["36", "75"]
 ## kind -> wallet range, rounds range, models. Bets and seat choice depend on the
 ## kind too (see Main.pick_seat and _bet()).
 const KINDS := {
-	"tourist": {"wallet": [130, 800], "rounds": [15, 60], "models": ["36", "75"]},
-	"student": {"wallet": [60, 200], "rounds": [10, 25], "models": ["36", "75"]},
-	"regular": {"wallet": [240, 650], "rounds": [30, 70], "models": ["36", "75"]},
-	"high_roller": {"wallet": [5000, 13000], "rounds": [20, 40], "models": ["75"]},
+	# "cc": put together from parts (CreativeGuest); listed more often to come more often.
+	"tourist": {"wallet": [130, 800], "rounds": [15, 60], "models": ["36", "75", "cc", "cc", "cc"]},
+	"student": {"wallet": [60, 200], "rounds": [10, 25], "models": ["36", "75", "cc", "cc", "cc"]},
+	"regular": {"wallet": [240, 650], "rounds": [30, 70], "models": ["36", "75", "cc", "cc"]},
+	"high_roller": {"wallet": [5000, 13000], "rounds": [20, 40], "models": ["75", "cc"]},
 	# A celebrity (4+ stars, see Rating): plays like a high roller, draws a crowd while
 	# inside, and his mood moves the reputation when he leaves.
 	"celebrity": {"wallet": [15000, 30000], "rounds": [30, 50], "models": ["75"]},
-	"cheater": {"wallet": [320, 960], "rounds": [15, 40], "models": ["36", "75"]},
+	"cheater": {"wallet": [320, 960], "rounds": [15, 40], "models": ["36", "75", "cc"]},
 	# Card counter: plays fair but wins at the card tables (see Placeable.COUNTER_RTP).
-	"counter": {"wallet": [500, 1500], "rounds": [30, 60], "models": ["36", "75"]},
+	"counter": {"wallet": [500, 1500], "rounds": [30, 60], "models": ["36", "75", "cc"]},
 	# Comes for a match (Sportsbook.fan_due): bets at the sportsbook only.
-	"fan": {"wallet": [80, 450], "rounds": [6, 12], "models": ["36", "75"]},
+	"fan": {"wallet": [80, 450], "rounds": [6, 12], "models": ["36", "75", "cc", "cc"]},
 	"inspector": {"wallet": [0, 0], "rounds": [0, 0], "models": ["1_Cashier"]},
 	# A guard who left his post to walk a guest out (see escort()); not a guest himself.
 	"guard": {"wallet": [0, 0], "rounds": [0, 0], "models": ["18_Security"]},
@@ -61,6 +62,7 @@ var leaving := false
 var kind := "tourist"
 ## Character model file name (without .glb), used for its portrait in the HUD.
 var model_id := ""
+var _model: Node3D  # the character model (CreativeGuest ones change faces)
 
 var _ap: AnimationPlayer
 var _path := PackedVector3Array()
@@ -99,14 +101,24 @@ var _post: Placeable
 var _chases := 0
 
 
+## Picks the guests' clothes (see Outfits).
+static var _outfit_rng := RandomNumberGenerator.new()
+
+
 func setup(m: Main, start: Vector3, guest_kind := "tourist") -> void:
 	main = m
 	position = start
 	kind = guest_kind
 	var k: Dictionary = KINDS[kind]
 	model_id = (k.models as Array).pick_random()
-	var model := (load(Catalog.CHAR_DIR + model_id + ".glb") as PackedScene).instantiate()
+	var model: Node3D
+	if model_id == CreativeGuest.ID:
+		model = CreativeGuest.build(kind, _outfit_rng)
+	else:
+		model = (load(Catalog.CHAR_DIR + model_id + ".glb") as PackedScene).instantiate()
+		Outfits.dress(model, kind, _outfit_rng)
 	add_child(model)
+	_model = model
 	_ap = CharUtil.get_player(model)
 	_ap.animation_finished.connect(_on_anim_finished)
 	wallet = randi_range(k.wallet[0], k.wallet[1])
@@ -121,6 +133,11 @@ func setup(m: Main, start: Vector3, guest_kind := "tourist") -> void:
 			_add_tag(tr("TAG_CELEBRITY"), Color(1.0, 0.55, 0.9))
 		"inspector":
 			_add_tag(tr("TAG_INSPECTOR"), Color(0.55, 0.8, 1.0))
+
+
+## The HUD portrait for cards about this guest (Hud.PORTRAITS has the casino models).
+func portrait() -> String:
+	return "36" if model_id == CreativeGuest.ID else model_id
 
 
 ## High rollers and celebrities: max bets, pricier drinks, a higher bar to be asked out.
@@ -420,11 +437,13 @@ func _play_tick() -> void:
 		add_mood(MOOD_BIG_WIN)
 		_lose_streak = 0
 		CharUtil.play(_ap, "_Slot_Win" if _seated() else "_Happy", 0.25, false)
+		CreativeGuest.set_face(_model, "happy")
 	elif payout == 0:
 		_lose_streak += 1
 		if _lose_streak >= 4 and randf() < 0.4:
 			_lose_streak = 0
 			CharUtil.play(_ap, "_Slot_Lose" if _seated() else "_Sad", 0.25, false)
+			CreativeGuest.set_face(_model, "angry")
 	else:
 		_lose_streak = 0
 
@@ -434,7 +453,7 @@ func _bet(bet_min: int, bet_max: int) -> int:
 	var bet := bet_max if is_rich() else randi_range(bet_min, bet_max)
 	if kind == "student":
 		bet = bet_min
-	return bet * main.bet_multiplier(_target)
+	return roundi(bet * main.bet_multiplier(_target))
 
 
 ## Caught cheaters are escorted out at once.
@@ -533,6 +552,7 @@ func _new_tween() -> Tween:
 
 
 func _on_anim_finished(_anim_name: StringName) -> void:
+	CreativeGuest.set_face(_model, "usual")
 	if state == State.PLAY and _target != null and is_instance_valid(_target) and _seat >= 0:
 		CharUtil.play(_ap, _target.seats[_seat].anim)
 
