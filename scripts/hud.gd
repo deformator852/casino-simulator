@@ -26,6 +26,9 @@ signal hall_new_pressed
 signal hall_sports_pressed
 signal hall_panel_closed
 signal rtp_change_requested(delta: float)
+## Rate watch panel: back to the catalog rate / show this game (see set_rtp_watch()).
+signal rtp_watch_reset(id: int)
+signal rtp_watch_focus(id: int)
 signal tournament_requested
 ## The selected game goes up a level (see Upgrades).
 signal upgrade_requested
@@ -47,6 +50,8 @@ const GREEN := Color(0.45, 1.0, 0.55)
 const RED := Color(1.0, 0.42, 0.42)
 const HINT := Color(0.72, 0.73, 0.78)
 const THUMB_SIZE := Vector2i(96, 60)
+## A game's picture in the info panel; the shop's thumbnail is this scaled down.
+const ITEM_PICTURE_SIZE := Vector2i(480, 300)
 const THEME_THUMB_SIZE := Vector2i(130, 78)
 ## Items shown in each theme's preview: [item id, position, yaw].
 const THEME_PREVIEW_ITEMS := {
@@ -150,6 +155,9 @@ var _hall_data := {}
 var _menu_button: Button
 var _info: PanelContainer
 var _info_title: Label
+var _info_picture: TextureRect
+var _info_group: GridContainer  # a selected group: picture and count per kind
+var _item_pictures := {}  # item id -> big picture (see _render_thumbnails())
 var _info_body: Label
 var _info_stats: GridContainer  # icon + number pairs, two to a row (see show_info())
 var _info_sell: Button
@@ -162,6 +170,18 @@ var _info_dealer_row: VBoxContainer
 var _info_dealer_buttons: Array[Button] = []
 var _info_rtp_row: HBoxContainer
 var _info_rtp: Label
+var _rtp_button: Button
+var _rtp_label: Label
+var _rtp_up: Label
+var _rtp_up_icon: TextureRect
+var _rtp_down: Label
+var _rtp_down_icon: TextureRect
+var _rtp_panel: PanelContainer
+var _rtp_title: Label
+var _rtp_scroll: ScrollContainer
+var _rtp_list: VBoxContainer
+var _rtp_empty: Label
+var _rtp_rows := []
 var _events: VBoxContainer
 ## Notification key -> its card (see notify()).
 var _cards := {}
@@ -281,8 +301,10 @@ func _ready() -> void:
 	add_child(root)
 	_build_top_bar(root)
 	_build_bottom_bar(root)
-	_build_info_panel(root)
+	# Built after the license panel: the info panel of a table is tall and goes over it.
 	_build_license_panel(root)
+	_build_info_panel(root)
+	_build_rtp_watch(root)
 	_select_box = Panel.new()
 	var box_style := StyleBoxFlat.new()
 	box_style.bg_color = Color(GOLD, 0.12)
@@ -461,6 +483,8 @@ func set_speed(scale: float) -> void:
 func show_info(title: String, body: String, sell_price: int, can_move := true, rtp := -1.0, legal_rtp := 0.0,
 		stats: Array = []) -> void:
 	_info.visible = true
+	_info_picture.visible = false
+	_info_group.visible = false
 	for n in _info_stats.get_children():
 		n.free()
 	_info_stats.visible = not stats.is_empty()
@@ -479,6 +503,41 @@ func show_info(title: String, body: String, sell_price: int, can_move := true, r
 	_info_sell_price = sell_price
 	_info_sell.visible = sell_price >= 0
 	_info_sell.text = tr("HUD_SELL_FOR") % money_str(maxi(sell_price, 0))
+
+
+## Shows the picture of a game in the info panel (show_info() hides it again); `tip`
+## is its description. Nothing yet while the pictures are still being rendered.
+func set_info_picture(item_id: String, tip: String) -> void:
+	_info_picture.texture = _item_pictures.get(item_id)
+	_info_picture.visible = _info_picture.texture != null
+	_info_picture.tooltip_text = tip
+
+
+## What a selected group is made of: item id -> how many, as pictures with counts
+## (by name for an item with no picture). show_info() hides it again.
+func set_info_group(counts: Dictionary) -> void:
+	for n in _info_group.get_children():
+		n.free()
+	_info_group.visible = true
+	for id: String in counts:
+		var box := HBoxContainer.new()
+		box.add_theme_constant_override("separation", 6)
+		box.mouse_filter = Control.MOUSE_FILTER_PASS
+		box.tooltip_text = tr(Catalog.ITEMS[id].name)
+		_info_group.add_child(box)
+		var count := "×%d" % counts[id]
+		if _item_pictures.has(id):
+			var pic := TextureRect.new()
+			pic.custom_minimum_size = Vector2(72, 54)
+			pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			pic.mouse_filter = Control.MOUSE_FILTER_PASS
+			pic.texture = _item_pictures[id]
+			box.add_child(pic)
+		else:
+			count = "%s %s" % [tr(Catalog.ITEMS[id].name), count]
+		var l := _label(box, 16, TEXT)
+		l.text = count
 
 
 ## Dealer choice of a table: `level` is the hired one, -1 hides the row.
@@ -1268,6 +1327,7 @@ func _retranslate() -> void:
 	for pair in Catalog.CATEGORIES:
 		(_category_buttons[pair[0]] as Button).text = tr(pair[1])
 	_update_shop_texts()
+	_fill_rtp_watch()
 	_menu_button.tooltip_text = tr("HUD_MENU") + " (Esc)"
 	for k: float in _speed_buttons:
 		var tip := tr("HUD_PAUSE_TIP") if k == 0.0 else tr("HUD_SPEED_TIP") if k == 1.0 else tr("HUD_FAST_TIP") % [k, k]
@@ -1683,6 +1743,8 @@ func _update_hint() -> void:
 			_hint.text = tr("MODE_MOVE_PICK")
 		"group":
 			_hint.text = tr("MODE_GROUP") % _mode_count
+		"group_drag":
+			_hint.text = tr("MODE_GROUP_DRAG") % _mode_count
 		"sell":
 			_hint.text = tr("MODE_SELL")
 		"expand":
@@ -1752,6 +1814,24 @@ func _build_top_bar(root: Control) -> void:
 		_speed_buttons[scale] = b
 	if Settings.dev_mode():
 		_build_dev_speed(buttons)
+	_rtp_button = Button.new()
+	_rtp_button.custom_minimum_size = Vector2(44, 44)
+	_rtp_button.pressed.connect(func() -> void: _rtp_panel.visible = not _rtp_panel.visible)
+	buttons.add_child(_rtp_button)
+	# "Payout" and how many games are above and below normal, each by its arrow.
+	var rtp_box := HBoxContainer.new()
+	rtp_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rtp_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	rtp_box.add_theme_constant_override("separation", 4)
+	rtp_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rtp_box.minimum_size_changed.connect(func() -> void:
+		_rtp_button.custom_minimum_size.x = rtp_box.get_combined_minimum_size().x + 24)
+	_rtp_button.add_child(rtp_box)
+	_rtp_label = _label(rtp_box, 15, TEXT)
+	_rtp_up_icon = _rtp_arrow(rtp_box)
+	_rtp_up = _label(rtp_box, 16, GREEN)
+	_rtp_down_icon = _rtp_arrow(rtp_box)
+	_rtp_down = _label(rtp_box, 16, GOLD)
 	_radio = Button.new()
 	_radio.theme_type_variation = "SquareButton"
 	_radio.custom_minimum_size = Vector2(44, 44)
@@ -1967,6 +2047,18 @@ func _build_info_panel(root: Control) -> void:
 	vb.add_theme_constant_override("separation", 8)
 	_info.add_child(vb)
 	_info_title = _header_label(vb, 20)
+	_info_picture = TextureRect.new()
+	_info_picture.custom_minimum_size = Vector2(260, 110)
+	_info_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_info_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_info_picture.visible = false
+	vb.add_child(_info_picture)
+	_info_group = GridContainer.new()
+	_info_group.columns = 2
+	_info_group.add_theme_constant_override("h_separation", 12)
+	_info_group.add_theme_constant_override("v_separation", 6)
+	_info_group.visible = false
+	vb.add_child(_info_group)
 	_info_stats = GridContainer.new()
 	_info_stats.columns = 2
 	_info_stats.add_theme_constant_override("h_separation", 18)
@@ -2027,6 +2119,112 @@ func _build_info_panel(root: Control) -> void:
 	_info_sell = Button.new()
 	_info_sell.pressed.connect(func() -> void: sell_selected_requested.emit())
 	vb.add_child(_info_sell)
+
+
+## Rate watch: the games paying above or below their catalog rate, opened from the
+## top bar. It sits left of the info panel, which a click on a row opens.
+func _build_rtp_watch(root: Control) -> void:
+	_rtp_panel = PanelContainer.new()
+	_rtp_panel.custom_minimum_size = Vector2(430, 0)
+	_rtp_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_rtp_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_rtp_panel.offset_right = -376  # clear of the info panel, however wide a table's is
+	_rtp_panel.offset_top = 64
+	_rtp_panel.visible = false
+	_rtp_panel.theme_type_variation = "HeaderPanel"
+	root.add_child(_rtp_panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	_rtp_panel.add_child(vb)
+	_rtp_title = _header_label(vb, 20)
+	_rtp_empty = _label(vb, 15, HINT)
+	_rtp_scroll = ScrollContainer.new()
+	_rtp_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(_rtp_scroll)
+	_rtp_list = VBoxContainer.new()
+	_rtp_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rtp_list.add_theme_constant_override("separation", 6)
+	_rtp_scroll.add_child(_rtp_list)
+	_fill_rtp_watch()
+
+
+## Rows: [{id, name, hall, rtp, norm (percent), above, illegal}, ...]. Called often:
+## the list is rebuilt only when it changed, so a click on it isn't lost.
+func set_rtp_watch(rows: Array) -> void:
+	if rows != _rtp_rows:
+		_rtp_rows = rows
+		_fill_rtp_watch()
+
+
+func _fill_rtp_watch() -> void:
+	var above := _rtp_rows.filter(func(r: Dictionary) -> bool: return r.above)
+	var below := _rtp_rows.filter(func(r: Dictionary) -> bool: return not r.above)
+	var illegal := below.any(func(r: Dictionary) -> bool: return r.illegal)
+	var down_color := RED if illegal else GOLD
+	_rtp_label.text = tr("RTP_WATCH_BUTTON_OK" if _rtp_rows.is_empty() else "RTP_WATCH_BUTTON")
+	_rtp_up.text = str(above.size())
+	_rtp_up_icon.texture = UiSkin.icon("up", GREEN, 14)
+	_rtp_down.text = str(below.size())
+	_rtp_down.add_theme_color_override("font_color", down_color)
+	_rtp_down_icon.texture = UiSkin.icon("down", down_color, 14)
+	_rtp_up.visible = not above.is_empty()
+	_rtp_up_icon.visible = _rtp_up.visible
+	_rtp_down.visible = not below.is_empty()
+	_rtp_down_icon.visible = _rtp_down.visible
+	_rtp_button.tooltip_text = tr("RTP_WATCH_TIP")
+	_rtp_title.text = tr("RTP_WATCH_TITLE")
+	_rtp_empty.text = tr("RTP_WATCH_EMPTY")
+	_rtp_empty.visible = _rtp_rows.is_empty()
+	_rtp_scroll.visible = not _rtp_rows.is_empty()
+	for n in _rtp_list.get_children():
+		n.free()
+	_add_rtp_section(tr("RTP_WATCH_ABOVE"), above, GREEN)
+	_add_rtp_section(tr("RTP_WATCH_BELOW"), below, GOLD)
+	var groups := int(not above.is_empty()) + int(not below.is_empty())
+	_rtp_scroll.custom_minimum_size.y = mini(_rtp_rows.size() * 66 + groups * 30, 420)
+	# Shrink back to the content; the width stays the minimum.
+	_rtp_panel.size.y = 0.0
+
+
+func _rtp_arrow(parent: Control) -> TextureRect:
+	var t := TextureRect.new()
+	t.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(t)
+	return t
+
+
+func _add_rtp_section(title: String, rows: Array, color: Color) -> void:
+	if rows.is_empty():
+		return
+	_label(_rtp_list, 15, HINT).text = title % rows.size()
+	for r: Dictionary in rows:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		_rtp_list.add_child(row)
+		var id: int = r.id
+		var game := Button.new()
+		game.icon = _item_pictures.get(r.item)
+		game.expand_icon = true
+		game.text = "" if r.hall <= 0 else tr("RTP_WATCH_HALL") % r.hall
+		game.tooltip_text = "%s\n%s" % [tr(r.name), tr("RTP_WATCH_GAME_TIP")]
+		game.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		game.clip_text = true
+		game.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		game.custom_minimum_size.y = 60
+		game.add_theme_font_size_override("font_size", 14)
+		game.pressed.connect(func() -> void: rtp_watch_focus.emit(id))
+		row.add_child(game)
+		var rate := _label(row, 14, RED if r.illegal else color)
+		rate.text = tr("RTP_WATCH_RATE") % [r.rtp, r.norm]
+		rate.mouse_filter = Control.MOUSE_FILTER_PASS
+		rate.tooltip_text = tr("RTP_WATCH_ILLEGAL") if r.illegal else ""
+		var reset := Button.new()
+		reset.text = tr("RTP_WATCH_RESET")
+		reset.custom_minimum_size.y = 40
+		reset.add_theme_font_size_override("font_size", 14)
+		reset.pressed.connect(func() -> void: rtp_watch_reset.emit(id))
+		row.add_child(reset)
 
 
 func _build_menu(root: Control) -> void:
@@ -2728,7 +2926,7 @@ func _render_thumbnails() -> void:
 	_hall_picture = ImageTexture.create_from_image(vp.get_texture().get_image())
 	hall.free()
 
-	vp.size = THUMB_SIZE
+	vp.size = ITEM_PICTURE_SIZE
 	for item_id: String in _item_buttons:
 		var model := Placeable.new()
 		vp.add_child(model)
@@ -2741,8 +2939,13 @@ func _render_thumbnails() -> void:
 		cam.look_at(center)
 		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 		await RenderingServer.frame_post_draw
-		(_item_buttons[item_id] as Button).icon = ImageTexture.create_from_image(vp.get_texture().get_image())
+		var picture := vp.get_texture().get_image()
+		_item_pictures[item_id] = ImageTexture.create_from_image(picture.get_region(picture.get_used_rect()))
+		var thumb := picture.duplicate() as Image
+		thumb.resize(THUMB_SIZE.x, THUMB_SIZE.y, Image.INTERPOLATE_LANCZOS)
+		(_item_buttons[item_id] as Button).icon = ImageTexture.create_from_image(thumb)
 		model.free()
+	_fill_rtp_watch()  # its rows were built before there were pictures
 
 	# Theme previews: a corner of a hall in each style with its typical items.
 	vp.size = THEME_THUMB_SIZE

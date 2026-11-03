@@ -46,6 +46,12 @@ func set_bounds(area: Rect2) -> void:
 	_clamp_goal()
 
 
+## Glides over to look at `point`.
+func focus_on(point: Vector3) -> void:
+	_pos_goal = Vector3(point.x, _pos_goal.y, point.z)
+	_clamp_goal()
+
+
 ## True if the last mouse button press turned into a camera drag
 ## (so its release should not count as a click).
 func was_dragging() -> bool:

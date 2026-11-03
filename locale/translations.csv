@@ -204,6 +204,18 @@ DEC_WINNER_TITLE,A guest is winning big,Гість багато виграє,Г�
 DEC_WINNER_HINT,"Ask out: reputation -%s, guests see it. Let stay: it's luck, not skill — on average the casino wins back about %s a round.","Попросити піти: репутація -%s, гості бачать. Залишити: це везіння, а не вміння — у середньому казино відіграє близько %s за раунд.","Выгнать: репутация -%s, гости это видят. Оставить: это везение, а не умение — в среднем казино отыгрывает около %s за раунд."
 DEC_KICK,Ask to leave,Попросити піти,Попросить уйти
 DEC_KEEP,Let stay,Залишити,Оставить
+RTP_WATCH_TITLE,Payout rates,Віддача ігор,Отдача игр
+RTP_WATCH_BUTTON,Payout,Віддача,Отдача
+RTP_WATCH_BUTTON_OK,Payout: normal,Віддача: норма,Отдача: норма
+RTP_WATCH_TIP,How many games pay above and below their normal rate. Click for the list.,"Скільки ігор віддають вище і нижче норми. Натисніть, щоб побачити список.","Сколько игр отдают выше и ниже нормы. Нажмите, чтобы увидеть список."
+RTP_WATCH_EMPTY,All games pay their normal rate.,Усі ігри віддають за нормою.,Все игры отдают по норме.
+RTP_WATCH_ABOVE,Above normal: guests win more (%d),Вище норми: гості виграють більше (%d),Выше нормы: гости выигрывают больше (%d)
+RTP_WATCH_BELOW,Below normal: rigged (%d),Нижче норми: підкручено (%d),Ниже нормы: подкручено (%d)
+RTP_WATCH_HALL,Hall %d,Зал %d,Зал %d
+RTP_WATCH_GAME_TIP,Show this game and open its settings,Показати гру і відкрити її налаштування,Показать игру и открыть её настройки
+RTP_WATCH_RATE,%d%% (normal %d%%),%d%% (норма %d%%),%d%% (норма %d%%)
+RTP_WATCH_ILLEGAL,Illegal: the inspector will fine you,Незаконно: інспектор оштрафує,Незаконно: инспектор оштрафует
+RTP_WATCH_RESET,To normal,До норми,К норме
 FLOAT_ASKED_OUT,Asked to leave,Попросили піти,Попросили уйти
 EVT_COUNTER_KICKED_TITLE,Guest asked to leave,Гостя попросили піти,Гостя попросили уйти
 EVT_COUNTER_KICKED,He took %s with him,Він забрав %s,Он унёс %s
@@ -389,6 +401,7 @@ THEME_BLACK,Black & Gold,Чорний із золотом,Чёрный с зол
 THEME_NEON,Pink Neon,Рожевий неон,Розовый неон
 HUD_MOVE_OBJECT,Move,Перемістити,Переместить
 MODE_MOVE,Moving: %s   ·   LMB — place   R/wheel — rotate   RMB/Esc — put back,Переміщуємо: %s   ·   ЛКМ — поставити   R/коліщатко — повернути   ПКМ/Esc — повернути на місце,Перемещаем: %s   ·   ЛКМ — поставить   R/колесо — повернуть   ПКМ/Esc — вернуть на место
+MODE_GROUP_DRAG,Moving a group (%d)   ·   release the mouse button — place   R/wheel — rotate   Esc — put back,Переносимо групу (%d)   ·   відпустіть кнопку миші — поставити   R/коліщатко — повернути   Esc — повернути на місце,Переносим группу (%d)   ·   отпустите кнопку мыши — поставить   R/колесо — повернуть   Esc — вернуть на место
 MODE_MOVE_PICK,Move mode   ·   LMB — pick up an object   RMB/Esc — cancel,Режим переміщення   ·   ЛКМ — взяти об'єкт   ПКМ/Esc — скасувати,Режим перемещения   ·   ЛКМ — взять объект   ПКМ/Esc — отмена
 MODE_GROUP,Moving a group (%d)   ·   LMB — place   R/wheel — rotate   RMB/Esc — put back,Переносимо групу (%d)   ·   ЛКМ — поставити   R/коліщатко — повернути   ПКМ/Esc — повернути на місце,Переносим группу (%d)   ·   ЛКМ — поставить   R/колесо — повернуть   ПКМ/Esc — вернуть на место
 INFO_GROUP,Selected: %d,Вибрано: %d,Выбрано: %d

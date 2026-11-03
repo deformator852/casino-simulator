@@ -185,6 +185,8 @@ static func icon(name: String, color := TEXT, size := 22) -> Texture2D:
 			+ "<path d='M12 5.5v13a1 1 0 0 0 1.6.8l8.4-6.5a1 1 0 0 0 0-1.6l-8.4-6.5A1 1 0 0 0 12 5.5z'/>",
 		"note": "<path d='M9 17.5V5.2l11-2.2v12.3'/><circle cx='6.5' cy='17.5' r='3'/><circle cx='17.5' cy='15.3' r='3'/>"
 			+ "<path d='M9 5.2l11-2.2' stroke-width='2.4'/>",
+		"up": "<path d='M12 5l8.5 13.5h-17z'/>",
+		"down": "<path d='M12 19L3.5 5.5h17z'/>",
 		"menu": "<rect x='3' y='5' width='18' height='2.2' rx='1.1'/><rect x='3' y='10.9' width='18' height='2.2' rx='1.1'/>"
 			+ "<rect x='3' y='16.8' width='18' height='2.2' rx='1.1'/>",
 	}

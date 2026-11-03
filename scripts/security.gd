@@ -18,11 +18,14 @@ const COUNTER_SPOT := [0.0, 0.03, 0.12]
 ## Reputation lost when a guest is asked to leave (other guests see it).
 const KICK_REP := 2.0
 ## Any guest who has won this much from the casino is brought up for a decision (a
-## rich one from WINNER_ASK_RICH), and again after winning as much half again; a
-## known counter again after COUNTER_REASK more.
-const WINNER_ASK := 1000
-const WINNER_ASK_RICH := 4000
-const COUNTER_REASK := 600
+## rich one from WINNER_ASK_RICH), or WINNER_BETS average bets at his game if that is
+## more, and again after winning as much more; a known counter after COUNTER_REASK more.
+const WINNER_ASK := 3000
+const WINNER_ASK_RICH := 10000
+const WINNER_BETS := 30.0
+const COUNTER_REASK := 2000
+## At least this long (game seconds, a day is 240) between cards about winners.
+const WINNER_CARD_GAP := 80.0
 
 var rng := RandomNumberGenerator.new()
 
@@ -49,9 +52,16 @@ func counter_noticed(dealer_level: int) -> bool:
 
 
 ## How much a guest must have won (net) before the player is asked about him:
-## `kept_net` is what he had when last allowed to stay (0: never asked).
-static func ask_at(rich: bool, kept_net: int, known_counter: bool) -> int:
-	var first := WINNER_ASK_RICH if rich else WINNER_ASK
+## `kept_net` is what he had when last allowed to stay (0: never asked), `avg_bet` the
+## average bet at his game: a win that is big at a cheap slot is small at a VIP table.
+static func ask_at(rich: bool, kept_net: int, known_counter: bool, avg_bet := 0.0) -> int:
+	var first := maxi(WINNER_ASK_RICH if rich else WINNER_ASK, roundi(avg_bet * WINNER_BETS))
 	if kept_net == 0:
 		return first
-	return kept_net + (COUNTER_REASK if known_counter else first / 2)
+	return kept_net + (COUNTER_REASK if known_counter else first)
+
+
+## Whether a new card about a winner may come up: none is waiting for an answer and
+## the last one was long enough ago (time going back means a save was loaded).
+static func winner_card_allowed(open_cards: int, now: float, last_card_at: float) -> bool:
+	return open_cards == 0 and absf(now - last_card_at) >= WINNER_CARD_GAP

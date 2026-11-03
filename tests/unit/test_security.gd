@@ -41,5 +41,15 @@ func test_counters_noticed_by_dealer_level() -> void:
 func test_when_to_ask() -> void:
 	check_eq(Security.ask_at(false, 0, false), Security.WINNER_ASK, "a guest the first time")
 	check_eq(Security.ask_at(true, 0, false), Security.WINNER_ASK_RICH, "a rich guest the first time")
-	check_eq(Security.ask_at(false, 1500, false), 1500 + Security.WINNER_ASK / 2, "again after half as much more")
+	check_eq(Security.ask_at(false, 1500, false), 1500 + Security.WINNER_ASK, "again after as much more")
 	check_eq(Security.ask_at(false, 1500, true), 1500 + Security.COUNTER_REASK, "a known counter sooner")
+	check_eq(Security.ask_at(false, 0, false, 1000.0), roundi(1000.0 * Security.WINNER_BETS), "high stakes need a bigger win")
+	check_eq(Security.ask_at(false, 0, false, 30.0), Security.WINNER_ASK, "cheap games keep the floor")
+
+
+func test_winner_cards_are_spaced() -> void:
+	var gap := Security.WINNER_CARD_GAP
+	check(Security.winner_card_allowed(0, 1000.0, 1000.0 - gap), "long enough ago")
+	check(not Security.winner_card_allowed(0, 1000.0, 1000.0 - gap + 1.0), "too soon")
+	check(not Security.winner_card_allowed(1, 1000.0, 0.0), "one is still waiting")
+	check(Security.winner_card_allowed(0, 100.0, 1000.0), "an earlier save was loaded")

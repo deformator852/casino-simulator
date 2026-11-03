@@ -210,6 +210,8 @@ var _group_rot := 0  # quarter turns of the carried group
 var _group_grab := Vector2.ZERO  # cursor - pivot when it was picked up
 var _group_layout: Array = []  # [anchor, rot] of each carried object where it would land
 var _group_valid := false
+## Where the carried group stood: the guests it just got up are there and step aside.
+var _group_old_cells: Array = []
 var _drag_move := false  # moving by holding the right mouse button
 var _grab_offset: Variant = null  # Vector3 from the grabbed point to the object center
 var _grab_y := 0.0  # height of the grabbed point; the cursor is tracked on that plane
@@ -297,6 +299,8 @@ func _ready() -> void:
 	_hud.hall_panel_closed.connect(func() -> void: _select_hall(-1))
 	_hud.hall_sports_pressed.connect(func() -> void: apply_upgrade("new_sports"))
 	_hud.rtp_change_requested.connect(func(delta: float) -> void: change_rtp(_selected, delta))
+	_hud.rtp_watch_reset.connect(_reset_rtp)
+	_hud.rtp_watch_focus.connect(_focus_game)
 	_hud.tournament_requested.connect(book_tournament)
 	_hud.decision_made.connect(_on_counter_decision)
 	_hud.casino_switch_requested.connect(switch_casino)
@@ -1524,7 +1528,10 @@ func start_group_move(grab_point: Variant = null) -> void:
 	_group_moving.clear()
 	_group.clear()
 	_selected = null
+	_group_old_cells.clear()
 	for o: Placeable in objs:
+		_group_old_cells.append_array(o.cells)
+		_group_old_cells.append_array(o.seats.map(func(st: Dictionary) -> Vector2i: return st.access))
 		var ghost := Placeable.new()
 		ghost.main = self
 		add_child(ghost)
@@ -1551,7 +1558,7 @@ func _update_group_ghosts(cursor: Vector2, shown: Array) -> void:
 		var ghost: Placeable = e.ghost
 		ghost.visible = true
 		ghost.set_placement(a, r)
-		var ok := can_place(e.m.id, a, r)
+		var ok := can_place(e.m.id, a, r, _group_old_cells)
 		if ok:
 			_occupy(ghost)
 			standing.append(ghost)
@@ -1578,7 +1585,7 @@ func _drop_group() -> bool:
 		var a: Vector2i = _group_layout[i][0]
 		var r: int = _group_layout[i][1]
 		# Guests may have stepped on the spot since the last check: keep carrying then.
-		if not can_place(e.m.id, a, r):
+		if not can_place(e.m.id, a, r, _group_old_cells):
 			for o in placed:
 				_detach(o)
 			return false
@@ -1791,13 +1798,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		if ((event as InputEventMouseMotion).position - _press_pos).length() > 6.0:
 			var obj := _press_obj
 			_press_obj = null
-			if obj in _group:
+			var grouped := obj in _group
+			if grouped:
 				start_group_move(_press_point)
 			else:
 				start_move(obj, _press_point)
 			_drag_move = true
 			_drag_button = _press_button
-			_hud.set_mode("drag", _build_id)
+			if grouped:
+				_hud.set_mode("group_drag", "", _group_moving.size())
+			else:
+				_hud.set_mode("drag", _build_id)
 			if DEBUG_DRAG:
 				print("[drag] start %s btn=%d cam=%s" % [obj.id, _drag_button, _cam.position])
 	elif event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).ctrl_pressed:
@@ -1903,6 +1914,9 @@ func _on_button_down(mb: InputEventMouseButton) -> void:
 					start_group_move(_press_point)
 				else:
 					start_move(obj, _press_point)
+				return
+			# A press on the selected group keeps it: a drag then carries them all.
+			if obj in _group:
 				return
 	if mb.button_index == MOUSE_BUTTON_LEFT:
 		_on_left_click()
@@ -2692,6 +2706,50 @@ func change_rtp(obj: Placeable, delta: float) -> void:
 		return
 	obj.rtp = clampf(snappedf(obj.rtp + delta, 0.01), RTP_MIN, RTP_MAX)
 	_refresh_info()
+	_refresh_rtp_watch()
+
+
+## Tells the HUD which games pay other than their catalog rate.
+func _refresh_rtp_watch() -> void:
+	var rows := []
+	for o in objects:
+		if not o.def.has("game") or not o.def.game.has("rtp"):
+			continue
+		var norm: float = o.def.game.rtp
+		if absf(o.rtp - norm) < 0.001:
+			continue
+		rows.append({"id": o.get_instance_id(), "item": o.id, "name": o.def.name, "hall": hall_of(o) + 1,
+			"rtp": roundi(o.rtp * 100), "norm": roundi(norm * 100), "above": o.rtp > norm,
+			"illegal": o.rtp < LEGAL_RTP - 0.001})
+	_hud.set_rtp_watch(rows)
+
+
+func _placed_by_id(id: int) -> Placeable:
+	for o in objects:
+		if o.get_instance_id() == id:
+			return o
+	return null
+
+
+## The rate watch's button: this game goes back to its catalog rate.
+func _reset_rtp(id: int) -> void:
+	var o := _placed_by_id(id)
+	if o == null:
+		return
+	o.rtp = o.def.game.rtp
+	if o == _selected:
+		_refresh_info()
+	_refresh_rtp_watch()
+
+
+## The rate watch's row: shows this game and selects it, for its own controls.
+func _focus_game(id: int) -> void:
+	var o := _placed_by_id(id)
+	if o == null:
+		return
+	_cancel_modes()
+	_select(o)
+	_cam.focus_on(o.position)
 
 
 ## Picks 2-3 days of week `week_no` for inspections, always including inspection-day
@@ -2841,6 +2899,7 @@ func float_text(pos: Vector3, text: String, color: Color, size := 40) -> void:
 
 func _refresh_stats() -> void:
 	_update_vault_loot()
+	_refresh_rtp_watch()
 	var minutes := int(hour() * 60)
 	_hud.update_stats({
 		"money": money,
@@ -2872,10 +2931,17 @@ func _refresh_info() -> void:
 	if carrying and _moving.is_empty():
 		return
 	var d: Dictionary = Catalog.ITEMS[_moving.id] if carrying else _selected.def
-	var lines: Array[String] = [Catalog.describe(d)]
+	# A game shows its picture and its bets; other items say what they are for.
+	var betting: bool = d.has("game") and d.game.has("bet")
+	var lines: Array[String] = []
+	if not betting:
+		lines.append(Catalog.describe(d))
 	# Numbers go to the icon grid (stats), words to the text below it.
 	var stats := []
 	var o: Variant = _moving if carrying else _selected
+	if betting:
+		stats.append(["chip", "$%d–%d" % [d.game.bet[0], d.game.bet[1]],
+			tr("DESC_BETS") % [d.game.bet[0], d.game.bet[1], roundi(d.game.rtp * 100)]])
 	if d.has("game") and d.game.type == "toilet":
 		stats.append(["guests", str(o.rounds), tr("INFO_RESTROOM") % o.rounds])
 	if d.has("game") and d.game.type == "bar":
@@ -2921,6 +2987,8 @@ func _refresh_info() -> void:
 		if not tags.is_empty():
 			lines.append(tr("INFO_THEME") % tr(_theme_name(tags[0])))
 	_hud.show_info(tr(d.name), "\n".join(lines), refund, not carrying, rtp, LEGAL_RTP, stats)
+	if betting:
+		_hud.set_info_picture(o.id, Catalog.describe(d))
 
 
 # --- saving ----------------------------------------------------------------------
@@ -3384,6 +3452,8 @@ func _notify_locked(level: int, picture: String) -> void:
 ## have been freed).
 var _counters := {}
 var _next_decision := 1
+## When the last card about a guest came up (game seconds since day 1).
+var _last_winner_card_at := -Security.WINNER_CARD_GAP
 ## Guards out walking a guest to the door (untyped: one may be freed on the way).
 var _guards := []
 
@@ -3402,12 +3472,21 @@ func on_guest_round(v: Visitor, obj: Placeable) -> void:
 			v.mark_counter()
 			_ask_about_counter(v, obj, "DEC_COUNTER_TITLE")
 		return
-	if _counter_net(v) >= Security.ask_at(v.is_rich(), v.kept_net, v.spotted):
-		_ask_about_counter(v, obj, "DEC_COUNTER_AGAIN" if v.spotted else "DEC_WINNER_TITLE")
+	if _counter_net(v) >= Security.ask_at(v.is_rich(), v.kept_net, v.spotted, _avg_bet(obj)):
+		var now := (day - 1) * DAY_LENGTH + day_time
+		# Not now? He stays above the line and comes up on a later round.
+		if Security.winner_card_allowed(_counters.size(), now, _last_winner_card_at):
+			_ask_about_counter(v, obj, "DEC_COUNTER_AGAIN" if v.spotted else "DEC_WINNER_TITLE")
 
 
 func _counter_net(v: Visitor) -> int:
 	return v.won_total - v.spent_total
+
+
+## The average bet at game `obj`.
+func _avg_bet(obj: Placeable) -> float:
+	var g: Dictionary = obj.def.game
+	return (g.bet[0] + g.bet[1]) * 0.5 * bet_multiplier(obj)
 
 
 func _counter_text(v: Visitor, obj: Placeable) -> String:
@@ -3421,10 +3500,10 @@ func _ask_about_counter(v: Visitor, obj: Placeable, title: String) -> void:
 	_next_decision += 1
 	v.decision_id = id
 	_counters[id] = v
+	_last_winner_card_at = (day - 1) * DAY_LENGTH + day_time
 	# What staying means on an average bet at this game: a known counter keeps his edge,
 	# anyone else (as far as the casino can tell) is just lucky and the house edge works.
-	var g: Dictionary = obj.def.game
-	var bet: float = (g.bet[0] + g.bet[1]) * 0.5 * bet_multiplier(obj)
+	var bet := _avg_bet(obj)
 	var hint: String
 	if v.spotted:
 		hint = tr("DEC_COUNTER_HINT") % [str(roundi(Security.KICK_REP)), Hud.money_str(roundi(bet * (Placeable.COUNTER_RTP - 1.0)))]
@@ -3855,19 +3934,18 @@ func _refresh_group_info() -> void:
 	var upkeep := 0
 	var refund := 0
 	for o in _group:
-		counts[o.def.name] = counts.get(o.def.name, 0) + 1
+		counts[o.id] = counts.get(o.id, 0) + 1
 		if o.def.has("game") and o.def.game.type not in Catalog.SERVICES:
 			profit += o.profit
 		upkeep += object_upkeep(o)
 		if o.removable:
 			refund += sell_price(o)
 	var lines: Array[String] = []
-	for n: String in counts:
-		lines.append("%s ×%d" % [tr(n), counts[n]])
 	lines.append(tr("INFO_PROFIT") % Hud.money_str(profit))
 	lines.append(tr("HUD_UPKEEP") % upkeep)
 	lines.append(tr("INFO_GROUP_HINT"))
 	_hud.show_info(tr("INFO_GROUP") % _group.size(), "\n".join(lines), refund if refund > 0 else -1, true)
+	_hud.set_info_group(counts)
 	_hud.set_info_dealer(-1)
 	_hud.set_info_tournament("", false)
 	_hud.set_info_upgrade("", false)
