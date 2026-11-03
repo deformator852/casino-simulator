@@ -34,6 +34,7 @@ var _dealer_node: Node3D
 ## Upgrade level of a game (see Upgrades), shown by Props.upgrade_mark.
 var level := 0
 var _level_mark: Node3D
+var _pool_label: Label3D  # a progressive machine's jackpot, see show_pool()
 var _npcs: Array[Node3D] = []  # characters standing in the model (a guard at his post)
 
 ## Payout rate a cheater gets at card and table games.
@@ -182,6 +183,31 @@ func _top() -> float:
 	return top
 
 
+## The sum of a progressive jackpot over the machine.
+func show_pool(text: String) -> void:
+	if _pool_label == null:
+		_pool_label = Label3D.new()
+		_pool_label.font = UiSkin.show_font()
+		_pool_label.font_size = 56
+		_pool_label.outline_size = 12
+		_pool_label.pixel_size = 0.006
+		_pool_label.modulate = Color(1.0, 0.8, 0.35)
+		_pool_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_pool_label.no_depth_test = true
+		_pool_label.position = Vector3(0, 2.75, -0.7)
+		add_child(_pool_label)
+	_pool_label.text = text
+
+
+## A stage: the performer and the lights are there only during a show.
+func set_show(on: bool) -> void:
+	for n in _npcs:
+		n.visible = on
+	var lights := find_child("ShowLights", true, false) as Node3D
+	if lights:
+		lights.visible = on
+
+
 ## A guard leaves his post (and comes back) to walk a guest out.
 func set_npc_visible(on: bool) -> void:
 	for n in _npcs:
@@ -256,6 +282,8 @@ func play_round(bet: int, visitor: Node) -> int:
 	match g.type:
 		"slot":
 			payout = bet * _roll_pays(SLOT_PAYS, rate)
+			if g.get("progressive", false):
+				payout += main.progressive_round(self, bet)
 			_spin_reels()
 		"cards":
 			if randf() < rate * 0.5:

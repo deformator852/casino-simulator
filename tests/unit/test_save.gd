@@ -21,7 +21,8 @@ func _summary(main: Main) -> Dictionary:
 	return {"money": main.money, "halls": main.halls.duplicate(), "themes": main.hall_themes.duplicate(),
 		"kinds": main.hall_kinds.duplicate(), "expansions": main.expansions, "staff": main.staff_rooms.duplicate(),
 		"objects": objs, "day": main.day, "license": main.license_level, "held": main.tournament.held,
-		"tasks": main.challenges.tasks.duplicate(true), "tasks_done": main.challenges.done_total, "ads": main.marketing}
+		"tasks": main.challenges.tasks.duplicate(true), "tasks_done": main.challenges.done_total, "ads": main.marketing, "pool": main.specials.pool,
+		"best_stars": main.best_stars, "millionaire_week": main.millionaire_week}
 
 
 func test_round_trip() -> void:
@@ -45,6 +46,9 @@ func test_round_trip() -> void:
 	a.challenges.done_total = 4
 	a.challenges.tasks[0].done = true
 	a.marketing = "radio"
+	a.specials.pool = 43210
+	a.best_stars = 4
+	a.millionaire_week = 3
 	a.tournament.held = 2
 	var before := _summary(a)
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(a._save_data()))

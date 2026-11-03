@@ -294,11 +294,7 @@ STARS_TIP_PROFIT,· profit over 7 days %s / %s,· прибуток за 7 дні
 STARS_TIP_AMEN,· amenities %d%% / %d%% (bar and restroom seats for the games),· зручності %d%% / %d%% (місця бару й вбиральні на ігри),· удобства %d%% / %d%% (места бара и туалетов на игры)
 STARS_TIP_MAX,The highest rating.,Найвища оцінка.,Высшая оценка.
 STARS_TIP_REVIEW,Reviewed at the end of every day: stars can be lost too.,Переглядається наприкінці кожного дня: зірки можна й втратити.,Пересматривается в конце каждого дня: звёзды можно и потерять.
-STAR_PERKS_2,Tour groups start coming; appeal +2,Почнуть приїжджати туристичні групи; привабливість +2,Начнут приезжать тургруппы; привлекательность +2
-STAR_PERKS_3,More tour groups and high rollers; appeal +4,Більше турогруп і хайролерів; привабливість +4,Больше тургрупп и хайроллеров; привлекательность +4
-STAR_PERKS_4,Celebrities start coming; appeal +6,Почнуть приходити знаменитості; привабливість +6,Начнут приходить знаменитости; привлекательность +6
-STAR_PERKS_5,Celebrities more often; appeal +8,Знаменитості частіше; привабливість +8,Знаменитости чаще; привлекательность +8
-EVT_STAR_UP_TITLE,The casino now has %d stars!,Казино отримало %d зірок!,У казино теперь %d звёзд!
+EVT_STAR_UP_TITLE,The casino now has %d stars!,Зірок у казино тепер: %d!,Звёзд у казино теперь: %d!
 EVT_STAR_DOWN_TITLE,The casino dropped to %d stars,Казино опустилося до %d зірок,Казино опустилось до %d звёзд
 EVT_STAR_DOWN,Hover the stars at the top to see what's missing,"Наведіть на зірки вгорі, щоб побачити, чого бракує","Наведите на звёзды вверху, чтобы увидеть, чего не хватает"
 EVT_TOUR_TITLE,A tour group arrived,Приїхала туристична група,Приехала тургруппа
@@ -571,3 +567,39 @@ REPORT_REWARDS_S,Rewards,Нагороди,Награды
 REPORT_PASSIVE_S,Other casinos,Інші казино,Другие казино
 REPORT_MOOD_S,Mood,Настрій,Настроение
 REPORT_RIG_S,Rigging noticed,Підкрутку помітили,Подкрутку заметили
+ITEM_SLOT_PROGRESSIVE,Progressive Jackpot,Прогресивний джекпот,Прогрессивный джекпот
+ITEM_SLOT_PROGRESSIVE_DESC,"Every bet feeds one pool shared by all such machines, and any spin can win it all. A bigger pool draws more guests.","Кожна ставка поповнює спільний банк таких автоматів, і будь-який спін може забрати його весь. Більший банк приваблює більше гостей.","Каждая ставка пополняет общий банк таких автоматов, и любой спин может забрать его целиком. Чем больше банк, тем больше гостей он привлекает."
+ITEM_BACCARAT,Baccarat,Баккара,Баккара
+ITEM_BACCARAT_DESC,3 seats. A high-limit card table for those with deep pockets. Needs a dealer.,3 місця. Картковий стіл із високими ставками для заможних гостей. Потрібен дилер.,3 места. Карточный стол с высокими ставками для состоятельных гостей. Нужен дилер.
+ITEM_GRAND_WHEEL,Grand Wheel,Велике колесо,Большое колесо
+ITEM_GRAND_WHEEL_DESC,3 seats. The biggest wheel in town: win up to 50x. Needs a dealer.,3 місця. Найбільше колесо в місті: виграш до x50. Потрібен дилер.,3 места. Самое большое колесо в городе: выигрыш до x50. Нужен дилер.
+ITEM_GRAND_PIANO,Grand Piano,Рояль,Рояль
+ITEM_GRAND_PIANO_DESC,A live pianist: guests in this hall grow happier and play longer.,"Живий піаніст: гості в цьому залі стають щасливішими й грають довше.","Живой пианист: гости в этом зале становятся довольнее и играют дольше."
+ITEM_FOUNTAIN,Wishing Fountain,Фонтан бажань,Фонтан желаний
+ITEM_FOUNTAIN_DESC,"Guests walking past toss in a coin for luck: money for you, a better mood and more rounds from them.","Гості, що йдуть повз, кидають монетку на щастя: вам гроші, а вони в кращому настрої й грають довше.","Проходя мимо, гости бросают монетку на удачу: вам деньги, а у них настроение лучше и играют они дольше."
+ITEM_STAGE,Show Stage,Сцена,Сцена
+ITEM_STAGE_DESC,"A show every evening at 21:00: guests buy tickets, and for two hours more people and high rollers come.","Шоу щовечора о 21:00: гості купують квитки, а протягом двох годин приходить більше людей і хайролерів.","Шоу каждый вечер в 21:00: гости покупают билеты, а два часа приходит больше людей и хайроллеров."
+EVT_PROGRESSIVE_TITLE,PROGRESSIVE JACKPOT!,ПРОГРЕСИВНИЙ ДЖЕКПОТ!,ПРОГРЕССИВНЫЙ ДЖЕКПОТ!
+EVT_PROGRESSIVE,A guest took the whole pool. The whole casino saw it!,Гість забрав увесь банк. Це бачило все казино!,Гость забрал весь банк. Это видело всё казино!
+EVT_SHOW_TITLE,The show begins!,Шоу починається!,Шоу начинается!
+EVT_SHOW,Tickets sold; more guests are on their way.,"Квитки продано, гостей стане більше.","Билеты проданы, гостей станет больше."
+STAR_PERK_TOURS,Tour buses start coming,Приїжджають автобуси з туристами,Приезжают автобусы с туристами
+STAR_PERK_WALLETS,Guests come with fuller wallets,Гості приходять із повнішими гаманцями,Гости приходят с более полными кошельками
+STAR_PERK_ROLLERS,High rollers come more often,Хайролери заходять частіше,Хайроллеры заходят чаще
+STAR_PERK_CELEBRITIES,Celebrities start coming,Приїжджають знаменитості,Приезжают знаменитости
+STAR_PERK_CARPET,"A red carpet: stars stay longer, more fans follow","Червона доріжка: зірки лишаються довше, фанатів більше","Красная дорожка: звёзды остаются дольше, фанатов больше"
+STAR_PERK_MILLIONAIRE,A millionaire comes once a week,Раз на тиждень приїжджає мільйонер,Раз в неделю приезжает миллионер
+STAR_PERK_MORE_CELEBRITIES,Celebrities come more often,Знаменитості приїжджають частіше,Знаменитости приезжают чаще
+STAR_PERK_BONUS,A prize from the city,Премія від міста,Премия от города
+EVT_STAR_UP,NEW STAR,НОВА ЗІРКА,НОВАЯ ЗВЕЗДА
+EVT_STAR_OPENS,What you have now:,Що тепер у вас є:,Что теперь у вас есть:
+EVT_STAR_HINT,Keep the rating up: lose the star and all this goes with it until you win it back.,"Тримайте оцінку: втратите зірку — це зникне, поки її не повернете.","Держите оценку: потеряете звезду — всё это пропадёт, пока её не вернёте."
+EVT_STAR_BACK,It's back: %s,Знову діє: %s,Снова действует: %s
+STARS_TIP_PERK,· it brings: %s,· дасть: %s,· даст: %s
+STARS_TIP_NOW,You have now:,Зараз у вас є:,Сейчас у вас есть:
+TAG_MILLIONAIRE,Millionaire,Мільйонер,Миллионер
+EVT_MILLIONAIRE_TITLE,A millionaire is here!,Приїхав мільйонер!,Приехал миллионер!
+EVT_MILLIONAIRE,"He bets far over the table limits. Your best games had better be free.","Він ставить далеко понад ліміти столів. Нехай найкращі ігри будуть вільні.","Он ставит намного выше лимитов столов. Пусть лучшие игры будут свободны."
+EVT_MILLIONAIRE_LEFT_TITLE,The millionaire left,Мільйонер поїхав,Миллионер уехал
+EVT_MILLIONAIRE_LEFT_LOST,He left a fortune at your tables,Залишив за вашими столами цілий статок,Оставил за вашими столами целое состояние
+EVT_MILLIONAIRE_LEFT_WON,"He beat the casino, and he's smiling","Він обіграв казино й усміхається","Он обыграл казино и улыбается"

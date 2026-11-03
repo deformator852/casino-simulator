@@ -131,7 +131,7 @@ func _exit_tree() -> void:
 func play(name: String, where: Variant = null) -> void:
 	var s: Dictionary = SOUNDS[name]
 	var list: Array = _playing.get(name, [])
-	list = list.filter(func(p: Node) -> bool: return is_instance_valid(p))
+	list = list.filter(func(p: Variant) -> bool: return is_instance_valid(p))
 	if list.size() >= int(s.max):
 		return
 	var now := Time.get_ticks_msec()

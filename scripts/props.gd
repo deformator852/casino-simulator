@@ -237,6 +237,18 @@ static func upgrade_mark(level: int, size: Vector2i, height: float) -> Node3D:
 	return mark
 
 
+## A red carpet from x0 to x1 and z0 to z1.
+static func red_carpet(parent: Node3D, x0: float, x1: float, z0: float, z1: float) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(x1 - x0, 0.02, z1 - z0)
+	var carpet := MeshInstance3D.new()
+	carpet.mesh = mesh
+	carpet.material_override = flat_mat(Color("a5122a"))
+	carpet.position = Vector3((x0 + x1) * 0.5, 0.012, (z0 + z1) * 0.5)
+	parent.add_child(carpet)
+	return carpet
+
+
 ## `count` five-pointed stars in a row, with a dark edge so they read on any floor.
 static func stars_texture(count: int, color: Color) -> Texture2D:
 	var star := "M12 1.8l2.9 6.6 7.2.7-5.4 4.8 1.6 7.1L12 17.3 5.7 21l1.6-7.1L1.9 9.1l7.2-.7z"

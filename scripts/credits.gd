@@ -21,6 +21,7 @@ const POLY_PIZZA := [
 	["Torii Gate", "Hattie Stroud", "https://poly.pizza/m/07__lYTDdEH"],
 	["Vase", "Poly by Google", "https://poly.pizza/m/7img3RnfCzZ"],
 	["Record player", "Poly by Google", "https://poly.pizza/m/4-d0cvpHjpS"],
+	["Piano", "jeremy", "https://poly.pizza/m/7U-93vxPOER"],
 ]
 
 ## Kevin MacLeod's tracks (CC BY 4.0), each credited as the license asks.

@@ -45,6 +45,12 @@ const PALETTES := {
 		"bottom": ["111111", "f8f9fa"],
 		"hat_chance": 0.5,
 	},
+	"millionaire": {
+		"top": ["f8f9fa", "111111", "ffd60a"],
+		"bottom": ["111111", "f8f9fa"],
+		"shoes": ["0b0b0b"],
+		"hat_chance": 0.7,
+	},
 	"cheater": {
 		"top": ["22223b", "2f3e46", "3d3d3d", "4a4e69"],
 		"bottom": ["1b1b1b", "2b2d42"],

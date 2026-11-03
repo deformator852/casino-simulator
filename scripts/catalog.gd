@@ -136,6 +136,59 @@ const ITEMS := {
 		"game": {"type": "table", "bet": [100, 440], "time": 6.0, "rtp": 0.89,
 			"pays": [[0.45, 2], [0.10, 3], [0.01, 12]], "fx": "roulette", "reveal": 2.2},
 	},
+	# Top licenses' games: table limits for high rollers (see Specials for "progressive").
+	"slot_progressive": {
+		"tags": ["vip"],
+		"name": "ITEM_SLOT_PROGRESSIVE", "category": "game", "price": 12000, "upkeep": 180, "attract": 12, "license": 4,
+		"desc": "ITEM_SLOT_PROGRESSIVE_DESC",
+		"size": Vector2i(1, 2),
+		"parts": [
+			{"m": "Slot_Machine_02", "pos": Vector3(0, 0, -0.7), "reels": true},
+			{"g": "jackpot_topper", "pos": Vector3(0, 0, -0.7)},
+			{"m": "Chair_06", "pos": Vector3(0, 0, 0.2), "yaw": PI},
+		],
+		"seats": [{"pos": Vector3(0, 0, 0.2), "yaw": PI, "access": Vector2i(0, 2), "anim": "_Slot_Sitting"}],
+		"game": {"type": "slot", "bet": [200, 800], "time": 3.5, "rtp": 0.84, "progressive": true},
+	},
+	"baccarat": {
+		"tags": ["vip"],
+		"name": "ITEM_BACCARAT", "category": "game", "price": 25000, "upkeep": 350, "attract": 16, "license": 5,
+		"desc": "ITEM_BACCARAT_DESC",
+		"size": Vector2i(3, 4),
+		"dealer": {"pos": Vector3(0, 0, -1.45)},
+		"parts": [
+			{"g": "baccarat_table"},
+			{"m": "Chair_06", "pos": Vector3(-0.95, 0, 1.05), "yaw": PI},
+			{"m": "Chair_06", "pos": Vector3(0, 0, 1.05), "yaw": PI},
+			{"m": "Chair_06", "pos": Vector3(0.95, 0, 1.05), "yaw": PI},
+		],
+		"seats": [
+			{"pos": Vector3(-0.95, 0, 1.05), "yaw": PI, "access": Vector2i(0, 4), "anim": "_Slot_Sitting"},
+			{"pos": Vector3(0, 0, 1.05), "yaw": PI, "access": Vector2i(1, 4), "anim": "_Slot_Sitting"},
+			{"pos": Vector3(0.95, 0, 1.05), "yaw": PI, "access": Vector2i(2, 4), "anim": "_Slot_Sitting"},
+		],
+		"game": {"type": "cards", "bet": [300, 1200], "time": 6.0, "rtp": 0.9},
+	},
+	"grand_wheel": {
+		"tags": ["vip"],
+		"name": "ITEM_GRAND_WHEEL", "category": "game", "price": 50000, "upkeep": 600, "attract": 22, "license": 6,
+		"desc": "ITEM_GRAND_WHEEL_DESC",
+		"size": Vector2i(3, 3),
+		"dealer": {"pos": Vector3(1.25, 0, -0.5), "yaw": -0.5},
+		"parts": [
+			{"g": "grand_wheel"},
+			{"m": "Chair_06", "pos": Vector3(-0.95, 0, 0.75), "yaw": PI},
+			{"m": "Chair_06", "pos": Vector3(0, 0, 0.75), "yaw": PI},
+			{"m": "Chair_06", "pos": Vector3(0.95, 0, 0.75), "yaw": PI},
+		],
+		"seats": [
+			{"pos": Vector3(-0.95, 0, 0.75), "yaw": PI, "access": Vector2i(0, 3), "anim": "_Slot_Sitting"},
+			{"pos": Vector3(0, 0, 0.75), "yaw": PI, "access": Vector2i(1, 3), "anim": "_Slot_Sitting"},
+			{"pos": Vector3(0.95, 0, 0.75), "yaw": PI, "access": Vector2i(2, 3), "anim": "_Slot_Sitting"},
+		],
+		"game": {"type": "table", "bet": [500, 2000], "time": 6.0, "rtp": 0.88,
+			"pays": [[0.40, 2], [0.06, 5], [0.008, 15], [0.001, 50]], "fx": "wheel_z", "reveal": 2.6},
+	},
 	# Standing games from Poly Pizza (CC BY 3.0, see assets/polypizza/CREDITS.txt).
 	"arcade_machine": {
 		"tags": ["retro"],
@@ -233,6 +286,35 @@ const ITEMS := {
 		"desc": "ITEM_ROPE_DESC",
 		"size": Vector2i(1, 1),
 		"parts": [{"m": "Fence_07", "pos": Vector3(-0.47, 0, 0)}, {"m": "Fence_07", "pos": Vector3(0.47, 0, 0)}, {"m": "Fence_08"}],
+	},
+	# Items that change how the casino works (see Specials).
+	"grand_piano": {
+		"tags": ["vip"], "special": "piano",
+		"name": "ITEM_GRAND_PIANO", "category": "decor", "price": 12000, "upkeep": 150, "attract": 12, "license": 4,
+		"desc": "ITEM_GRAND_PIANO_DESC",
+		"size": Vector2i(3, 3),
+		"parts": [
+			{"pp": "grand_piano", "fit": 1.5, "pos": Vector3(0, 0, -0.3), "yaw": -PI * 0.5},
+			{"m": "Chair_06", "pos": Vector3(0, 0, 1.0), "yaw": PI},
+			{"npc": "1_Cashier", "pos": Vector3(0, 0, 1.0), "yaw": PI, "anim": "_Slot_Sitting"},
+		],
+	},
+	"wishing_fountain": {
+		"special": "fountain",
+		"name": "ITEM_FOUNTAIN", "category": "decor", "price": 30000, "upkeep": 100, "attract": 20, "license": 5,
+		"desc": "ITEM_FOUNTAIN_DESC",
+		"size": Vector2i(3, 3),
+		"parts": [{"pp": "fountain", "fit": 1.4}],
+	},
+	"show_stage": {
+		"tags": ["vip"], "special": "stage",
+		"name": "ITEM_STAGE", "category": "decor", "price": 60000, "upkeep": 500, "attract": 35, "license": 6,
+		"desc": "ITEM_STAGE_DESC",
+		"size": Vector2i(4, 3),
+		"parts": [
+			{"g": "stage"},
+			{"npc": "20_Showgirl", "pos": Vector3(0, 0.5, 0), "anim": "_Happy"},
+		],
 	},
 	# Themed decor from Poly Pizza (see assets/polypizza/CREDITS.txt), scaled by "fit".
 	"record_player": {

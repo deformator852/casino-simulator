@@ -72,6 +72,13 @@ func _process(_delta: float) -> bool:
 			main.buy_staff_room("security")
 			for id in ["slot_aqua", "slot_classic", "card_table", "security"]:
 				place_any(id, 1)
+			main.license_level = License.MAX_LEVEL
+			for id in ["slot_progressive", "grand_piano", "wishing_fountain", "show_stage", "baccarat", "grand_wheel"]:
+				var o := place_any(id, 0)
+				if o == null:
+					o = place_any(id, 1)
+				if o and o.def.has("dealer"):
+					main.hire_dealer(o, 2)
 			for id in ["fan_sofa", "fan_sofa", "bet_counter", "bar"]:
 				place_any(id, 2)
 			main.apply_upgrade("theme:1:vip")

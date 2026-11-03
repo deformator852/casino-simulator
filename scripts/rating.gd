@@ -6,11 +6,29 @@ class_name Rating
 const MAX_STARS := 5
 ## Requirements of stars 2..5: [reputation, 7-day profit, amenities 0..1].
 const NEEDS := {
-	2: [45, 5000, 0.5],
-	3: [55, 25000, 0.75],
-	4: [62, 80000, 1.0],
+	2: [45, 20000, 0.5],
+	3: [55, 60000, 0.75],
+	4: [62, 100000, 1.0],
 	5: [70, 200000, 1.0],
 }
+## Paid once per casino, the first time it earns each star (never for winning one back).
+const REWARD := {2: 2000, 3: 10000, 4: 30000, 5: 75000}
+## What each star brings: [line icon, text key]. Shown without figures on purpose.
+const PERKS := {
+	2: [["bus", "STAR_PERK_TOURS"]],
+	3: [["guests", "STAR_PERK_WALLETS"], ["crown", "STAR_PERK_ROLLERS"]],
+	4: [["star", "STAR_PERK_CELEBRITIES"], ["sparkle", "STAR_PERK_CARPET"]],
+	5: [["trophy", "STAR_PERK_MILLIONAIRE"], ["star", "STAR_PERK_MORE_CELEBRITIES"]],
+}
+## 3 stars: ordinary guests come with fuller wallets, while the rating holds.
+const FULL_WALLETS_STARS := 3
+const FULL_WALLETS := 1.3
+const FULL_WALLETS_KINDS := ["tourist", "student", "regular"]
+## 4 stars: the red carpet at the door.
+const CARPET_STARS := 4
+## 5 stars: a millionaire comes once a week and bets way over the table's limit.
+const MILLIONAIRE_STARS := 5
+const MILLIONAIRE_BET := 3.0
 ## Game seats one bar seat / one restroom stall serves.
 const SEATS_PER_BAR_SEAT := 12
 const SEATS_PER_STALL := 20
@@ -44,6 +62,35 @@ static func amenities(objects: Array[Placeable]) -> float:
 	var a := 0.5 if need_bar == 0 else 0.5 * minf(1.0, bar / float(need_bar))
 	var b := 0.5 if need_stalls == 0 else 0.5 * minf(1.0, stalls / float(need_stalls))
 	return a + b
+
+
+## The prize for first reaching `now` having reached `best` before (all stars in between).
+static func reward(best: int, now: int) -> int:
+	var sum := 0
+	for s in range(best + 1, now + 1):
+		sum += int(REWARD.get(s, 0))
+	return sum
+
+
+## Everything a rating of `stars` brings, in order of the stars: [icon, text key].
+static func perks_up_to(stars: int, from := 2) -> Array:
+	var out := []
+	for s in range(from, stars + 1):
+		out.append_array(PERKS[s])
+	return out
+
+
+## An ordinary guest's wallet at this rating.
+static func wallet_for(wallet: int, kind: String, stars: int) -> int:
+	if stars >= FULL_WALLETS_STARS and kind in FULL_WALLETS_KINDS:
+		return roundi(wallet * FULL_WALLETS)
+	return wallet
+
+
+## Does the week's millionaire come on `weekday` (1..7), `roll` being random 0..1? Any
+## day equally, and on the last at the latest.
+static func millionaire_due(weekday: int, roll: float) -> bool:
+	return roll < 1.0 / (8 - weekday)
 
 
 ## Stars earned with these figures.

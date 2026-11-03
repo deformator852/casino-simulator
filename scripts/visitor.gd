@@ -19,7 +19,9 @@ const KINDS := {
 	"high_roller": {"wallet": [5000, 13000], "rounds": [20, 40], "models": ["75", "cc"]},
 	# A celebrity (4+ stars, see Rating): plays like a high roller, draws a crowd while
 	# inside, and his mood moves the reputation when he leaves.
-	"celebrity": {"wallet": [15000, 30000], "rounds": [30, 50], "models": ["75"]},
+	"celebrity": {"wallet": [15000, 30000], "rounds": [45, 75], "models": ["75"]},
+	# Comes once a week to a 5-star casino (see Rating): bets far over the limits.
+	"millionaire": {"wallet": [80000, 150000], "rounds": [60, 100], "models": ["75"]},
 	"cheater": {"wallet": [320, 960], "rounds": [15, 40], "models": ["36", "75", "cc"]},
 	# Card counter: plays fair but wins at the card tables (see Placeable.COUNTER_RTP).
 	"counter": {"wallet": [500, 1500], "rounds": [30, 60], "models": ["36", "75", "cc"]},
@@ -59,6 +61,7 @@ var spent_total := 0
 var won_total := 0
 var rounds_left := 0
 var leaving := false
+var wished := false  # tossed a coin into a fountain this visit
 var kind := "tourist"
 ## Character model file name (without .glb), used for its portrait in the HUD.
 var model_id := ""
@@ -131,6 +134,8 @@ func setup(m: Main, start: Vector3, guest_kind := "tourist") -> void:
 			_add_tag("VIP", Hud.GOLD)
 		"celebrity":
 			_add_tag(tr("TAG_CELEBRITY"), Color(1.0, 0.55, 0.9))
+		"millionaire":
+			_add_tag(tr("TAG_MILLIONAIRE"), Hud.GOLD)
 		"inspector":
 			_add_tag(tr("TAG_INSPECTOR"), Color(0.55, 0.8, 1.0))
 
@@ -142,7 +147,7 @@ func portrait() -> String:
 
 ## High rollers and celebrities: max bets, pricier drinks, a higher bar to be asked out.
 func is_rich() -> bool:
-	return kind == "high_roller" or kind == "celebrity"
+	return kind in ["high_roller", "celebrity", "millionaire"]
 
 
 ## Marks a card counter the dealer has noticed.
@@ -453,6 +458,8 @@ func _bet(bet_min: int, bet_max: int) -> int:
 	var bet := bet_max if is_rich() else randi_range(bet_min, bet_max)
 	if kind == "student":
 		bet = bet_min
+	if kind == "millionaire":
+		bet = roundi(bet * Rating.MILLIONAIRE_BET)
 	return roundi(bet * main.bet_multiplier(_target))
 
 

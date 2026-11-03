@@ -21,12 +21,14 @@ How the code is split, who may talk to whom, and how to check a change.
 | `game_models.gd` (`GameModels`) | Models drawn from boxes and cylinders (roulette, dice, bar, restroom, vault door, …). | nothing |
 | `city.gd` (`City`) | The street and the city around the casino, the tour bus, passing cars. | nothing |
 | `catalog.gd` (`Catalog`) | Every item: price, size, seats, game, parts. Data only. | nothing |
-| `rating.gd`, `license.gd`, `day_events.gd` | Star rating, license goals, events of the day. Data and pure functions. | catalog |
+| `rating.gd`, `license.gd`, `day_events.gd` | Star rating and what each star brings, license goals, events of the day. Data and pure functions. | catalog |
+| `casino_sign.gd` (`CasinoSign`) | The sign over the street door: neon name, the rating's stars, chasing bulbs. | `Rating.MAX_STARS`, `Props` |
 | `camera_rig.gd`, `confetti.gd`, `char_util.gd` | Camera, an effect, character animation helpers. | nothing |
 | `save_game.gd`, `settings.gd`, `lang.gd` | Save slots on disk, settings, language. | nothing |
 | `upgrades.gd` (`Upgrades`) | Game upgrade levels (bronze, silver, gold): prices, licenses, what each level adds. The look is `Props.upgrade_mark`. | catalog data |
 | `challenges.gd` (`Challenges`) | Weekly tasks: picking them, targets, progress from the week's stats, rewards (signal `completed`), saving. | nothing |
 | `marketing.gd` (`Marketing`) | Ad campaigns: price, appeal, high rollers, the license each needs. | nothing |
+| `specials.gd` (`Specials`) | Rules of the top licenses' special items: the progressive jackpot's pool, the piano, the wishing fountain, the evening show. | nothing |
 | `creative_guest.gd` (`CreativeGuest`) | Guests put together from Creative Characters parts (face, hair, clothes, extras by kind) playing the casino characters' animations (same skeleton); faces for wins and losses. | `Outfits`, `CharUtil` |
 | `outfits.gd` (`Outfits`) | Guests' clothes: model parts recolored from palettes by guest kind, hats on or off. | nothing |
 | `empire.gd` (`Empire`) | The player's casinos: the one played is the save itself, the others are kept whole inside it and earn a share of their profit weekly; switching saves and restarts the scene with the other one. | nothing |

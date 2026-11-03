@@ -97,6 +97,9 @@ var tournament := Tournament.new()
 var security := Security.new()
 var challenges := Challenges.new()  # this week's tasks
 var empire := Empire.new()  # the player's casinos: this one and those left to run alone
+var specials := Specials.new()  # the jackpot's pool, the evening show
+var _special_timer := 1.0  # counts down to the next second of the special items
+var _jackpot_hit := false  # this round won the progressive jackpot: it has its own card
 var marketing := ""  # the running ad campaign (Marketing.CAMPAIGNS key), paid at the start of each week
 var guest_flow := GuestFlow.new()  # how often and which guests come  # the odds of catching cheaters, when to ask about winners  # the weekly poker tournament (see the tournament section)
 ## One entry per finished week: {week, net, reputation, guests}.
@@ -167,6 +170,8 @@ var _grid_overlay: Node3D
 var _grid_mat: ShaderMaterial
 var _room_root: Node3D  # floor, walls, lights: rebuilt when the halls change
 var _entrance: Node3D  # street and ropes in front of the door
+var _sign: CasinoSign  # over the door, shows the rating
+var _carpet: MeshInstance3D  # at the door from Rating.CARPET_STARS on
 var _hall_labels: Node3D
 var _hall_highlight: MeshInstance3D
 ## The hall the player clicked on (its panel replaces the shop), or -1.
@@ -373,6 +378,12 @@ func _setup_entrance() -> void:
 			_spawn_asset("Fence_07", Vector3(x, 0, H + dz), 0.0, _entrance)
 		for dz in [1.08, 2.03]:
 			_spawn_asset("Fence_08", Vector3(x, 0, H + dz), PI * 0.5, _entrance)
+	var middle := (door_x[0] + door_x[-1] + 1) * 0.5
+	_sign = CasinoSign.new()
+	_sign.position = Vector3(middle, 0, H + 0.45)
+	_entrance.add_child(_sign)
+	_carpet = Props.red_carpet(_entrance, door_x[0] - 0.3, door_x[-1] + 1.3, H, H + 2.7)
+	_show_star_marks()
 
 
 # --- halls -------------------------------------------------------------------
@@ -2040,6 +2051,7 @@ func _process(delta: float) -> void:
 	_update_day(delta)
 	_update_tournament(delta)
 	_update_matches()
+	_update_specials(delta)
 	_update_spawning(delta)
 	_update_walls()
 	_update_cursor()
@@ -2047,7 +2059,9 @@ func _process(delta: float) -> void:
 	if _ui_timer <= 0.0 or Engine.time_scale == 0.0:
 		_ui_timer = 0.2
 		_check_license()
+		_show_pending_star()
 		challenges.update(_task_stats())
+		_show_jackpot_pool()
 		_refresh_stats()
 		if _selected or not _moving.is_empty() or not _group.is_empty():
 			_refresh_info()
@@ -2141,10 +2155,18 @@ func _update_spawning(delta: float) -> void:
 			_hud.notify("celebrity", Color(1.0, 0.55, 0.9), "guest:75:happy", tr("EVT_CELEBRITY_TITLE"), tr("EVT_CELEBRITY"),
 				tr("EVT_CELEBRITY_HINT"), 6.0)
 			star.add_mood(10.0))
+	if _millionaire_at >= 0.0 and hour() >= _millionaire_at:
+		_millionaire_at = -1.0
+		millionaire_week = current_week()
+		_arrive("millionaire", func(_v: Visitor) -> void:
+			audio.play("win_big")
+			_hud.notify("millionaire", Hud.GOLD, "guest:75:happy", tr("EVT_MILLIONAIRE_TITLE"), tr("EVT_MILLIONAIRE"), "", 7.0))
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0:
 		return
 	var flow := DayEvents.spawn_multiplier(day_event()) * (Tournament.FLOW if tournament_running() else 1.0)
+	if specials.show_running:
+		flow *= Specials.SHOW_FLOW
 	if visitors.any(func(g: Visitor) -> bool: return g.kind == "celebrity"):
 		flow *= CELEBRITY_FLOW
 	_spawn_timer = GuestFlow.interval(hour(), attraction(), flow, visitors.size(), seat_count())
@@ -2176,6 +2198,7 @@ func _spawn_visitor(kind := "", from: Variant = null) -> Visitor:
 	if v.kind == "inspector":
 		return v
 	visitors.append(v)
+	v.wallet = Rating.wallet_for(v.wallet, v.kind, stars)
 	if v.kind == "high_roller":
 		today.high_rollers += 1
 		_hud.notify("high_roller", Hud.GOLD, "guest:75:happy", tr("EVT_HIGH_ROLLER_TITLE"), "", "", 3.0,
@@ -2191,6 +2214,8 @@ func _roll_guest_kind() -> String:
 			vip_halls += 1
 	var event := day_event()
 	var rollers := float(Rating.HIGH_ROLLERS[stars - 1]) + Marketing.rollers(marketing)
+	if specials.show_running:
+		rollers += Specials.SHOW_ROLLERS
 	var weights := GuestFlow.kind_weights(reputation, vip_halls, rollers, day,
 		func(kind: String) -> float: return DayEvents.kind_multiplier(event, kind))
 	return guest_flow.pick_kind(weights)
@@ -2339,6 +2364,8 @@ func attraction() -> int:
 	for o in objects:
 		items += Upgrades.attract(o.def, o.level)
 	items += Marketing.attract(marketing)
+	if objects.any(func(o: Placeable) -> bool: return o.def.has("game") and o.def.game.get("progressive", false)):
+		items += specials.jackpot_attract()
 	return GuestFlow.attraction(reputation, int(Rating.ATTRACTION[stars - 1]), items, live_match() != null,
 		open_match() != null, SPORTS_LIVE_ATTRACT)
 
@@ -2440,7 +2467,7 @@ func _seat_preference(v: Visitor, o: Placeable, bonus: String) -> float:
 		"regular":
 			if g.type == "slot":
 				w *= 3.0
-		"high_roller", "celebrity":
+		"high_roller", "celebrity", "millionaire":
 			w *= maxf(1.0, int(g.bet[1]) / 30.0)
 			if bonus == "vip":
 				w *= 4.0
@@ -2475,9 +2502,13 @@ func on_round(obj: Placeable, bet: int, payout: int, v: Visitor) -> void:
 	# The game may be sold before the result shows, so keep what the card needs.
 	var item_id := obj.id
 	var item_name: String = obj.def.name
+	var jackpot_card := _jackpot_hit
+	_jackpot_hit = false
 	get_tree().create_timer(delay).timeout.connect(func() -> void:
 		# The guest's winnings over the bet, as the casino loses them.
-		if payout >= bet * JACKPOT_MULT:
+		if jackpot_card:
+			pass
+		elif payout >= bet * JACKPOT_MULT:
 			audio.play("jackpot")
 		elif payout >= bet * Placeable.BIG_WIN:
 			audio.play("win_big", pos)
@@ -2488,10 +2519,106 @@ func on_round(obj: Placeable, bet: int, payout: int, v: Visitor) -> void:
 			float_text(pos, tr("FLOAT_WIN") % Hud.money_str(payout - bet), Hud.RED if big else Color(1, 0.7, 0.5), 56 if big else 40)
 		else:
 			float_text(pos, "+" + Hud.money_str(bet), Hud.GREEN, 36)
-		if payout >= bet * JACKPOT_MULT:
+		if payout >= bet * JACKPOT_MULT and not jackpot_card:
 			_hud.notify("jackpot", Hud.GOLD, "item:" + item_id, tr("EVT_JACKPOT_TITLE"), tr(item_name), "", 3.5,
 				[["trophy", "-" + Hud.money_str(payout), Hud.RED]])
 	)
+
+
+## A round at a progressive machine: feeds the pool and returns the prize (nearly always 0).
+func progressive_round(obj: Placeable, bet: int) -> int:
+	var prize := specials.jackpot_round(bet)
+	if prize == 0:
+		return 0
+	_jackpot_hit = true
+	var pos := obj.position
+	var item_id := obj.id
+	get_tree().create_timer(1.4).timeout.connect(func() -> void:
+		audio.play("jackpot")
+		Confetti.burst(self, pos + Vector3.UP * 2.5, Vector2(4, 4), 120)
+		_hud.notify("progressive", Hud.GOLD, "item:" + item_id, tr("EVT_PROGRESSIVE_TITLE"), tr("EVT_PROGRESSIVE"), "", 6.0,
+			[["trophy", "-" + Hud.money_str(prize), Hud.RED]]))
+	change_reputation(Specials.JACKPOT_REP)
+	for v in visitors:
+		v.add_mood(Specials.JACKPOT_MOOD)
+	return prize
+
+
+## The pool's sum over every progressive machine.
+func _show_jackpot_pool() -> void:
+	for o in objects:
+		if o.def.has("game") and o.def.game.get("progressive", false):
+			o.show_pool(Hud.money_str(specials.pool))
+
+
+## Once a second of game time: the piano's halls, the fountains, the stage's show.
+func _update_specials(delta: float) -> void:
+	_special_timer -= delta
+	if _special_timer > 0.0:
+		return
+	_special_timer += 1.0
+	var piano_halls := {}
+	var show_halls := {}
+	var fountains: Array[Placeable] = []
+	var stages: Array[Placeable] = []
+	for o in objects:
+		match o.def.get("special", ""):
+			"piano":
+				piano_halls[hall_of(o)] = true
+			"fountain":
+				fountains.append(o)
+			"stage":
+				stages.append(o)
+				show_halls[hall_of(o)] = true
+	if specials.update_show(hour(), day, not stages.is_empty()):
+		_start_show(stages)
+	for o in stages:
+		o.set_show(specials.show_running)
+	for v in visitors:
+		var hall: int = _floor.get(Vector2i(floori(v.position.x), floori(v.position.z)), -1)
+		if piano_halls.has(hall):
+			v.add_mood(Specials.PIANO_MOOD)
+			if v.state == Visitor.State.PLAY and specials.rng.randf() < Specials.PIANO_STAY:
+				v.rounds_left += 1
+		if specials.show_running and show_halls.has(hall):
+			v.add_mood(Specials.SHOW_MOOD)
+		if not v.wished and not v.leaving and v.state == Visitor.State.WALK:
+			for f in fountains:
+				if v.position.distance_to(f.position) <= Specials.WISH_RADIUS:
+					_toss_coin(v, f)
+					break
+
+
+## A guest walking past a fountain makes a wish: a coin for the casino, more play.
+func _toss_coin(v: Visitor, fountain: Placeable) -> void:
+	v.wished = true
+	var coin := mini(specials.wish_coin(v.is_rich()), v.wallet)
+	if coin <= 0:
+		return
+	v.wallet -= coin
+	v.rounds_left += Specials.WISH_ROUNDS
+	v.add_mood(Specials.WISH_MOOD)
+	money += coin
+	today.fees += coin
+	audio.play("coins", fountain.position)
+	float_text(fountain.position + Vector3.UP * 2.4, "+" + Hud.money_str(coin), Hud.GOLD, 36)
+
+
+## The evening show starts: everyone in the casino who can afford it buys a ticket.
+func _start_show(stages: Array[Placeable]) -> void:
+	var takings := 0
+	for v in visitors:
+		var ticket := Specials.ticket(v.is_rich())
+		if v.wallet >= ticket:
+			v.wallet -= ticket
+			takings += ticket
+	money += takings
+	today.fees += takings
+	audio.play("license_up")
+	for o in stages:
+		Confetti.burst(self, o.position + Vector3.UP * 3.0, Vector2(o.def.size), 120)
+	_hud.notify("show", Color(1.0, 0.55, 0.9), "item:" + stages[0].id, tr("EVT_SHOW_TITLE"), tr("EVT_SHOW"), "", 6.0,
+		[["coin", "+" + Hud.money_str(takings), Hud.GREEN]])
 
 
 ## What a round at `obj` sounds like: reels, cards, the roulette ball, dice or chips.
@@ -2544,7 +2671,7 @@ func try_catch_cheater(v: Visitor, obj: Placeable) -> bool:
 	change_reputation(1.0)
 	float_text(obj.position + Vector3.UP * 2.6, tr("FLOAT_CHEATER_CAM" if on_camera else "FLOAT_CHEATER"), Hud.GOLD, 44)
 	_hud.notify("cheater", Hud.GOLD, "guest:security", tr("EVT_CHEATER_CAM_TITLE" if on_camera else "EVT_CHEATER_TITLE"),
-		"", "", 3.0, [["coin", "+" + Hud.money_str(taken), Hud.GREEN], ["heart", "+1", Hud.GREEN]])
+		"", "", 3.0, [["coin", "+" + Hud.money_str(taken), Hud.GREEN], ["medal", "+1", Hud.GREEN]])
 	if on_camera:
 		_send_guard(v)  # the nearest guard walks over; with none he is just shown out
 	else:
@@ -2623,7 +2750,7 @@ func inspector_check(_v: Visitor, obj: Placeable) -> void:
 	change_reputation(-INSPECTOR_FINE_REP)
 	float_text(pos, tr("FLOAT_FINE") % Hud.money_str(INSPECTOR_FINE), Hud.RED, 48)
 	_hud.notify("fine", Hud.RED, "item:" + obj.id, tr("EVT_FINE_TITLE") % Hud.money_str(INSPECTOR_FINE),
-		tr("EVT_FINE") % tr(obj.def.name), "", 4.0, [["heart", "-" + String.num(INSPECTOR_FINE_REP), Hud.RED]])
+		tr("EVT_FINE") % tr(obj.def.name), "", 4.0, [["medal", "-" + String.num(INSPECTOR_FINE_REP), Hud.RED]])
 	if obj == _selected:
 		_refresh_info()
 
@@ -2642,6 +2769,8 @@ func visitor_left(v: Visitor) -> void:
 	visitors.erase(v)
 	if v.kind == "celebrity":
 		_celebrity_left(v)
+	if v.kind == "millionaire":
+		_millionaire_left(v)
 	if v.kind == "inspector":
 		_inspector = null
 		if not _inspector_fined:
@@ -2763,7 +2892,7 @@ func _refresh_info() -> void:
 		var tip := tr("INFO_LEVEL") % [tr("UPGRADE_%d" % level), roundi((Upgrades.bet(level) - 1.0) * 100)] if level > 0 \
 			else tr("INFO_LEVEL_0")
 		stats.append(["star", tr("UPGRADE_%d" % level) if level > 0 else "—", tip, Upgrades.COLORS[level] if level > 0 else Hud.HINT])
-	stats.append(["magnet", "+%d" % Upgrades.attract(d, level), tr("HUD_APPEAL") % Upgrades.attract(d, level)])
+	stats.append(["sparkle", "+%d" % Upgrades.attract(d, level), tr("HUD_APPEAL") % Upgrades.attract(d, level)])
 	stats.append(["wrench", tr("UNIT_PER_DAY") % Hud.money_str(Upgrades.upkeep(d, level)), tr("HUD_UPKEEP") % Upgrades.upkeep(d, level)])
 	_hud.set_info_upgrade(_upgrade_button_text(d, level) if not carrying and Upgrades.upgradable(d) else "",
 		not carrying and Upgrades.upgrade_problem(d, level, license_level, money) == "")
@@ -2828,9 +2957,10 @@ func _save_data() -> Dictionary:
 		# A tournament that is on starts over after loading.
 		"tournament_week": tournament.week, "tournament_at": hour() if tournament.running() else tournament.at,
 		"license": license_level, "day_profits": _day_profits, "clean_days": _clean_days, "tournaments_held": tournament.held, "stars": stars,
+		"best_stars": best_stars, "millionaire_week": millionaire_week,
 		"history": history, "records": records,
 		"staff_rooms": staff_rooms, "door_x": door_x[0], "objects": objs,
-		"challenges": challenges.to_save(), "marketing": marketing, "empire": empire.to_save()}
+		"challenges": challenges.to_save(), "specials": specials.to_save(), "marketing": marketing, "empire": empire.to_save()}
 	d.merge(hall_data.to_save())
 	return d
 
@@ -2869,6 +2999,12 @@ func _load_game(d: Dictionary) -> void:
 	_clean_days = int(d.get("clean_days", 0))
 	tournament.held = int(d.get("tournaments_held", 0))
 	stars = int(d.get("stars", 1))
+	# A save from before star prizes has been paid nothing, but gets none for the past.
+	best_stars = int(d.get("best_stars", stars))
+	millionaire_week = int(d.get("millionaire_week", 0))
+	_pending_star = 0
+	_millionaire_at = -1.0
+	_show_star_marks()
 	history.clear()
 	for h: Dictionary in d.get("history", []):
 		history.append({"week": int(h.week), "net": int(h.net), "reputation": float(h.reputation), "guests": int(h.guests)})
@@ -2918,6 +3054,7 @@ func _load_game(d: Dictionary) -> void:
 		for theme in hall_themes:
 			license_level = maxi(license_level, License.theme_level(theme))
 	empire.from_save(d.get("empire", {}))
+	specials.from_save(d.get("specials", {}))
 	challenges.from_save(d.get("challenges", {}))
 	if challenges.tasks.is_empty():
 		_plan_tasks({})
@@ -2930,14 +3067,18 @@ func _load_game(d: Dictionary) -> void:
 # --- star rating ---------------------------------------------------------------
 
 ## Guests who come by car (City.vip_car).
-const VIP_CAR_KINDS := ["high_roller", "celebrity"]
+const VIP_CAR_KINDS := ["high_roller", "celebrity", "millionaire"]
 ## A celebrity in the casino brings this many more guests.
-const CELEBRITY_FLOW := 1.5
+const CELEBRITY_FLOW := 2.0
 ## Size of a tour group.
 const TOUR_SIZE := [6, 10]
 var stars := 1
 var _tour_at := -1.0  # hour today when a tour group arrives, -1: none
 var _celebrity_at := -1.0  # hour today when a celebrity comes, -1: none
+var _millionaire_at := -1.0  # hour today when the millionaire comes, -1: none
+var millionaire_week := 0  # the last week he came
+var best_stars := 1  # the most this casino has ever had: a star pays once
+var _pending_star := 0  # a star won and its banner not shown yet (the report comes first)
 
 
 func _profit_7_days() -> int:
@@ -2950,20 +3091,62 @@ func _review_stars() -> void:
 	if now == stars:
 		return
 	var up := now > stars
+	var from := stars
 	stars = now
+	_show_star_marks()
 	if up:
-		var perks := tr("STAR_PERKS_%d" % stars)
-		_hud.notify("stars", Hud.GOLD, "hall", tr("EVT_STAR_UP_TITLE") % stars, perks, "", 6.0)
 		var r := halls[0]
 		Confetti.burst(self, Vector3(r.get_center().x, 3.0, r.get_center().y), Vector2(r.size), 160)
+		if now > best_stars:
+			var prize := Rating.reward(best_stars, now)
+			money += prize
+			today.rewards += prize
+			_pending_star = maxi(best_stars, from) + 1
+			best_stars = now
+		else:
+			# Won back: no prize, and the card says what's back.
+			var texts: Array[String] = []
+			for p: Array in Rating.perks_up_to(now, from + 1):
+				texts.append(tr(p[1]))
+			_hud.notify("stars", Hud.GOLD, "hall", tr("EVT_STAR_UP_TITLE") % now, tr("EVT_STAR_BACK") % ", ".join(texts), "", 6.0)
 	else:
 		_hud.notify("stars", Hud.RED, "hall", tr("EVT_STAR_DOWN_TITLE") % stars, tr("EVT_STAR_DOWN"), "", 6.0)
 
 
-## Today's tour group and celebrity, by the chances of the current stars.
+## The banner of a new star, once nothing else is on the screen (it waits for the week
+## report and other banners). `_pending_star`: the first star it speaks of.
+func _show_pending_star() -> void:
+	if _pending_star == 0 or _day_break or _loading or _hud._banner_modal:
+		return
+	var perks: Array[Dictionary] = [{"text": tr("STAR_PERK_BONUS"), "picture": "icon:coin"}]
+	for p: Array in Rating.perks_up_to(best_stars, _pending_star):
+		perks.append({"text": tr(p[1]), "picture": "icon:" + String(p[0])})
+	_pending_star = 0
+	audio.play("license_up")
+	_hud.notify_star_up(best_stars, perks)
+
+
+## What shows the rating outside: the sign, the carpet.
+func _show_star_marks() -> void:
+	_sign.set_stars(stars)
+	_carpet.visible = stars >= Rating.CARPET_STARS
+
+
+## The week's millionaire has gone: what he left behind.
+func _millionaire_left(v: Visitor) -> void:
+	var net := v.spent_total - v.won_total
+	_hud.notify("millionaire", Hud.GOLD if net >= 0 else Hud.RED, "guest:75:happy", tr("EVT_MILLIONAIRE_LEFT_TITLE"),
+		tr("EVT_MILLIONAIRE_LEFT_LOST" if net >= 0 else "EVT_MILLIONAIRE_LEFT_WON"), "", 6.0,
+		[["coin", ("+" if net >= 0 else "-") + Hud.money_str(absi(net)), Hud.GREEN if net >= 0 else Hud.RED]])
+
+
+## Today's tour group, celebrity and millionaire, by the chances of the current stars.
 func _plan_star_guests() -> void:
 	_tour_at = randf_range(10.0, 20.0) if randf() < Rating.TOUR_CHANCE[stars - 1] else -1.0
 	_celebrity_at = randf_range(18.0, 23.0) if randf() < Rating.CELEBRITY_CHANCE[stars - 1] else -1.0
+	var due := stars >= Rating.MILLIONAIRE_STARS and millionaire_week != current_week() \
+		and Rating.millionaire_due((day - 1) % WEEK_DAYS + 1, randf())
+	_millionaire_at = randf_range(14.0, 22.0) if due else -1.0
 
 
 func _tour_group() -> void:
@@ -2979,7 +3162,7 @@ func _celebrity_left(v: Visitor) -> void:
 	var good := delta >= 0.0
 	_hud.notify("celebrity", Hud.GREEN if good else Hud.RED, "guest:75:happy", tr("EVT_CELEBRITY_LEFT_TITLE"),
 		tr("EVT_CELEBRITY_LEFT_GOOD" if good else "EVT_CELEBRITY_LEFT_BAD"), "", 5.0,
-		[["heart", ("+%d" if good else "%d") % roundi(delta), Hud.GREEN if good else Hud.RED]])
+		[["medal", ("+%d" if good else "%d") % roundi(delta), Hud.GREEN if good else Hud.RED]])
 
 
 ## Tooltip of the stars: what the rating is made of and what the next star needs.
@@ -2992,9 +3175,14 @@ func _stars_tip() -> String:
 		lines.append(tr("STARS_TIP_REP") % [roundi(reputation), n[0]])
 		lines.append(tr("STARS_TIP_PROFIT") % [Hud.money_str(_profit_7_days()), Hud.money_str(n[1])])
 		lines.append(tr("STARS_TIP_AMEN") % [roundi(amen * 100), roundi(n[2] * 100)])
-		lines.append(tr("STAR_PERKS_%d" % (stars + 1)))
+		for p: Array in Rating.PERKS[stars + 1]:
+			lines.append(tr("STARS_TIP_PERK") % tr(p[1]))
 	else:
 		lines.append(tr("STARS_TIP_MAX"))
+	if stars > 1:
+		lines.append(tr("STARS_TIP_NOW"))
+		for p: Array in Rating.perks_up_to(stars):
+			lines.append("· " + tr(p[1]))
 	lines.append(tr("STARS_TIP_REVIEW"))
 	return "\n".join(lines)
 
@@ -3085,7 +3273,7 @@ func _on_task_done(t: Dictionary) -> void:
 	audio.play("task_done")
 	change_reputation(Challenges.REP)
 	_hud.notify("task", Hud.GOLD, "coin", tr("EVT_TASK_DONE_TITLE"), tr("TASK_" + String(t.kind).to_upper()) % _task_target_text(t),
-		"", 5.0, [["gift", "+" + Hud.money_str(int(t.reward)), Hud.GREEN], ["heart", "+%d" % roundi(Challenges.REP), Hud.GREEN]])
+		"", 5.0, [["gift", "+" + Hud.money_str(int(t.reward)), Hud.GREEN], ["medal", "+%d" % roundi(Challenges.REP), Hud.GREEN]])
 
 
 func _task_target_text(t: Dictionary) -> String:
@@ -3635,7 +3823,7 @@ func _end_tournament() -> void:
 	change_reputation(r.reputation)
 	_hud.notify("tournament_end", Hud.GREEN, "item:card_table", tr("EVT_TOURNAMENT_END_TITLE"), "", "", 5.0,
 		[["guests", str(r.players)], ["coin", "+" + Hud.money_short(r.pool - r.prize), Hud.GREEN],
-			["trophy", Hud.money_short(r.prize)], ["heart", "+" + String.num(r.reputation, 1), Hud.GREEN]])
+			["trophy", Hud.money_short(r.prize)], ["medal", "+" + String.num(r.reputation, 1), Hud.GREEN]])
 	_refresh_info()
 
 

@@ -35,6 +35,7 @@ const KIND_STYLE := {
 	"student": {"headphones": 0.35, "glasses": 0.2},
 	"high_roller": {"no": ["T_Shirt_009", "Shorts_003", "Shoe_Slippers_002", "Shoe_Slippers_005"], "moustache": 0.4},
 	"celebrity": {"glasses": 0.9, "no": ["Shorts_003", "Shoe_Slippers_002", "Shoe_Slippers_005"]},
+	"millionaire": {"moustache": 0.6, "no": ["T_Shirt_009", "Shorts_003", "Shoe_Slippers_002", "Shoe_Slippers_005"]},
 	"cheater": {"glasses": 0.7, "moustache": 0.4},
 	"regular": {"moustache": 0.3, "no": ["Shoe_Slippers_002", "Shoe_Slippers_005"]},
 }

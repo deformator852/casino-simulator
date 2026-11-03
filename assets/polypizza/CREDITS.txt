@@ -13,3 +13,7 @@ gong.glb            "Gong" by Poly by Google          https://poly.pizza/m/c3iMv
 torii.glb           "Torii Gate" by Hattie Stroud     https://poly.pizza/m/07__lYTDdEH
 vases.glb           "Vase" by Poly by Google          https://poly.pizza/m/7img3RnfCzZ
 record_player.glb   "Record player" by Poly by Google https://poly.pizza/m/4-d0cvpHjpS
+grand_piano.glb     "Piano" by jeremy                 https://poly.pizza/m/7U-93vxPOER
+
+This one is CC0 1.0 (public domain, credited anyway):
+fountain.glb        "Fountain" by Isa Lousberg        https://poly.pizza/m/WHc7dwttlk

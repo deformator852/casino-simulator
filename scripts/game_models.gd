@@ -34,6 +34,14 @@ static func build(model: String) -> Node3D:
 			_dice_table(root)
 		"money_wheel":
 			_money_wheel(root)
+		"jackpot_topper":
+			_jackpot_topper(root)
+		"baccarat_table":
+			_baccarat_table(root)
+		"grand_wheel":
+			_grand_wheel(root)
+		"stage":
+			_stage(root)
 		"lantern_post":
 			_lantern_post(root)
 		"bar":
@@ -162,6 +170,93 @@ static func _money_wheel(root: Node3D) -> void:
 	var pointer := _add(root, _prism(Vector3(0.14, 0.2, 0.06)), RED, c + Vector3(0, 0.92, 0.06), Vector3(0, 0, PI))
 	pointer.name = "Pointer"
 	_add(root, _sphere(0.06), GOLD, c + Vector3(0, 1.03, 0.06))
+
+
+## Crown of a progressive machine: a gold plinth with beacons (Placeable hangs the
+## pool's sum above it).
+static func _jackpot_topper(root: Node3D) -> void:
+	var y := 2.02
+	_add(root, _box(Vector3(0.78, 0.1, 0.5)), GOLD_DARK, Vector3(0, y, 0))
+	_add(root, _box(Vector3(0.62, 0.16, 0.36)), RED, Vector3(0, y + 0.13, 0))
+	_add(root, _torus(0.07, 0.13), GOLD, Vector3(0, y + 0.3, 0), Vector3(PI * 0.5, 0, 0))
+	for x: float in [-0.32, 0.32]:
+		_add(root, _sphere(0.08), ORANGE, Vector3(x, y + 0.13, 0))
+
+
+## A high-limit table: dark wood, a gold rim, plum felt, the shoe and three boxes.
+static func _baccarat_table(root: Node3D) -> void:
+	_table_base(root, Vector2(2.8, 1.4))
+	_stadium(root, Vector2(2.9, 1.5), 0.05, 0.74, GOLD)
+	_stadium(root, Vector2(2.8, 1.4), 0.07, 0.77, BLACK)
+	_stadium(root, Vector2(2.66, 1.26), 0.02, 0.84, PURPLE)
+	for x: float in [-0.75, 0.0, 0.75]:
+		_add(root, _torus(0.14, 0.17), GOLD, Vector3(x, 0.862, 0.12))
+		_add(root, _box(Vector3(0.1, 0.006, 0.15)), WHITE, Vector3(x, 0.864, -0.32), Vector3(0, x * 0.3, 0))
+	_add(root, _box(Vector3(0.34, 0.14, 0.14)), BLACK, Vector3(0.95, 0.93, -0.6), Vector3(0, -0.4, 0))
+	_add(root, _box(Vector3(0.3, 0.1, 0.1)), GOLD_DARK, Vector3(0.95, 0.93, -0.6), Vector3(0, -0.4, 0))
+	_chips(root, [Vector3(-0.75, 0.86, 0.12), Vector3(0.0, 0.86, 0.12), Vector3(0.75, 0.86, 0.12),
+		Vector3(-0.45, 0.86, -0.55), Vector3(-0.15, 0.86, -0.55), Vector3(0.15, 0.86, -0.55)])
+
+
+## A wheel taller than a man on a stepped gold base, ringed with lamps.
+static func _grand_wheel(root: Node3D) -> void:
+	var c := Vector3(0, 1.75, -0.75)
+	_add(root, _box(Vector3(2.6, 0.12, 0.9)), BLACK, Vector3(0, 0.06, -0.85))
+	_add(root, _box(Vector3(2.2, 0.1, 0.7)), GOLD_DARK, Vector3(0, 0.17, -0.85))
+	for x: float in [-0.5, 0.5]:
+		_add(root, _box(Vector3(0.16, 1.4, 0.16)), GOLD, Vector3(x, 0.85, -0.95))
+	_add(root, _cyl(1.4, 1.4, 0.1, 48), BLACK, c + Vector3(0, 0, -0.1), Vector3(PI * 0.5, 0, 0))
+	_add(root, _torus(1.3, 1.44), GOLD, c, Vector3(PI * 0.5, 0, 0))
+
+	var wheel := Node3D.new()
+	wheel.name = "Wheel"
+	wheel.position = c
+	root.add_child(wheel)
+	var cols := [RED, BLACK, GOLD, PURPLE, BLUE, BLACK, RED, ORANGE]
+	var seg_cols: Array[Vector2] = []
+	for i in 40:
+		seg_cols.append(cols[i % cols.size()] if i % 20 != 0 else WHITE)
+	var face := MeshInstance3D.new()
+	face.mesh = _wedges(0.32, 1.28, seg_cols)
+	wheel.add_child(face)
+	for i in seg_cols.size():
+		var a := TAU * i / seg_cols.size()
+		_add(wheel, _cyl(0.02, 0.02, 0.1), GOLD_DARK, Vector3(-sin(a) * 1.27, cos(a) * 1.27, 0.03), Vector3(PI * 0.5, 0, 0))
+	_add(wheel, _cyl(0.34, 0.34, 0.06), BLACK, Vector3(0, 0, 0.01), Vector3(PI * 0.5, 0, 0))
+	_add(wheel, _cyl(0.22, 0.28, 0.1), GOLD, Vector3(0, 0, 0.05), Vector3(PI * 0.5, 0, 0))
+	for i in 20:
+		var a := TAU * i / 20.0
+		_add(root, _sphere(0.05), ORANGE if i % 2 == 0 else WHITE, c + Vector3(-sin(a) * 1.37, cos(a) * 1.37, 0.06))
+
+	var pointer := _add(root, _prism(Vector3(0.22, 0.3, 0.08)), RED, c + Vector3(0, 1.48, 0.08), Vector3(0, 0, PI))
+	pointer.name = "Pointer"
+	_add(root, _sphere(0.09), GOLD, c + Vector3(0, 1.66, 0.08))
+
+
+## Raised boards, red curtains and footlights. "ShowLights" is on during a show.
+static func _stage(root: Node3D) -> void:
+	_add(root, _box(Vector3(3.9, 0.42, 2.9)), BLACK, Vector3(0, 0.21, 0))
+	_add(root, _box(Vector3(3.8, 0.08, 2.8)), WOOD, Vector3(0, 0.46, 0))
+	_add(root, _box(Vector3(3.92, 0.05, 0.05)), GOLD, Vector3(0, 0.44, 1.44))
+	_add(root, _box(Vector3(3.9, 3.0, 0.1)), RED, Vector3(0, 1.9, -1.4))
+	for i in 9:
+		_add(root, _box(Vector3(0.14, 3.0, 0.14)), RED, Vector3(-1.8 + i * 0.45, 1.9, -1.34))
+	for s: int in [-1, 1]:
+		_add(root, _box(Vector3(0.16, 3.4, 0.16)), GOLD, Vector3(s * 1.87, 2.1, -1.32))
+	_add(root, _box(Vector3(3.9, 0.3, 0.2)), GOLD, Vector3(0, 3.55, -1.3))
+	var lights := Node3D.new()
+	lights.name = "ShowLights"
+	lights.visible = false
+	root.add_child(lights)
+	for i in 5:
+		_add(root, _sphere(0.07), ORANGE, Vector3(-1.5 + i * 0.75, 0.53, 1.25))
+	for pair: Array in [[-1.2, Color(1.0, 0.45, 0.8)], [1.2, Color(0.5, 0.7, 1.0)], [0.0, Color(1.0, 0.85, 0.5)]]:
+		var l := OmniLight3D.new()
+		l.light_color = pair[1]
+		l.light_energy = 3.0
+		l.omni_range = 5.0
+		l.position = Vector3(pair[0], 2.6, 0.6)
+		lights.add_child(l)
 
 
 ## Wooden post with an arm to hang a paper lantern from.

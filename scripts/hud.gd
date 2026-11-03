@@ -91,13 +91,13 @@ const HELP := [
 const DEV_SPEED_MIN := 1.0
 const DEV_SPEED_MAX := 10.0
 ## Icons of license goals and weekly tasks (UiSkin.LINE_ICONS), by kind.
-const GOAL_ICONS := {"profit": "trend", "halls": "building", "reputation": "heart", "theme": "palette",
+const GOAL_ICONS := {"profit": "trend", "halls": "building", "reputation": "medal", "theme": "palette",
 	"tournament": "cards", "stars": "star", "tasks": "check", "clean": "shield"}
 ## Week report rows: icon by row key (the short name is the key + "_S", the full one is the tooltip).
 const REPORT_ICONS := {"REPORT_BETS": "chip", "REPORT_PAYOUTS": "trophy", "REPORT_FEES": "atm", "REPORT_BAR": "glass",
 	"REPORT_EXPENSES": "wrench", "REPORT_ADS": "megaphone", "REPORT_FINES": "gavel", "REPORT_CAUGHT": "cuffs",
 	"REPORT_CHEAT_LOSS": "thief", "REPORT_COUNTER_LOSS": "cards", "REPORT_NET": "trend", "REPORT_GUESTS": "guests",
-	"REPORT_LOST": "door", "REPORT_REP": "heart", "REPORT_STARS": "star", "REPORT_REWARDS": "gift",
+	"REPORT_LOST": "door", "REPORT_REP": "medal", "REPORT_STARS": "star", "REPORT_REWARDS": "gift",
 	"REPORT_PASSIVE": "bank", "REPORT_MOOD": "smile", "REPORT_RIG": "warning"}
 ## Hall themes' icons on shop items (UiSkin.LINE_ICONS).
 const THEME_ICONS := {"vip": "crown", "retro": "joystick", "oriental": "lantern"}
@@ -577,7 +577,7 @@ func notify_guest_lost(model_id: String, rep_loss: float) -> void:
 	c.rep = c.get("rep", 0.0) + rep_loss
 	(c.body as Label).visible = false
 	(c.hint as Label).visible = false
-	_fill_chips(c.chips, [["guests", "×%d" % c.count], ["heart", "-" + String.num(c.rep, 1), RED]])
+	_fill_chips(c.chips, [["guests", "×%d" % c.count], ["medal", "-" + String.num(c.rep, 1), RED]])
 
 
 ## A new hall was bought: a banner in the middle of the screen.
@@ -931,7 +931,7 @@ func _rounded_picture(texture: Texture2D, picture_size: Vector2, radius: int, ac
 	return frame
 
 
-## Picture of a card: "hall", "guest:<portrait>", "item:<id>" or "theme:<id>";
+## Picture of a card: "hall", "guest:<portrait>", "item:<id>", "theme:<id>" or "icon:<line icon>";
 ## null while it is not rendered yet (see _render_thumbnails()) or for drawn icons.
 func _picture_texture(spec: String) -> Texture2D:
 	var kind := spec.get_slice(":", 0)
@@ -947,6 +947,8 @@ func _picture_texture(spec: String) -> Texture2D:
 			return (_hall_theme_buttons[id] as Button).icon if _hall_theme_buttons.has(id) else _hall_picture
 		"stars":
 			return Props.stars_texture(int(id), Upgrades.COLORS[int(id)])
+		"icon":
+			return UiSkin.line_icon(id, GOLD, 60)
 	return null
 
 
@@ -1572,6 +1574,66 @@ func _signed_money(v: int) -> String:
 	return ("+" if v > 0 else "-" if v < 0 else "") + money_str(absi(v))
 
 
+## A new star: a banner with what it brings (`perks`: {text, picture}), no figures.
+func notify_star_up(count: int, perks: Array[Dictionary]) -> void:
+	var box := _open_banner(GOLD, true, true)
+	var caption := _label(box, 15, GOLD)
+	caption.text = tr("EVT_STAR_UP")
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption.add_theme_constant_override("outline_size", 0)
+	var row := TextureRect.new()
+	row.texture = Props.stars_texture(count, GOLD)
+	row.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	row.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	row.custom_minimum_size = Vector2(0, 44)
+	box.add_child(row)
+	var title := _label(box, 30, Color.WHITE)
+	title.add_theme_font_override("font", UiSkin.show_font())
+	title.add_theme_constant_override("outline_size", 10)
+	title.text = tr("EVT_STAR_UP_TITLE") % count
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var opened := _label(box, 17, TEXT)
+	opened.text = tr("EVT_STAR_OPENS")
+	opened.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_unlock_grid(box, perks)
+	var hint := _label(box, 14, HINT)
+	hint.text = tr("EVT_STAR_HINT")
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var more := _label(box, 13, GOLD)
+	more.text = tr("BANNER_CLICK")
+	more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+## Pictured tiles with captions (what a license or a star brings).
+func _unlock_grid(box: Control, unlocked: Array[Dictionary]) -> void:
+	# Rows of up to UNLOCK_COLUMNS tiles, the last one centered.
+	var grid := HFlowContainer.new()
+	grid.alignment = FlowContainer.ALIGNMENT_CENTER
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	var tile_w := UNLOCK_TILE.x + 8  # the picture and its frame's border
+	grid.custom_minimum_size.x = clampi(unlocked.size(), 1, UNLOCK_COLUMNS) * (tile_w + 12) - 12
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(grid)
+	for u: Dictionary in unlocked:
+		var tile := VBoxContainer.new()
+		tile.add_theme_constant_override("separation", 4)
+		tile.custom_minimum_size.x = tile_w
+		grid.add_child(tile)
+		var frame := _rounded_picture(_picture_texture(u.picture), Vector2(UNLOCK_TILE), 8, GOLD)
+		frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		if String(u.picture).get_slice(":", 0) in ["stars", "icon"]:
+			# A row of stars is wider than the tile, an icon narrower: shown whole, not cropped.
+			var pic := frame.get_child(0) as TextureRect
+			pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tile.add_child(frame)
+		var name_label := _label(tile, 13, TEXT)
+		name_label.text = u.text
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		name_label.custom_minimum_size.x = UNLOCK_TILE.x
+
+
 ## A new license: a banner with what it opens.
 ## A new license: a banner with what it opens, a picture of each; it waits for a click.
 ## `unlocked`: [{text, picture}] (see License.unlocked).
@@ -1589,32 +1651,7 @@ func notify_license_up(level: int, unlocked: Array[Dictionary]) -> void:
 	var opened := _label(box, 17, TEXT)
 	opened.text = tr("EVT_LICENSE_OPENS")
 	opened.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# Rows of up to UNLOCK_COLUMNS tiles, the last one centered.
-	var grid := HFlowContainer.new()
-	grid.alignment = FlowContainer.ALIGNMENT_CENTER
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
-	var tile_w := UNLOCK_TILE.x + 8  # the picture and its frame's border
-	grid.custom_minimum_size.x = clampi(unlocked.size(), 1, UNLOCK_COLUMNS) * (tile_w + 12) - 12
-	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(grid)
-	for u: Dictionary in unlocked:
-		var tile := VBoxContainer.new()
-		tile.add_theme_constant_override("separation", 4)
-		tile.custom_minimum_size.x = tile_w
-		grid.add_child(tile)
-		var frame := _rounded_picture(_picture_texture(u.picture), Vector2(UNLOCK_TILE), 8, GOLD)
-		frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		if String(u.picture).begins_with("stars:"):
-			# A row of stars is wider than the tile: shown whole, not cropped.
-			var pic := frame.get_child(0) as TextureRect
-			pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tile.add_child(frame)
-		var name_label := _label(tile, 13, TEXT)
-		name_label.text = u.text
-		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		name_label.custom_minimum_size.x = UNLOCK_TILE.x
+	_unlock_grid(box, unlocked)
 	var hint := _label(box, 14, HINT)
 	hint.text = tr("EVT_LICENSE_HINT") if level < License.MAX_LEVEL else tr("EVT_LICENSE_TOP")
 	if level == License.SECOND_CASINO_LEVEL:
@@ -1684,8 +1721,8 @@ func _build_top_bar(root: Control) -> void:
 	_stars.custom_minimum_size = Vector2(92, 20)
 	_stars.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(_stars)
-	_rep = _icon_label(hb, "heart", 16, TEXT)
-	_appeal = _icon_label(hb, "magnet", 16, TEXT)
+	_rep = _icon_label(hb, "medal", 16, TEXT)
+	_appeal = _icon_label(hb, "sparkle", 16, TEXT)
 	_today = _icon_label(hb, "trend", 16, GREEN)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
