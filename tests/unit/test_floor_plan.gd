@@ -18,9 +18,9 @@ func _plan() -> FloorPlan:
 const KINDS: Array[String] = ["", "sports"]
 
 
-func _check(p: FloorPlan, id: String, a: Vector2i, r := 0, guests := {}) -> String:
+func _check(p: FloorPlan, id: String, a: Vector2i, r := 0) -> String:
 	var d: Dictionary = Catalog.ITEMS[id]
-	return p.check(d, Placeable.footprint(d, a, r), r, KINDS, guests)
+	return p.check(d, Placeable.footprint(d, a, r), r, KINDS)
 
 
 func test_floor_and_doorways() -> void:
@@ -30,15 +30,11 @@ func test_floor_and_doorways() -> void:
 	check_eq(_check(p, "plant", Vector2i(5, 3)), FloorPlan.NO_FLOOR, "in a doorway")
 
 
-func test_taken_and_guests() -> void:
+func test_taken() -> void:
 	var p := _plan()
 	p.occupy("something", [Vector2i(2, 2)], [Vector2i(2, 3)])
 	check_eq(_check(p, "plant", Vector2i(2, 2)), FloorPlan.TAKEN, "on another object")
 	check_eq(_check(p, "plant", Vector2i(2, 3)), FloorPlan.TAKEN, "on a seat's standing spot")
-	check_eq(_check(p, "plant", Vector2i(3, 3), 0, {Vector2i(3, 3): true}), FloorPlan.GUEST, "on a guest")
-	var d: Dictionary = Catalog.ITEMS["plant"]
-	check_eq(p.check(d, Placeable.footprint(d, Vector2i(3, 3), 0), 0, KINDS, {Vector2i(3, 3): true}, [Vector2i(3, 3)]), "",
-		"a guest who steps aside")
 
 
 func test_seats_need_room_to_stand() -> void:

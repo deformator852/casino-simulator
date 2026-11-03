@@ -33,6 +33,8 @@ const INSPECTOR_FINE_REP := 15.0
 ## the way to his mood (see Visitor.mood), so it settles at the average mood of
 ## recent guests, however many there are. A guest turned away counts with LOST_GUEST_MOOD.
 const REP_FOLLOW := 0.03
+## An unhappy guest pulls it down half as hard: a good name is slow to lose.
+const REP_FOLLOW_DOWN := 0.015
 const LOST_GUEST_MOOD := 10.0
 ## Drinks at the bar: price for a guest, and for a high roller. The bar is there to keep
 ## guests happy; drinks roughly pay for it, the money is made at the games.
@@ -185,7 +187,18 @@ var _plot: Node3D  # the "for sale" plot next to the casino
 var _city: City  # the street and buildings around the casino
 var _expand_hover := ""  # upgrade id under the cursor in expansion mode
 var _expand_label: Label3D
+## Guests' bodies and looks; time guests are updated by; what the camera sees (a guest
+## this close to it counts as in view, so nobody pops up on screen); who is seen to next.
+var bodies := GuestBodies.new()
+var guest_clock := 0.0
+const VIEW_MARGIN := 2.5
+const CULL_MARGIN := 7.0  # the shadows of objects just out of view still fall into it
+var _view_lights: Array = []  # halls' and the street's lights (see _build_halls())
+const FAR_STEPS := 10
+var _view_rect := Rect2(-10000, -10000, 20000, 20000)
+var _view_i := 0
 var _quads: Array[MeshInstance3D] = []
+var _quads_shown := []  # what they show now, so an unchanged picture costs nothing
 var _quad_mats := {}
 var _quad_mats_xray := {}
 var _ghost: Placeable
@@ -210,8 +223,6 @@ var _group_rot := 0  # quarter turns of the carried group
 var _group_grab := Vector2.ZERO  # cursor - pivot when it was picked up
 var _group_layout: Array = []  # [anchor, rot] of each carried object where it would land
 var _group_valid := false
-## Where the carried group stood: the guests it just got up are there and step aside.
-var _group_old_cells: Array = []
 var _drag_move := false  # moving by holding the right mouse button
 var _grab_offset: Variant = null  # Vector3 from the grabbed point to the object center
 var _grab_y := 0.0  # height of the grabbed point; the cursor is tracked on that plane
@@ -369,6 +380,9 @@ func _setup_environment() -> void:
 	sun.light_color = Color(1.0, 0.92, 0.82)
 	sun.light_energy = 0.9
 	sun.shadow_enabled = true
+	# One pass over everything in view, instead of one per distance band.
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 60.0
 	add_child(sun)
 
 
@@ -430,6 +444,9 @@ func _build_halls() -> void:
 	_build_staff_rooms()
 	_city.rebuild(_floor_bounds().merge(staff_area()), _plot_rect() if halls.size() < MAX_HALLS else _floor_bounds(), H,
 		(door_x[0] + door_x[-1] + 1) * 0.5)
+	_view_lights = _room_root.find_children("*", "OmniLight3D", true, false)
+	_view_lights.append_array(_city.find_children("*", "OmniLight3D", true, false))
+	_view_rect = Rect2(-10000, -10000, 20000, 20000)  # looked at again next frame
 
 
 func _build_hall_floor(r: Rect2i, style: Dictionary) -> void:
@@ -1043,6 +1060,7 @@ func _start_expand_mode(mode: String) -> void:
 	if _selected_hall < 0:
 		return
 	_cancel_modes()
+	_drop_selection()
 	_expand_mode = mode
 	_grid_overlay.visible = true
 	_hud.set_mode(mode, "")
@@ -1262,17 +1280,16 @@ func random_free_cell() -> Vector2i:
 # --- building ----------------------------------------------------------------
 
 ## Whether item `item_id` can stand at anchor `a` turned by `r` (see placement_problem).
-## `ignore_guests_in`: cells where standing guests don't block placement.
-func can_place(item_id: String, a: Vector2i, r: int, ignore_guests_in: Array = []) -> bool:
-	return placement_problem(item_id, a, r, ignore_guests_in) == ""
+func can_place(item_id: String, a: Vector2i, r: int) -> bool:
+	return placement_problem(item_id, a, r) == ""
 
 
 ## Why an item can't stand there (a FloorPlan reason, or "path" when a seat would be
 ## cut off from the door), or "" if it can.
-func placement_problem(item_id: String, a: Vector2i, r: int, ignore_guests_in: Array = []) -> String:
+func placement_problem(item_id: String, a: Vector2i, r: int) -> String:
 	var d: Dictionary = Catalog.ITEMS[item_id]
 	var fp := Placeable.footprint(d, a, r)
-	var problem := plan.check(d, fp, r, hall_kinds, _guest_cells(), ignore_guests_in)
+	var problem := plan.check(d, fp, r, hall_kinds)
 	if problem != "":
 		return problem
 	# Every seat (existing and new) must stay reachable from the door.
@@ -1283,8 +1300,9 @@ func placement_problem(item_id: String, a: Vector2i, r: int, ignore_guests_in: A
 	for o in objects:
 		for s in o.seats:
 			targets.append(s.access)
+	var reachable := _reachable_cells()
 	for t in targets:
-		if _astar.get_id_path(_door_inside(), t).is_empty():
+		if not reachable.has(t):
 			problem = "path"
 			break
 	for c: Vector2i in fp.cells:
@@ -1292,12 +1310,66 @@ func placement_problem(item_id: String, a: Vector2i, r: int, ignore_guests_in: A
 	return problem
 
 
-## The cells people stand on: guests, the inspector, guards.
-func _guest_cells() -> Dictionary:
-	var cells := {}
+## Whoever `obj` was just placed on, or whom it walled in, moves to the nearest free
+## cell that still leads to the door. People at a game are safe: its seats are reserved.
+func _move_people_off(cells: Array) -> void:
+	var walkers := _walkers()
+	if walkers.is_empty():
+		return
+	var reachable := _reachable_cells()
+	for v in walkers:
+		if not v.can_be_pushed():
+			continue
+		var c := v.standing_cell()
+		if not plan.floor.has(c):
+			continue
+		if not reachable.has(c):
+			v.push_to(cell_center(nearest_free_cell(c, reachable)))
+		v.avoid_cells(cells)
+
+
+## Every cell that can be walked to from inside the door. Pathfinding only cuts a corner
+## between two free cells, so this is the same set it can reach; one pass over the floor
+## answers for all cells at once, which a path per cell would not.
+func _reachable_cells() -> Dictionary:
+	var seen := {}
+	var start := _door_inside()
+	if _astar.is_point_solid(start):
+		return seen
+	seen[start] = true
+	var queue: Array[Vector2i] = [start]
+	var i := 0
+	while i < queue.size():
+		var c := queue[i]
+		i += 1
+		for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var n := c + d
+			if not seen.has(n) and _astar.is_in_boundsv(n) and not _astar.is_point_solid(n):
+				seen[n] = true
+				queue.append(n)
+	return seen
+
+
+## The free cell closest to `c` from which the door can be reached (`reachable`:
+## _reachable_cells(), if the caller has it already).
+func nearest_free_cell(c: Vector2i, reachable := {}) -> Vector2i:
+	var cells := reachable if not reachable.is_empty() else _reachable_cells()
+	var best := _door_inside()
+	var best_dist := INF
+	for f: Vector2i in plan.floor:
+		var d := Vector2(f - c).length_squared()
+		if d < best_dist and cells.has(f):
+			best = f
+			best_dist = d
+	return best
+
+
+## What follows anything being placed; once for a whole group.
+func _settle_after_placing(cells: Array) -> void:
+	_move_people_off(cells)
 	for v in _walkers():
-		cells[world_to_cell(v.position)] = true
-	return cells
+		v.repath()
+	_check_themes()
 
 
 func place_object(item_id: String, a: Vector2i, r: int, pay := true, removable := true) -> Placeable:
@@ -1318,9 +1390,7 @@ func place_object(item_id: String, a: Vector2i, r: int, pay := true, removable :
 		money -= d.price
 		float_text(obj.position + Vector3.UP * 2.0, "-" + Hud.money_str(d.price), Hud.RED)
 		audio.play("buy")
-	for v in visitors:
-		v.repath()
-	_check_themes()
+	_settle_after_placing(obj.cells)
 	return obj
 
 
@@ -1398,16 +1468,14 @@ func _rotate_selected(dir: int) -> void:
 	# Pivot on the item's first footprint cell (a slot turns around the machine, not the
 	# chair), so turning four times brings it back exactly where it was.
 	var a0: Vector2i = obj.cells[0] - Placeable.footprint(obj.def, Vector2i.ZERO, r).cells[0]
-	var old_cells := obj.cells.duplicate()
 	_moving = _picked(obj)
 	_detach(obj)
 	# Try the centered spot first, then the neighbouring ones.
-	# Guests sitting at it are getting up right now; they don't block the turn.
 	var a := a0
 	var ok := false
 	for off in [Vector2i.ZERO, Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1),
 			Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]:
-		if can_place(_moving.id, a0 + off, r, old_cells):
+		if can_place(_moving.id, a0 + off, r):
 			a = a0 + off
 			ok = true
 			break
@@ -1526,31 +1594,64 @@ func start_group_move(grab_point: Variant = null) -> void:
 	_group_grab = Vector2(gp.x, gp.z) - pivot
 	_group_rot = 0
 	_group_moving.clear()
+	_group_layout = []
 	_group.clear()
 	_selected = null
-	_group_old_cells.clear()
 	for o: Placeable in objs:
-		_group_old_cells.append_array(o.cells)
-		_group_old_cells.append_array(o.seats.map(func(st: Dictionary) -> Vector2i: return st.access))
-		var ghost := Placeable.new()
-		ghost.main = self
-		add_child(ghost)
-		ghost.build(o.id, true)
-		ghost.set_tint(_ghost_mat_ok)
-		_group_moving.append({"m": _picked(o), "off": Vector2(o.position.x, o.position.z) - pivot, "rot": o.rot, "ghost": ghost})
-		_detach(o)
+		_group_moving.append({"m": _picked(o), "off": Vector2(o.position.x, o.position.z) - pivot, "rot": o.rot, "ghost": o, "ok": true})
+		_lift(o)
+	_check_themes()
 	_hud.hide_info()
 	_hud.set_mode("group", "", _group_moving.size())
+
+
+## Takes `obj` off the floor to be carried. It stays the same object, only tinted, so
+## nothing is built or freed however big the group is (see _land()).
+func _lift(obj: Placeable) -> void:
+	obj.removed = true
+	_group.erase(obj)
+	obj.kick_all()
+	_vacate(obj)
+	objects.erase(obj)
+	_signs_dirty = true
+	# A guard out walking somebody to the door doesn't come back to a post on the move.
+	for g: Variant in _guards:
+		if is_instance_valid(g):
+			(g as Visitor).forget_post(obj)
+	obj.set_npc_visible(true)
+	obj.set_carry_tint(_ghost_mat_ok)
+
+
+## Puts a carried object down at `a`, as it was. People around it: _settle_after_placing().
+func _land(obj: Placeable, a: Vector2i, r: int) -> void:
+	obj.end_carry_tint()
+	obj.removed = false
+	obj.set_placement(a, r)
+	obj.update_bounds()
+	objects.append(obj)
+	_occupy(obj)
+	_signs_dirty = true
 
 
 func _update_group_ghosts(cursor: Vector2, shown: Array) -> void:
 	var members: Array = _group_moving.map(func(e: Dictionary) -> Dictionary: return {"id": e.m.id, "off": e.off, "rot": e.rot})
 	var layout := FloorPlan.arrange(members, cursor, _group_grab, _group_rot)
-	_group_layout.clear()
+	# Checked only when it lands on other cells: nothing else changes while it is carried.
+	if layout != _group_layout:
+		_check_group_layout(layout)
+	for e in _group_moving:
+		for fc in (e.ghost as Placeable).cells:
+			shown.append([fc, COLOR_OK if e.ok else COLOR_BAD])
+
+
+## Puts the ghosts where `layout` says and finds out if they fit. Each is checked with
+## the ones before it standing (as they will when dropped), so one can't block another's
+## cells or seats; they are taken off again afterwards.
+func _check_group_layout(layout: Array) -> void:
+	_group_layout = layout
 	_group_valid = true
-	# Each ghost is checked with the ones before it standing (as they will when dropped),
-	# so one can't block another's cells or seats; they are taken off again afterwards.
 	var standing: Array[Placeable] = []
+	var seats_to_reach: Array[Vector2i] = [Vector2i(door_x[0], H + 1)]
 	for i in _group_moving.size():
 		var e := _group_moving[i]
 		var a: Vector2i = layout[i][0]
@@ -1558,17 +1659,30 @@ func _update_group_ghosts(cursor: Vector2, shown: Array) -> void:
 		var ghost: Placeable = e.ghost
 		ghost.visible = true
 		ghost.set_placement(a, r)
-		var ok := can_place(e.m.id, a, r, _group_old_cells)
-		if ok:
+		var d: Dictionary = Catalog.ITEMS[e.m.id]
+		var fp := Placeable.footprint(d, a, r)
+		e.ok = plan.check(d, fp, r, hall_kinds) == ""
+		if e.ok:
 			_occupy(ghost)
 			standing.append(ghost)
-		_group_valid = _group_valid and ok
-		ghost.set_tint(_ghost_mat_ok if ok else _ghost_mat_bad)
-		for fc in ghost.cells:
-			shown.append([fc, COLOR_OK if ok else COLOR_BAD])
-		_group_layout.append([a, r])
+			seats_to_reach.append_array(fp.access)
+		_group_valid = _group_valid and e.ok
+	# Every seat must stay reachable with all of them standing.
+	if _group_valid:
+		for o in objects:
+			for st in o.seats:
+				seats_to_reach.append(st.access)
+		var reachable := _reachable_cells()
+		for t in seats_to_reach:
+			if not reachable.has(t):
+				_group_valid = false
+				for e in _group_moving:
+					e.ok = false
+				break
 	for ghost in standing:
 		_vacate(ghost)
+	for e in _group_moving:
+		(e.ghost as Placeable).set_carry_tint(_ghost_mat_ok if e.ok else _ghost_mat_bad)
 
 
 func _rotate_group(dir: int) -> void:
@@ -1580,18 +1694,22 @@ func _drop_group() -> bool:
 	if not _group_valid or _group_layout.size() != _group_moving.size():
 		return false
 	var placed: Array[Placeable] = []
+	var cells := []
 	for i in _group_moving.size():
 		var e: Dictionary = _group_moving[i]
 		var a: Vector2i = _group_layout[i][0]
 		var r: int = _group_layout[i][1]
-		# Guests may have stepped on the spot since the last check: keep carrying then.
-		if not can_place(e.m.id, a, r, _group_old_cells):
+		# Something may have taken the spot since the last check: keep carrying then.
+		var d: Dictionary = Catalog.ITEMS[e.m.id]
+		if plan.check(d, Placeable.footprint(d, a, r), r, hall_kinds) != "":
 			for o in placed:
-				_detach(o)
+				_lift(o)
 			return false
-		placed.append(_restore(e.m, a, r))
-	for e in _group_moving:
-		(e.ghost as Node).queue_free()
+		var obj: Placeable = e.ghost
+		_land(obj, a, r)
+		placed.append(obj)
+		cells.append_array(obj.cells)
+	_settle_after_placing(cells)
 	_group_moving.clear()
 	_cancel_modes()
 	_set_group(placed)
@@ -1611,6 +1729,7 @@ func _on_build_requested(item_id: String) -> void:
 
 
 func _start_ghost(item_id: String) -> void:
+	_drop_selection()
 	_build_id = item_id
 	_ghost = Placeable.new()
 	_ghost.main = self
@@ -1620,9 +1739,17 @@ func _start_ghost(item_id: String) -> void:
 	_grid_overlay.visible = true
 
 
+## Placing, selling and moving work on what is under the mouse, not on the selection.
+func _drop_selection() -> void:
+	_group.clear()
+	_selected = null
+	_hud.hide_info()
+
+
 func _toggle_sell_mode() -> void:
 	var was := _sell_mode
 	_cancel_modes()
+	_drop_selection()
 	_sell_mode = not was
 	_grid_overlay.visible = _sell_mode
 	_hud.set_mode("sell" if _sell_mode else "", "")
@@ -1631,6 +1758,7 @@ func _toggle_sell_mode() -> void:
 func _toggle_move_mode() -> void:
 	var was := _move_pick or not _moving.is_empty()
 	_cancel_modes()
+	_drop_selection()
 	_move_pick = not was
 	_grid_overlay.visible = _move_pick
 	_hud.set_mode("move_pick" if _move_pick else "", "")
@@ -1646,9 +1774,13 @@ func _cancel_modes() -> void:
 		_select(_finish_move(_moving.anchor, _moving.rot))
 	if not _group_moving.is_empty():
 		var back: Array[Placeable] = []
+		var cells := []
 		for e in _group_moving:
-			(e.ghost as Node).queue_free()
-			back.append(_restore(e.m, e.m.anchor, e.m.rot))
+			var obj: Placeable = e.ghost
+			_land(obj, e.m.anchor, e.m.rot)
+			back.append(obj)
+			cells.append_array(obj.cells)
+		_settle_after_placing(cells)
 		_group_moving.clear()
 		_set_group(back)
 	_box_from = null
@@ -2059,9 +2191,64 @@ func _mouse_on_plane(y: float) -> Variant:
 	return from + dir * t
 
 
+func _exit_tree() -> void:
+	bodies.free_all()
+
+
 # --- per frame ---------------------------------------------------------------
 
+## The crowd's level of detail. Guests in view get a body and an update every frame;
+## the others have neither and are updated in big steps, a share of them per frame, with
+## the time gone by. All are seen again at once when the camera has moved.
+func _update_crowd(delta: float) -> void:
+	guest_clock += delta
+	bodies.work()
+	var rect := _view_on_floor().grow(VIEW_MARGIN)
+	var moved := rect.position.distance_to(_view_rect.position) > 0.5 or rect.end.distance_to(_view_rect.end) > 0.5
+	if moved:
+		_view_rect = rect
+		_cull_out_of_view()
+	var walkers := _walkers()
+	var n := walkers.size()
+	if n == 0:
+		return
+	var count := n if moved else ceili(float(n) / FAR_STEPS)
+	for k in count:
+		_view_i = (_view_i + 1) % n
+		var v: Visitor = walkers[_view_i]
+		v.update_view(_view_rect.has_point(Vector2(v.position.x, v.position.z)))
+
+
+## Objects and lights the camera can't see aren't drawn, however many halls there are.
+## Only worth looking at when the camera moved: new objects start visible.
+func _cull_out_of_view() -> void:
+	var for_objects := _view_rect.grow(CULL_MARGIN)
+	for o in objects:
+		o.visible = for_objects.has_point(Vector2(o.position.x, o.position.z))
+	for l: Variant in _view_lights:
+		if is_instance_valid(l):
+			var light := l as OmniLight3D
+			light.visible = _view_rect.grow(light.omni_range).has_point(Vector2(light.global_position.x, light.global_position.z))
+
+
+## The part of the floor plane the camera sees, as a box around it.
+func _view_on_floor() -> Rect2:
+	var size := get_viewport().get_visible_rect().size
+	var box := Rect2()
+	var first := true
+	for corner: Vector2 in [Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]:
+		var from := _cam.camera.project_ray_origin(corner)
+		var dir := _cam.camera.project_ray_normal(corner)
+		var t := -from.y / minf(dir.y, -0.05)
+		var p := from + dir * t
+		var at := Vector2(p.x, p.z)
+		box = Rect2(at, Vector2.ZERO) if first else box.expand(at)
+		first = false
+	return box
+
+
 func _process(delta: float) -> void:
+	_update_crowd(delta)
 	_update_day(delta)
 	_update_tournament(delta)
 	_update_matches()
@@ -2212,12 +2399,22 @@ func _spawn_visitor(kind := "", from: Variant = null) -> Visitor:
 	if v.kind == "inspector":
 		return v
 	visitors.append(v)
+	v.add_mood(_guest_mood_bonus())
 	v.wallet = Rating.wallet_for(v.wallet, v.kind, stars)
 	if v.kind == "high_roller":
 		today.high_rollers += 1
 		_hud.notify("high_roller", Hud.GOLD, "guest:75:happy", tr("EVT_HIGH_ROLLER_TITLE"), "", "", 3.0,
 			[["crown", "VIP"], ["coin", Hud.money_str(v.wallet)]])
 	return v
+
+
+## How much better a mood guests come in: the decor and the loyalty program.
+func _guest_mood_bonus() -> float:
+	var decor := 0
+	for o in objects:
+		if o.def.category == "decor":
+			decor += Upgrades.attract(o.def, o.level)
+	return GuestFlow.comfort(decor, seat_count()) + Marketing.mood(marketing)
 
 
 ## Who walks in next (see GuestFlow.kind_weights).
@@ -2353,6 +2550,9 @@ func _add_sight(at: Vector3, shown: Array) -> void:
 
 
 func _show_quads(list: Array) -> void:
+	if list == _quads_shown:
+		return
+	_quads_shown = list
 	while _quads.size() < list.size():
 		var q := MeshInstance3D.new()
 		var pm := PlaneMesh.new()
@@ -2857,7 +3057,7 @@ func _count_mood(mood: float, moves_rep: bool) -> void:
 	today.mood_sum += roundi(mood)
 	today.mood_n += 1
 	if moves_rep:
-		change_reputation((mood - reputation) * REP_FOLLOW)
+		change_reputation((mood - reputation) * (REP_FOLLOW if mood > reputation else REP_FOLLOW_DOWN))
 
 
 ## A guest bought a drink.
@@ -2881,6 +3081,8 @@ func has_service(type: String) -> bool:
 
 
 func float_text(pos: Vector3, text: String, color: Color, size := 40) -> void:
+	if not _view_rect.has_point(Vector2(pos.x, pos.z)):
+		return  # nobody would see it
 	var l := Label3D.new()
 	l.text = text
 	l.modulate = color
@@ -3099,6 +3301,7 @@ func _load_game(d: Dictionary) -> void:
 	_loading = true
 	for o: Dictionary in d.objects:
 		if not Catalog.ITEMS.has(o.id):
+			money += int(Catalog.REMOVED_ITEMS.get(o.id, 0))
 			continue
 		# Restrooms from older saves may stand in the middle of a hall: refunded instead.
 		var item: Dictionary = Catalog.ITEMS[o.id]
@@ -3508,7 +3711,7 @@ func _ask_about_counter(v: Visitor, obj: Placeable, title: String) -> void:
 	if v.spotted:
 		hint = tr("DEC_COUNTER_HINT") % [str(roundi(Security.KICK_REP)), Hud.money_str(roundi(bet * (Placeable.COUNTER_RTP - 1.0)))]
 	else:
-		hint = tr("DEC_WINNER_HINT") % [str(roundi(Security.KICK_REP)), Hud.money_str(maxi(1, roundi(bet * (1.0 - obj.rtp))))]
+		hint = tr("DEC_WINNER_HINT") % [str(roundi(Security.KICK_REP)), str(roundi(Security.KEEP_REP)), Hud.money_str(maxi(1, roundi(bet * (1.0 - obj.rtp))))]
 	_hud.show_decision(id, Color(1.0, 0.6, 0.25), "item:" + obj.id, tr(title), _counter_text(v, obj), hint,
 		tr("DEC_KICK"), tr("DEC_KEEP"))
 
@@ -3522,6 +3725,8 @@ func _on_counter_decision(id: int, kick: bool) -> void:
 	guest.decision_id = 0
 	if not kick:
 		guest.kept_net = _counter_net(guest)
+		if not guest.spotted:
+			change_reputation(Security.KEEP_REP)
 		return
 	# Already on his way out: nothing to do, and nobody sees a scene.
 	if guest.leaving:

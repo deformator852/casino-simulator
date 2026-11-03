@@ -17,6 +17,10 @@ const OVER_CAPACITY := 2
 const BASE_WEIGHTS := {"tourist": 50.0, "student": 20.0, "regular": 20.0, "high_roller": 2.0}
 const CHEATERS_FROM_DAY := 2
 const COUNTERS_FROM_DAY := 3
+## A nicely decorated casino: guests come in a better mood, by the decor's appeal per
+## game seat, up to COMFORT_MAX.
+const COMFORT_PER_APPEAL := 10.0
+const COMFORT_MAX := 10.0
 
 var rng := RandomNumberGenerator.new()
 
@@ -29,6 +33,10 @@ static func interval(hour: float, attraction: int, flow: float, guests: int, sea
 	var fill := guests / maxf(seats, 1.0)
 	var crowd := 1.0 + maxf(fill - CROWD_FROM, 0.0) * CROWD_SLOWDOWN
 	return clampf(10.23 * crowd / ((0.4 + attraction / 25.0) * rush * flow), 1.37 / flow, 20.0 * crowd)
+
+
+static func comfort(decor_appeal: int, seats: int) -> float:
+	return minf(COMFORT_MAX, decor_appeal / maxf(seats, 1.0) * COMFORT_PER_APPEAL)
 
 
 static func room_for_one_more(guests: int, capacity: int) -> bool:

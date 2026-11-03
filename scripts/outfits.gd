@@ -5,7 +5,7 @@ extends RefCounted
 ## his kind's palette, and some lose the hat. Two models make many different people.
 ##
 ## The recolor keeps the texture's light and shade (folds, buttons) and replaces its
-## hue, see SHADER.
+## hue, see GuestBodies.SHADER.
 
 ## Model parts by what they are; a part's mesh name contains one of the words.
 const PARTS := {
@@ -73,46 +73,25 @@ const HAIR := ["1b1b1b", "3b2a20", "5a3825", "8b5a2b", "c8a165", "e3cfa3", "a3a3
 const SHOES := ["1b1b1b", "f8f9fa", "6f4e37", "8d99ae", "c1121f"]
 const HATS := ["1b1b1b", "2b2d42", "6f4e37", "4a4e69", "7f5539"]
 
-const SHADER := """
-shader_type spatial;
-render_mode cull_back;
-uniform sampler2D tex : source_color, filter_linear_mipmap;
-uniform vec4 tint : source_color = vec4(1.0);
-uniform float roughness_value = 0.85;
-void fragment() {
-	vec3 t = texture(tex, UV).rgb;
-	float shade = dot(t, vec3(0.299, 0.587, 0.114));
-	// Mid grey keeps the tint as it is; lighter and darker texels shade it.
-	ALBEDO = tint.rgb * clamp(0.45 + shade * 1.1, 0.35, 1.35);
-	ROUGHNESS = roughness_value;
-}
-"""
-
-static var _shader: Shader
-## Recolor materials by texture and color, shared between guests in the same clothes.
-static var _cache := {}
-
-
-## Recolors the parts of `model` for a guest of `kind`; `rng` picks the colors.
-static func dress(model: Node, kind: String, rng: RandomNumberGenerator) -> void:
+## The colors of a guest of `kind` by part ("top", ...); none for staff, who keep the
+## model's own.
+static func colors_for(kind: String, rng: RandomNumberGenerator) -> Dictionary:
 	var p: Dictionary = PALETTES.get(kind, {})
 	if p.is_empty():
-		return
-	var colors := {
+		return {}
+	return {
 		"top": _pick(p.top, rng),
 		"bottom": _pick(p.bottom, rng),
 		"shoes": _pick(p.get("shoes", SHOES), rng),
 		"hair": _pick(HAIR, rng),
 		"hat": _pick(p.get("hat", HATS), rng),
 	}
-	var hat := rng.randf() < float(p.hat_chance)
-	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		var part := part_of(mi.name)
-		# Only a hat the model wears can come off (CreativeGuest hides the ones not chosen).
-		if part == "hat" and mi.visible:
-			mi.visible = hat
-		if colors.has(part):
-			_recolor(mi, colors[part])
+
+
+## Whether a guest of `kind` keeps the hat on; staff always do.
+static func wears_hat(kind: String, rng: RandomNumberGenerator) -> bool:
+	var p: Dictionary = PALETTES.get(kind, {})
+	return p.is_empty() or rng.randf() < float(p.hat_chance)
 
 
 ## Which part a mesh is ("top", "hat", ...), "" for the rest (body, face, jewelry).
@@ -128,21 +107,3 @@ static func part_of(mesh_name: String) -> String:
 
 static func _pick(list: Array, rng: RandomNumberGenerator) -> Color:
 	return Color(list[rng.randi_range(0, list.size() - 1)])
-
-
-static func _recolor(mi: MeshInstance3D, color: Color) -> void:
-	for s in mi.mesh.get_surface_count():
-		var base := mi.get_active_material(s) as BaseMaterial3D
-		if base == null or base.albedo_texture == null:
-			continue
-		var key := "%s|%s" % [base.albedo_texture.resource_path, color.to_html()]
-		if not _cache.has(key):
-			if _shader == null:
-				_shader = Shader.new()
-				_shader.code = SHADER
-			var m := ShaderMaterial.new()
-			m.shader = _shader
-			m.set_shader_parameter("tex", base.albedo_texture)
-			m.set_shader_parameter("tint", color)
-			_cache[key] = m
-		mi.set_surface_override_material(s, _cache[key])

@@ -17,6 +17,8 @@ const THEMES := [["", "THEME_NONE"], ["vip", "THEME_VIP"], ["retro", "THEME_RETR
 ## Game types that are services, not gambling: guests use them when they need to.
 const SERVICES := ["atm", "bar", "toilet", "watch"]
 
+## Items no longer sold -> what a save that still has one gets back for it.
+const REMOVED_ITEMS := {"gold_safe": 1500}
 const CATEGORIES := [["game", "CAT_GAME"], ["decor", "CAT_DECOR"], ["service", "CAT_SERVICE"], ["sports", "CAT_SPORTS"]]
 
 const ITEMS := {
@@ -258,17 +260,6 @@ const ITEMS := {
 		"desc": "ITEM_FRUIT_TABLE_DESC",
 		"size": Vector2i(1, 1),
 		"parts": [{"m": "Table_01"}, {"m": "Tablecloth_01"}, {"m": "Fruits_01", "pos": Vector3(0, 0.865, 0)}],
-	},
-	"gold_safe": {
-		"tags": ["vip"],
-		"name": "ITEM_GOLD_SAFE", "category": "decor", "price": 1500, "upkeep": 0, "attract": 5, "license": 3,
-		"desc": "ITEM_GOLD_SAFE_DESC",
-		"size": Vector2i(1, 1),
-		"parts": [
-			{"m": "SafeBox_01"},
-			{"m": "Gold_Ingot_01", "pos": Vector3(-0.15, 1.151, 0), "yaw": 0.1},
-			{"m": "Gold_Ingot_01", "pos": Vector3(0.17, 1.151, 0.02), "yaw": -0.15},
-		],
 	},
 	"screen_column": {
 		"tags": ["vip"],

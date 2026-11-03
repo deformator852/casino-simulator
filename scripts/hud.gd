@@ -56,7 +56,7 @@ const THEME_THUMB_SIZE := Vector2i(130, 78)
 ## Items shown in each theme's preview: [item id, position, yaw].
 const THEME_PREVIEW_ITEMS := {
 	"": [["slot_classic", Vector3(-0.4, 0, -0.5)], ["plant", Vector3(0.8, 0, -0.6)]],
-	"vip": [["couch", Vector3(-0.3, 0, -1.0)], ["gold_safe", Vector3(0.9, 0, -1.0)], ["armchair", Vector3(-1.0, 0, 0.3), PI * 0.5]],
+	"vip": [["couch", Vector3(-0.3, 0, -1.0)], ["screen_column", Vector3(0.9, 0, -1.0)], ["armchair", Vector3(-1.0, 0, 0.3), PI * 0.5]],
 	"retro": [["arcade_machine", Vector3(-0.8, 0, -0.6)], ["record_player", Vector3(0.9, 0, -1.0)], ["fortune_teller", Vector3(0.2, 0, -0.8)]],
 	"oriental": [["stone_lantern", Vector3(-1.0, 0, -1.0)], ["bamboo", Vector3(0.9, 0, -1.0)], ["red_lantern", Vector3(-1.0, 0, 0.5), PI * 0.5], ["vases", Vector3(0, 0, -1.0)]],
 }
@@ -157,6 +157,7 @@ var _info: PanelContainer
 var _info_title: Label
 var _info_picture: TextureRect
 var _info_group: GridContainer  # a selected group: picture and count per kind
+var _info_group_counts := {}  # what it shows now
 var _item_pictures := {}  # item id -> big picture (see _render_thumbnails())
 var _info_body: Label
 var _info_stats: GridContainer  # icon + number pairs, two to a row (see show_info())
@@ -516,9 +517,13 @@ func set_info_picture(item_id: String, tip: String) -> void:
 ## What a selected group is made of: item id -> how many, as pictures with counts
 ## (by name for an item with no picture). show_info() hides it again.
 func set_info_group(counts: Dictionary) -> void:
+	_info_group.visible = true
+	# Refreshed several times a second: rebuilt only when the group changed.
+	if counts == _info_group_counts:
+		return
+	_info_group_counts = counts
 	for n in _info_group.get_children():
 		n.free()
-	_info_group.visible = true
 	for id: String in counts:
 		var box := HBoxContainer.new()
 		box.add_theme_constant_override("separation", 6)
@@ -1328,6 +1333,7 @@ func _retranslate() -> void:
 		(_category_buttons[pair[0]] as Button).text = tr(pair[1])
 	_update_shop_texts()
 	_fill_rtp_watch()
+	_info_group_counts = {}
 	_menu_button.tooltip_text = tr("HUD_MENU") + " (Esc)"
 	for k: float in _speed_buttons:
 		var tip := tr("HUD_PAUSE_TIP") if k == 0.0 else tr("HUD_SPEED_TIP") if k == 1.0 else tr("HUD_FAST_TIP") % [k, k]
@@ -2585,7 +2591,8 @@ func _fill_ads(data: Dictionary) -> void:
 		b.disabled = o.locked > 0
 		b.set_pressed_no_signal(o.id == data.current)
 		if o.id != "":
-			b.tooltip_text = tr("AD_TIP") % [Marketing.attract(o.id)]
+			b.tooltip_text = tr("AD_LOYALTY_TIP") % Marketing.mood(o.id) if Marketing.mood(o.id) > 0 \
+				else tr("AD_TIP") % [Marketing.attract(o.id)]
 		var id: String = o.id
 		b.pressed.connect(func() -> void: ad_chosen.emit(id))
 		row.add_child(b)

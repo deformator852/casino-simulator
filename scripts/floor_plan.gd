@@ -8,7 +8,6 @@ extends RefCounted
 ## Why an item can't go somewhere (check() returns "" when it can).
 const NO_FLOOR := "floor"  # off the halls, or on a doorway or the entrance
 const TAKEN := "taken"  # another object, or a seat's standing spot
-const GUEST := "guest"  # somebody stands there
 const NO_ACCESS := "access"  # a seat's standing spot is blocked
 const NO_WALL := "wall"  # a wall item needs an outer wall right behind it
 const WRONG_HALL := "hall"  # sportsbook items only in the sportsbook, casino games never there
@@ -30,17 +29,14 @@ func buildable(c: Vector2i) -> bool:
 
 
 ## Why item `d` can't stand on footprint `fp` (Placeable.footprint) turned by `r`,
-## or "" if it can. `kinds` are the halls' kinds; `guests` the cells people stand on,
-## except those in `ignore_guests_in` (they step aside).
-func check(d: Dictionary, fp: Dictionary, r: int, kinds: Array[String], guests: Dictionary,
-		ignore_guests_in: Array = []) -> String:
+## or "" if it can. `kinds` are the halls' kinds. People don't count: whoever stands
+## there steps aside when it is placed (Main._move_people_off()).
+func check(d: Dictionary, fp: Dictionary, r: int, kinds: Array[String]) -> String:
 	for c: Vector2i in fp.cells:
 		if not buildable(c):
 			return NO_FLOOR
 		if occupied.has(c) or reserved.has(c):
 			return TAKEN
-		if guests.has(c) and c not in ignore_guests_in:
-			return GUEST
 	for c: Vector2i in fp.access:
 		if not buildable(c) or occupied.has(c) or c in fp.cells:
 			return NO_ACCESS

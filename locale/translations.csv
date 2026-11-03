@@ -29,8 +29,6 @@ ITEM_ARMCHAIR,Armchair,Крісло,Кресло
 ITEM_ARMCHAIR_DESC,An armchair for the lounge.,Крісло для зони відпочинку.,Кресло для зоны отдыха.
 ITEM_FRUIT_TABLE,Fruit Table,Столик з фруктами,Столик с фруктами
 ITEM_FRUIT_TABLE_DESC,Free fruit makes guests happy.,Безкоштовні фрукти тішать гостей.,Бесплатные фрукты радуют гостей.
-ITEM_GOLD_SAFE,Gold Safe,Сейф із золотом,Сейф с золотом
-ITEM_GOLD_SAFE_DESC,Shows off the casino's wealth.,Демонструє багатство закладу.,Демонстрирует богатство заведения.
 ITEM_SCREEN_COLUMN,Screen Column,Колона з екранами,Колонна с экранами
 ITEM_SCREEN_COLUMN_DESC,A central column with big screens.,Центральна колона з великими екранами.,Центральная колонна с большими экранами.
 ITEM_ROPE,Rope Barrier,Огородження,Ограждение
@@ -83,8 +81,8 @@ FLOAT_LEFT_WAIT,Left: couldn't wait,Пішов: не дочекався,Ушёл
 INFO_RESTROOM,Visits: %d,Відвідувань: %d,Посещений: %d
 REPORT_BAR,Bar,Бар,Бар
 REPORT_MOOD,Guest mood,Настрій гостей,Довольство гостей
-REP_TIP,"Reputation follows how leaving guests feel. Today their mood is %d out of 100 on average: the bar, restrooms and wins lift it; queues, thirst and rigged games spoil it.","Репутація тягнеться до настрою гостей, що йдуть. Сьогодні він у середньому %d зі 100: його піднімають бар, вбиральні й виграші, а псують черги, спрага й підкручування.","Репутация тянется к настроению уходящих гостей. Сегодня оно в среднем %d из 100: его поднимают бар, туалеты и выигрыши, а портят очереди, жажда и подкрутка."
-REP_TIP_NONE,"Reputation follows how leaving guests feel: the bar, restrooms and wins lift their mood; queues, thirst and rigged games spoil it.","Репутація тягнеться до настрою гостей, що йдуть: його піднімають бар, вбиральні й виграші, а псують черги, спрага й підкручування.","Репутация тянется к настроению уходящих гостей: его поднимают бар, туалеты и выигрыши, а портят очереди, жажда и подкрутка."
+REP_TIP,"Reputation follows how leaving guests feel. Today their mood is %d out of 100 on average: the bar, restrooms, decor, the loyalty program and wins lift it; queues, thirst and rigged games spoil it.","Репутація тягнеться до настрою гостей, що йдуть. Сьогодні він у середньому %d зі 100: його піднімають бар, вбиральні, декор, програма лояльності й виграші, а псують черги, спрага й підкручування.","Репутация тянется к настроению уходящих гостей. Сегодня оно в среднем %d из 100: его поднимают бар, туалеты, декор, программа лояльности и выигрыши, а портят очереди, жажда и подкрутка."
+REP_TIP_NONE,"Reputation follows how leaving guests feel: the bar, restrooms, decor, the loyalty program and wins lift their mood; queues, thirst and rigged games spoil it.","Репутація тягнеться до настрою гостей, що йдуть: його піднімають бар, вбиральні, декор, програма лояльності й виграші, а псують черги, спрага й підкручування.","Репутация тянется к настроению уходящих гостей: его поднимают бар, туалеты, декор, программа лояльности и выигрыши, а портят очереди, жажда и подкрутка."
 INFO_ROUNDS,Rounds played: %d,Зіграно раундів: %d,Сыграно раундов: %d
 INFO_SEATS,Occupied: %d / %d,Зайнято: %d / %d,Занято: %d / %d
 FLOAT_WIN,WIN %s,ВИГРАШ %s,ВЫИГРЫШ %s
@@ -201,7 +199,7 @@ DEC_COUNTER_WON,Has won %s from the casino in %d rounds,Виграв у кази
 DEC_COUNTER_LOST,"Is down %s after %d rounds, for now",Поки що програв %s за %d раундів,Пока проиграл %s за %d раундов
 DEC_COUNTER_HINT,"Ask out: reputation -%s, guests see it. Let stay: he keeps winning about %s a round.","Попросити піти: репутація -%s, гості бачать. Залишити: виграє далі в середньому %s за раунд.","Выгнать: репутация -%s, гости это видят. Оставить: дальше выигрывает в среднем %s за раунд."
 DEC_WINNER_TITLE,A guest is winning big,Гість багато виграє,Гость много выигрывает
-DEC_WINNER_HINT,"Ask out: reputation -%s, guests see it. Let stay: it's luck, not skill — on average the casino wins back about %s a round.","Попросити піти: репутація -%s, гості бачать. Залишити: це везіння, а не вміння — у середньому казино відіграє близько %s за раунд.","Выгнать: репутация -%s, гости это видят. Оставить: это везение, а не умение — в среднем казино отыгрывает около %s за раунд."
+DEC_WINNER_HINT,"Ask out: reputation -%s, guests see it. Let stay: reputation +%s; it's luck, not skill — on average the casino wins back about %s a round.","Попросити піти: репутація -%s, гості бачать. Залишити: репутація +%s; це везіння, а не вміння — у середньому казино відіграє близько %s за раунд.","Выгнать: репутация -%s, гости это видят. Оставить: репутация +%s; это везение, а не умение — в среднем казино отыгрывает около %s за раунд."
 DEC_KICK,Ask to leave,Попросити піти,Попросить уйти
 DEC_KEEP,Let stay,Залишити,Оставить
 RTP_WATCH_TITLE,Payout rates,Віддача ігор,Отдача игр
@@ -467,7 +465,6 @@ CREDITS_OFL,All the fonts are licensed under the SIL Open Font License 1.1; its 
 CREDITS_GODOT,"This game uses Godot Engine (%s), available under the following license:","Ця гра використовує рушій Godot (%s), доступний за такою ліцензією:","Эта игра использует движок Godot (%s), доступный по следующей лицензии:"
 PLACE_FLOOR,"only on a hall's floor, not in doorways","лише на підлозі залу, не в проходах","только на полу зала, не в проходах"
 PLACE_TAKEN,the spot is taken,місце зайняте,место занято
-PLACE_GUEST,somebody is standing there,там хтось стоїть,там кто-то стоит
 PLACE_ACCESS,no room in front to sit or stand,"немає місця спереду, щоб сісти чи стати","спереди нет места, чтобы сесть или встать"
 PLACE_WALL,goes against an outer wall,ставиться до зовнішньої стіни,ставится к внешней стене
 PLACE_HALL,"sportsbook items only in the sportsbook, casino games only in casino halls","речі спортбуку — лише в спортбуці, ігри казино — лише в залах казино","вещи спортбука — только в спортбуке, игры казино — только в залах казино"
@@ -508,6 +505,8 @@ AD_NONE,No ads,Без реклами,Без рекламы
 AD_FLYERS,Flyers,Листівки,Листовки
 AD_RADIO,Radio,Радіо,Радио
 AD_TV,TV,Телебачення,Телевидение
+AD_LOYALTY,Loyalty program,Програма лояльності,Программа лояльности
+AD_LOYALTY_TIP,"Guests come in a better mood (+%d), and reputation follows their mood; brings no extra guests","Гості приходять у кращому настрої (+%d), а репутація тягнеться до настрою; нових гостей не приводить","Гости приходят в лучшем настроении (+%d), а репутация тянется к настроению; новых гостей не приводит"
 AD_TIP,Appeal +%d; bigger campaigns also bring high rollers,Привабливість +%d; великі кампанії приводять і хайролерів,Привлекательность +%d; большие кампании приводят и хайроллеров
 EVT_ADS_TITLE,Advertising,Реклама,Реклама
 EVT_ADS,%s this week: %s,%s цього тижня: %s,%s на этой неделе: %s

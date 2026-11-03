@@ -31,6 +31,7 @@ var _t := 0.0
 ## Dealer at a table that needs one: 0 none (the table is closed), 1 novice, 2 pro.
 var dealer := 0
 var _dealer_node: Node3D
+var _own_materials := {}  # MeshInstance3D -> its material, while carried (set_carry_tint())
 ## Upgrade level of a game (see Upgrades), shown by Props.upgrade_mark.
 var level := 0
 var _level_mark: Node3D
@@ -79,6 +80,7 @@ func build(item_id: String, ghost := false) -> void:
 	def = Catalog.ITEMS[id]
 	if def.has("game") and def.game.has("rtp"):
 		rtp = def.game.rtp
+	var moving: Array[Node] = []
 	for part: Dictionary in def.parts:
 		var node: Node3D
 		if part.has("g"):
@@ -99,6 +101,8 @@ func build(item_id: String, ghost := false) -> void:
 			CharUtil.play(CharUtil.get_player(node), part.anim, 0.0, true, true)
 		if part.has("npc"):
 			_npcs.append(node)
+		if part.has("npc") or part.has("anim"):
+			moving.append(node)
 		if ghost:
 			continue
 		if part.get("reels", false):
@@ -118,6 +122,16 @@ func build(item_id: String, ghost := false) -> void:
 			_ball = node.find_child("Ball", false, false) as Node3D
 			for d in node.find_children("Dice_*", "Node3D", false, false):
 				_dice.append(d as Node3D)
+	if not ghost:
+		# What moves stays apart; the rest needs drawing only once.
+		for n: Node in [_wheel, _ball, _fish]:
+			if n:
+				moving.append(n)
+		moving.append_array(_dice)
+		ItemMeshes.merge(self, id, moving)
+		for n: Node3D in [_wheel, _ball]:
+			if n:
+				ItemMeshes.merge(n, id + "|" + n.name, [])
 
 
 ## Scales a model to `height` and stands it on `pos`, centered. For downloaded
@@ -150,6 +164,7 @@ func set_dealer(level: int) -> void:
 	if dealer == 0:
 		return
 	_dealer_node = (load(Catalog.CHAR_DIR + DEALER_MODELS[level] + ".glb") as PackedScene).instantiate() as Node3D
+	CharUtil.simple_shadow(_dealer_node)
 	_dealer_node.position = def.dealer.pos
 	_dealer_node.rotation.y = def.dealer.get("yaw", 0.0)
 	add_child(_dealer_node)
@@ -254,6 +269,22 @@ func update_bounds() -> void:
 		var b := mi.global_transform * mi.get_aabb()
 		bounds = b if first else bounds.merge(b)
 		first = false
+
+
+## A real object being carried: `mat` over everything until end_carry_tint(). Models
+## with materials of their own (reels, screens) get them back then.
+func set_carry_tint(mat: Material) -> void:
+	if _own_materials.is_empty():
+		for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+			_own_materials[mi] = mi.material_override
+	for mi: MeshInstance3D in _own_materials:
+		mi.material_override = mat
+
+
+func end_carry_tint() -> void:
+	for mi: MeshInstance3D in _own_materials:
+		mi.material_override = _own_materials[mi]
+	_own_materials.clear()
 
 
 func set_tint(mat: Material) -> void:

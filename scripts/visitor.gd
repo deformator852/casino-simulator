@@ -42,6 +42,8 @@ const NEED_INTERRUPT := 80.0
 const NEED_LEAVE := 100.0
 ## Mood (0..100) is how the guest feels about the casino; when he leaves it pulls
 ## the reputation towards it (see Main.visitor_left()).
+const NEEDS_STEP := 0.25
+const PUSH_SPEED := 6.0  # m/s, stepping out of the way of something just placed
 const MOOD_START := 65.0
 const MOOD_NEED_MET := 12.0
 const MOOD_NEED_DRAIN := 0.3  # per second per need past NEED_SEEK
@@ -65,10 +67,21 @@ var wished := false  # tossed a coin into a fountain this visit
 var kind := "tourist"
 ## Character model file name (without .glb), used for its portrait in the HUD.
 var model_id := ""
-var _model: Node3D  # the character model (CreativeGuest ones change faces)
-
-var _ap: AnimationPlayer
+## What he looks like (GuestBodies.roll_look()), and the body he has while in view.
+var _look: Dictionary
+var _body: GuestBodies.Body
+var _ap: AnimationPlayer  # his body's, null without one
+var _clip := ""  # the animation he is in, shown when a body comes
+var _clip_loops := true
+var _face := "usual"
+var _last_tick := 0.0
 var _path := PackedVector3Array()
+var _anim_wait := 0.0
+var _needs_wait := 0.0
+## Being moved out of the way of something just placed (see push_to()).
+var _pushing := false
+var _push_to := Vector3.ZERO
+var _sit_out_to := Vector3.ZERO  # where he is getting up to (State.SIT_OUT)
 var _path_i := 0
 var _dest_cell := Vector2i(-1, -1)
 var _path_tail := PackedVector3Array()
@@ -104,26 +117,17 @@ var _post: Placeable
 var _chases := 0
 
 
-## Picks the guests' clothes (see Outfits).
-static var _outfit_rng := RandomNumberGenerator.new()
-
-
 func setup(m: Main, start: Vector3, guest_kind := "tourist") -> void:
 	main = m
 	position = start
 	kind = guest_kind
 	var k: Dictionary = KINDS[kind]
 	model_id = (k.models as Array).pick_random()
-	var model: Node3D
-	if model_id == CreativeGuest.ID:
-		model = CreativeGuest.build(kind, _outfit_rng)
-	else:
-		model = (load(Catalog.CHAR_DIR + model_id + ".glb") as PackedScene).instantiate()
-		Outfits.dress(model, kind, _outfit_rng)
-	add_child(model)
-	_model = model
-	_ap = CharUtil.get_player(model)
-	_ap.animation_finished.connect(_on_anim_finished)
+	_look = main.bodies.roll_look(model_id, kind)
+	_last_tick = main.guest_clock
+	set_process(false)
+	_anim_wait = randf() * GuestBodies.ANIM_STEP
+	_needs_wait = randf() * NEEDS_STEP
 	wallet = randi_range(k.wallet[0], k.wallet[1])
 	rounds_left = randi_range(k.rounds[0], k.rounds[1])
 	_jitter = Vector3(randf_range(-0.2, 0.2), 0, randf_range(-0.2, 0.2))
@@ -251,7 +255,7 @@ func _watch_match() -> void:
 ## A goal: cheers (`happy`) or groans while standing and watching.
 func react(happy: bool) -> void:
 	if state == State.IDLE and sports_bet != null:
-		CharUtil.play(_ap, "_Clap" if happy else "_Sad", 0.2, false)
+		_play("_Clap" if happy else "_Sad", 0.2, false)
 		_timer = maxf(_timer, 2.2)
 
 
@@ -262,7 +266,7 @@ func match_over(won: bool) -> void:
 	if state == State.PLAY and _target != null and is_instance_valid(_target) and _target.def.game.type == "watch":
 		_stand_up(true)
 	elif state == State.IDLE and not leaving:
-		CharUtil.play(_ap, "_Happy" if won else "_Sad", 0.2, false)
+		_play("_Happy" if won else "_Sad", 0.2, false)
 		_timer = 2.5
 		_idle_cb = _decide
 
@@ -287,7 +291,7 @@ func _inspect_next() -> void:
 		rotation.y = _yaw_goal
 		state = State.IDLE
 		_timer = INSPECT_TIME
-		CharUtil.play(_ap, "_TalkGestureActive", 0.3, true)
+		_play("_TalkGestureActive", 0.3, true)
 		_idle_cb = func() -> void:
 			var checked := instance_from_id(obj_id) as Placeable
 			if checked != null and not checked.removed:
@@ -346,7 +350,7 @@ func _on_reach_seat() -> void:
 		return
 	var s: Dictionary = _target.seats[_seat]
 	state = State.SIT_IN
-	CharUtil.play(_ap, s.anim)
+	_play(s.anim)
 	var yaw: float = rotation.y + wrapf(s.yaw - rotation.y, -PI, PI)
 	var tw := _new_tween().set_parallel()
 	tw.tween_property(self, "position", s.pos, 0.45)
@@ -441,14 +445,14 @@ func _play_tick() -> void:
 	if payout >= bet * 5:
 		add_mood(MOOD_BIG_WIN)
 		_lose_streak = 0
-		CharUtil.play(_ap, "_Slot_Win" if _seated() else "_Happy", 0.25, false)
-		CreativeGuest.set_face(_model, "happy")
+		_play("_Slot_Win" if _seated() else "_Happy", 0.25, false)
+		_set_face("happy")
 	elif payout == 0:
 		_lose_streak += 1
 		if _lose_streak >= 4 and randf() < 0.4:
 			_lose_streak = 0
-			CharUtil.play(_ap, "_Slot_Lose" if _seated() else "_Sad", 0.25, false)
-			CreativeGuest.set_face(_model, "angry")
+			_play("_Slot_Lose" if _seated() else "_Sad", 0.25, false)
+			_set_face("angry")
 	else:
 		_lose_streak = 0
 
@@ -517,6 +521,12 @@ func _chase() -> void:
 	_walk_to(t.reach_cell(), _chase)
 
 
+## Guard: his post was picked up; when he is done he goes off duty.
+func forget_post(post: Placeable) -> void:
+	if _post == post:
+		_post = null
+
+
 func _return_to_post() -> void:
 	# The post was sold or moved meanwhile: the guard just goes off duty.
 	if _post == null or not is_instance_valid(_post) or _post.removed:
@@ -544,8 +554,9 @@ func _stand_up(release: bool) -> void:
 		back = main.cell_center(_target.seats[_seat].access)
 	_target = null
 	_seat = -1
+	_sit_out_to = back
 	state = State.SIT_OUT
-	CharUtil.play(_ap, "_Walk")
+	_play("_Walk")
 	var tw := _new_tween()
 	tw.tween_property(self, "position", back, 0.45)
 	tw.tween_callback(_decide)
@@ -559,9 +570,77 @@ func _new_tween() -> Tween:
 
 
 func _on_anim_finished(_anim_name: StringName) -> void:
-	CreativeGuest.set_face(_model, "usual")
+	_set_face("usual")
+	_clip_loops = true
 	if state == State.PLAY and _target != null and is_instance_valid(_target) and _seat >= 0:
-		CharUtil.play(_ap, _target.seats[_seat].anim)
+		_play(_target.seats[_seat].anim)
+
+
+# --- body --------------------------------------------------------------------
+
+func _play(suffix: String, blend := 0.25, loop := true, random_start := false) -> void:
+	_clip = suffix
+	_clip_loops = loop
+	if _ap:
+		CharUtil.play(_ap, suffix, blend, loop, random_start)
+
+
+func _set_face(mood: String) -> void:
+	_face = mood
+	if _body:
+		main.bodies.set_face(_body, mood)
+
+
+## Main looks at each guest now and then: `near` is whether he is in view.
+func update_view(near: bool) -> void:
+	if near and _body == null:
+		_get_body()
+	elif not near and _body:
+		_lose_body()
+	# Without a body (out of view, or none left) nobody sees him: big steps will do.
+	set_process(_body != null)
+	if _body == null:
+		tick(main.guest_clock - _last_tick)
+
+
+func _get_body() -> void:
+	_body = main.bodies.acquire(_look)
+	if _body == null:
+		return
+	add_child(_body.root)
+	_ap = _body.ap
+	_ap.animation_finished.connect(_on_anim_finished)
+	main.bodies.set_face(_body, _face)
+	# A one-off clip he was in would start over: back to what he is doing instead.
+	if not _clip_loops or _clip == "":
+		_clip_loops = true
+		_clip = _current_clip()
+	CharUtil.play(_ap, _clip, 0.0, true, true)
+	_ap.advance(0.0)
+	rotation.y = _yaw_goal if state == State.WALK else rotation.y
+
+
+func _current_clip() -> String:
+	match state:
+		State.PLAY, State.SIT_IN:
+			if _target != null and is_instance_valid(_target) and _seat >= 0:
+				return _target.seats[_seat].anim
+		State.IDLE:
+			return "_TalkGestureListen"
+	return "_Walk"
+
+
+func _lose_body() -> void:
+	_ap.animation_finished.disconnect(_on_anim_finished)
+	remove_child(_body.root)
+	main.bodies.release(_body)
+	_body = null
+	_ap = null
+
+
+func _exit_tree() -> void:
+	if _body:
+		_lose_body()
 
 
 # --- movement ----------------------------------------------------------------
@@ -570,10 +649,20 @@ func _walk_to(cell: Vector2i, cb: Callable, tail := PackedVector3Array()) -> voi
 	_dest_cell = cell
 	_path_tail = tail
 	_arrive_cb = cb
-	var p: PackedVector3Array = main.find_path(position, cell)
+	var p := _route_to_dest()
 	if p.is_empty():
-		p = PackedVector3Array([main.cell_center(cell)])
+		p = PackedVector3Array([main.cell_center(_dest_cell)])
 	_set_path(p + tail)
+
+
+## The way to _dest_cell. Cut off by what was built since: as near as he can get
+## instead, not straight through it.
+func _route_to_dest() -> PackedVector3Array:
+	var p: PackedVector3Array = main.find_path(position, _dest_cell)
+	if p.is_empty() and main.plan.floor.has(_dest_cell):
+		_dest_cell = main.nearest_free_cell(_dest_cell)
+		p = main.find_path(position, _dest_cell)
+	return p
 
 
 func _set_path(p: PackedVector3Array) -> void:
@@ -583,13 +672,15 @@ func _set_path(p: PackedVector3Array) -> void:
 		_path[i] += _jitter
 	_path_i = 0
 	state = State.WALK
-	CharUtil.play(_ap, "_Walk")
+	_play("_Walk")
 
 
 ## The part of the casino the guest is in moved by `dx` cells (a hall next to it
 ## grew); `moves(x)` tells which columns moved. Seats moved along with their games.
 func shift(dx: int, moves: Callable) -> void:
 	position.x += dx
+	if _pushing and moves.call(floori(_push_to.x)):
+		_push_to.x += dx
 	if _dest_cell.x >= 0 and moves.call(_dest_cell.x):
 		_dest_cell.x += dx
 	for i in _path_tail.size():
@@ -610,11 +701,49 @@ func shift(dx: int, moves: Callable) -> void:
 			_decide.call_deferred()
 
 
+## Whether something placed may move him: not while at a game (its seats are reserved).
+func can_be_pushed() -> bool:
+	return state in [State.WALK, State.IDLE, State.SIT_OUT]
+
+
+## The cell that matters for him: where he is being moved or getting up to, or his own.
+func standing_cell() -> Vector2i:
+	if _pushing:
+		return main.world_to_cell(_push_to)
+	return main.world_to_cell(_sit_out_to if state == State.SIT_OUT else position)
+
+
+## Moves him quickly to `point`, then he carries on with what he was doing. While the
+## game is paused he is there at once, so nobody stands inside what was just placed.
+func push_to(point: Vector3) -> void:
+	if state == State.SIT_OUT and _tween:
+		_tween.kill()
+	_push_to = Vector3(point.x, position.y, point.z)
+	_pushing = true
+	if Engine.time_scale == 0.0:
+		_end_push()
+
+
+func _end_push() -> void:
+	position = _push_to
+	_pushing = false
+	if state == State.SIT_OUT:
+		_decide()
+	else:
+		repath()
+
+
+## The walk's destination was built over: he goes to the nearest free cell instead.
+func avoid_cells(cells: Array) -> void:
+	if state == State.WALK and _dest_cell in cells:
+		_dest_cell = main.nearest_free_cell(_dest_cell)
+
+
 ## Re-plans the current walk after the grid changed.
 func repath() -> void:
-	if state != State.WALK or _dest_cell.x < 0:
+	if _pushing or state != State.WALK or _dest_cell.x < 0:
 		return
-	var p: PackedVector3Array = main.find_path(position, _dest_cell)
+	var p := _route_to_dest()
 	if not p.is_empty():
 		var cb := _arrive_cb
 		_set_path(p + _path_tail)
@@ -625,7 +754,7 @@ func _idle(t: float, cb: Callable) -> void:
 	state = State.IDLE
 	_timer = t
 	_idle_cb = cb
-	CharUtil.play(_ap, "_TalkGestureListen", 0.3, true, true)
+	_play("_TalkGestureListen", 0.3, true, true)
 
 
 func add_mood(delta: float) -> void:
@@ -660,32 +789,72 @@ func _update_needs(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if kind != "inspector" and kind != "guard" and not leaving:
-		_update_needs(delta)
+	tick(delta)
+
+
+## Everything he does in `delta` seconds, however long they are: guests out of view are
+## updated in big steps and must come out the same as those updated every frame.
+func tick(delta: float) -> void:
+	_last_tick = main.guest_clock
+	if delta <= 0.0:
+		return
+	if _ap:
+		_advance_animation(delta)
+	_needs_wait += delta
+	if _needs_wait >= NEEDS_STEP:
+		if kind != "inspector" and kind != "guard" and not leaving:
+			_update_needs(_needs_wait)
+		_needs_wait = 0.0
+	if _pushing:
+		var to := _push_to - position
+		var step := PUSH_SPEED * delta
+		if to.length() <= step:
+			_end_push()
+		else:
+			position += to.normalized() * step
+		return
 	match state:
 		State.WALK:
 			_move(delta)
 		State.PLAY:
 			_timer -= delta
 			if _timer <= 0.0:
+				var late := _timer
 				_play_tick()
+				if state == State.PLAY:
+					_timer += late  # the next round started that long ago
 		State.IDLE:
 			_timer -= delta
 			if _timer <= 0.0:
 				var cb := _idle_cb
 				_idle_cb = Callable()
-				cb.call()
+				_timer = INF  # until something gives him a new wait
+				if cb.is_valid():
+					cb.call()
 
 
+## Crowds are costly to animate: the pose updates anim_step() apart. The guests' random
+## offsets spread the work over the frames.
+func _advance_animation(delta: float) -> void:
+	_anim_wait += delta
+	if _anim_wait >= main.bodies.anim_step():
+		_ap.advance(_anim_wait)
+		_anim_wait = 0.0
+
+
+## Walks for `delta` seconds, past as many path points as that takes.
 func _move(delta: float) -> void:
-	if _path_i >= _path.size():
-		return
-	var goal := _path[_path_i]
-	var to := goal - position
-	to.y = 0.0
-	var dist := to.length()
-	var step := SPEED * delta
-	if dist <= step:
+	var left := SPEED * delta
+	while left > 0.0 and state == State.WALK and _path_i < _path.size():
+		var goal := _path[_path_i]
+		var to := goal - position
+		to.y = 0.0
+		var dist := to.length()
+		if dist > left:
+			position += to / dist * left
+			_yaw_goal = atan2(to.x, to.z)
+			break
+		left -= dist
 		position = goal
 		_path_i += 1
 		if _path_i >= _path.size():
@@ -696,7 +865,7 @@ func _move(delta: float) -> void:
 			if cb.is_valid():
 				cb.call()
 			return
+	if _body:
+		rotation.y = lerp_angle(rotation.y, _yaw_goal, 1.0 - exp(-12.0 * delta))
 	else:
-		position += to / dist * step
-		_yaw_goal = atan2(to.x, to.z)
-	rotation.y = lerp_angle(rotation.y, _yaw_goal, 1.0 - exp(-12.0 * delta))
+		rotation.y = _yaw_goal

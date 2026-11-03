@@ -17,6 +17,8 @@ const CAMERA_CATCH := 0.08
 const COUNTER_SPOT := [0.0, 0.03, 0.12]
 ## Reputation lost when a guest is asked to leave (other guests see it).
 const KICK_REP := 2.0
+## Reputation won when a lucky winner is allowed to stay (the casino pays fair and square).
+const KEEP_REP := 1.0
 ## Any guest who has won this much from the casino is brought up for a decision (a
 ## rich one from WINNER_ASK_RICH), or WINNER_BETS average bets at his game if that is
 ## more, and again after winning as much more; a known counter after COUNTER_REASK more.

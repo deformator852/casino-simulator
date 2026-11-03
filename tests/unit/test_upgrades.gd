@@ -44,6 +44,8 @@ func test_marketing_options() -> void:
 	check_eq(Marketing.price(""), 0, "no ads cost nothing")
 	var prev := 0
 	for id: String in Marketing.ORDER:
+		if Marketing.mood(id) > 0:
+			continue  # the loyalty program works on mood, not on appeal
 		check(Marketing.attract(id) >= prev, "bigger campaigns draw more (%s)" % id)
 		prev = Marketing.attract(id)
 

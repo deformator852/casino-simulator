@@ -15,6 +15,8 @@ How the code is split, who may talk to whom, and how to check a change.
 | `halls.gd` (`Halls`) | The halls as data: rectangles, themes, kinds, expansions; upgrade prices, size rules, the next plot, the floor an expansion adds, neighbours pushed aside, saving. `Main.halls` etc. are views of it. | nothing |
 | `floor_plan.gd` (`FloorPlan`) | The building grid: floor cells and their halls, cells taken, standing spots, cells kept clear; the placing rules with a reason when an item can't go somewhere (shown to the player); how a carried group lands. `Main._floor` etc. are views of it. | `Catalog`, `Placeable.footprint` |
 | `guest_flow.gd` (`GuestFlow`) | How often guests come, which kinds, attraction, capacity: formulas over plain numbers. | nothing |
+| `guest_bodies.gd` (`GuestBodies`) | What guests look like, apart from what they do: looks merged into one mesh per wardrobe entry with detail levels, clothes colored by instance uniforms, a pool of bodies lent while a guest is in view (`MAX_BODIES`). | `Outfits`, `CreativeGuest` |
+| `item_meshes.gd` (`ItemMeshes`) | Merges the still parts of an item into one mesh per material, built once per kind of item; what moves or changes (wheels, reels, characters) stays apart. | nothing |
 | `security.gd` (`Security`) | Odds of catching a cheater (guards in sight, pro dealer, cameras), noticing a counter, when to ask the player about a big winner. | nothing |
 | `staff_rooms.gd` (`StaffRooms`) | Staff rooms' data and layout (pure functions of the first hall's rectangle), vault piles. | `Props.VAULT_SPOTS` |
 | `props.gd` (`Props`) | Builders for scenery: CCTV cameras, the video wall, plots for sale, staff doors, the vault. Take a parent node and values. | catalog paths, `GameModels` |
@@ -55,6 +57,17 @@ How the code is split, who may talk to whom, and how to check a change.
    `tests/unit/test_save.gd` saves a full casino through JSON and checks it comes back the same.
 6. **Everybody walking the floor** (guests, the inspector, guards out of their posts) comes from
    `Main._walkers()`; use it whenever the halls change.
+
+## Crowds and big casinos
+
+A `Visitor` is logic only: it has no model of its own. `Main._update_crowd()` decides each frame who is
+in view. A guest in view borrows a body and is updated every frame; the others have no body and are
+updated in big steps (`Visitor.tick()`), a share of them per frame, with the time gone by. So `tick()`
+must come out the same however long its step is: timers carry over what they overran and walking goes
+past as many path points as the step allows (`tests/unit/test_guest_bodies.gd`).
+Objects and lights out of view are hidden when the camera moves (`_cull_out_of_view()`).
+When measuring speed: lock the camera (`_cam.input_enabled = false`), or the real mouse at a screen
+edge moves the view, and dismiss banners, which pause the game.
 
 ## Tests
 

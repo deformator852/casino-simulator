@@ -1,8 +1,8 @@
 class_name CreativeGuest
 extends RefCounted
 ## Guests put together from ithappy's Creative Characters Free: one model with every
-## part on one skeleton, of which a guest shows one face, hair, top, bottom and shoes,
-## maybe glasses, a moustache or headphones. The skeleton is the casino characters'
+## part on one skeleton, of which a guest wears one face, hair, top, bottom and shoes,
+## maybe glasses, a moustache or headphones (GuestBodies merges them). The skeleton is the casino characters'
 ## (same 44 bones), so the guests play the casino's animations (slot sitting, wins...),
 ## copied over from a casino model (see library()).
 
@@ -45,38 +45,26 @@ const SOCKS := "Socks_008"
 static var _library: AnimationLibrary
 
 
-## A new guest model of `kind`, dressed (see Outfits) and with the casino's animations.
-static func build(kind: String, rng: RandomNumberGenerator) -> Node3D:
-	var model := (load(MODEL) as PackedScene).instantiate() as Node3D
+## What a guest of `kind` wears: part names, sorted, without the face (it changes with
+## his mood, see GuestBodies.set_face()).
+static func pick_parts(kind: String, rng: RandomNumberGenerator) -> Array:
 	var style: Dictionary = KIND_STYLE.get(kind, {})
 	var banned: Array = style.get("no", [])
-	var wear := {BODY: true, FACES[0]: true}
+	var wear := {BODY: true}
 	for slot: String in SLOTS:
 		var options: Array = (SLOTS[slot] as Array).filter(func(p: String) -> bool: return p not in banned)
 		wear[options[rng.randi_range(0, options.size() - 1)]] = true
+	if not Outfits.wears_hat(kind, rng):
+		wear.erase("Hat_010")
 	for extra: String in EXTRAS:
 		var e: Dictionary = EXTRAS[extra]
 		if rng.randf() < float(style.get(extra, e.chance)):
 			wear[e.parts[rng.randi_range(0, e.parts.size() - 1)]] = true
-	if wear.has("Shorts_003") or wear.has("Shoe_Slippers_002") or wear.has("Shoe_Slippers_005"):
-		wear[SOCKS] = rng.randf() < 0.5
-	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		mi.visible = wear.get(String(mi.name), false)
-	Outfits.dress(model, kind, rng)
-	var ap := CharUtil.get_player(model)
-	for lib in ap.get_animation_library_list():
-		ap.remove_animation_library(lib)
-	ap.add_animation_library(&"", library())
-	return model
-
-
-## Shows the face for a mood: "usual", "happy" or "angry" (no-op on other models).
-static func set_face(model: Node, mood: String) -> void:
-	var want: String = {"usual": FACES[0], "happy": FACES[1], "angry": FACES[2]}.get(mood, FACES[0])
-	for name: String in FACES:
-		var face := model.find_child(name, true, false) as Node3D
-		if face:
-			face.visible = name == want
+	if (wear.has("Shorts_003") or wear.has("Shoe_Slippers_002") or wear.has("Shoe_Slippers_005")) and rng.randf() < 0.5:
+		wear[SOCKS] = true
+	var parts := wear.keys()
+	parts.sort()
+	return parts
 
 
 ## The casino characters' animations, retargeted once to this model's node paths.
