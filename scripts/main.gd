@@ -431,8 +431,9 @@ func _build_halls() -> void:
 	for i in range(1, halls.size()):
 		var x := halls[i].position.x
 		for z in HALL_DOOR_ROWS:
-			_keep_clear[Vector2i(x - 1, z)] = true
-			_keep_clear[Vector2i(x, z)] = true
+			for c: Vector2i in [Vector2i(x - 1, z), Vector2i(x, z)]:
+				_keep_clear[c] = true
+				plan.doorways[c] = true
 	# The way in from the street.
 	for x in door_x:
 		_keep_clear[Vector2i(x, H - 1)] = true
@@ -944,7 +945,7 @@ func _misplaced(o: Placeable) -> bool:
 	for c: Vector2i in o.cells:
 		if not plan.buildable(c):
 			return true
-	return o.seats.any(func(st: Dictionary) -> bool: return not plan.buildable(st.access))
+	return o.seats.any(func(st: Dictionary) -> bool: return not plan.can_stand(st.access))
 
 
 ## After the halls changed: what is left misplaced goes to a place of its own. A wall

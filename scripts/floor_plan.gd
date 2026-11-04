@@ -16,6 +16,7 @@ var floor := {}  # Vector2i -> hall index
 var occupied := {}  # Vector2i -> the object on it
 var reserved := {}  # Vector2i -> how many seats are reached from it
 var keep_clear := {}  # doorways, the entrance, staff doors: floor nothing may stand on
+var doorways := {}  # the keep_clear cells between halls
 var wall_taken := {}  # cells just outside a wall that holds something (the sportsbook's screen)
 var front := Halls.DEPTH  # the first row of the street
 
@@ -23,11 +24,18 @@ var front := Halls.DEPTH  # the first row of the street
 func clear_floor() -> void:
 	floor.clear()
 	keep_clear.clear()
+	doorways.clear()
 	wall_taken.clear()
 
 
 func buildable(c: Vector2i) -> bool:
 	return floor.has(c) and not keep_clear.has(c)
+
+
+## Whether a seat may be reached from `c`. A doorway between halls may serve: nothing
+## can ever be built on it, so the spot stays free and the way through stays open.
+func can_stand(c: Vector2i) -> bool:
+	return buildable(c) or doorways.has(c)
 
 
 ## Why item `d` can't stand on footprint `fp` (Placeable.footprint) turned by `r`,
@@ -40,7 +48,7 @@ func check(d: Dictionary, fp: Dictionary, r: int, kinds: Array[String]) -> Strin
 		if occupied.has(c) or (reserved.has(c) and not d.get("walkable", false)):
 			return TAKEN
 	for c: Vector2i in fp.access:
-		if not buildable(c) or (occupied.has(c) and not _walkable(occupied[c])) or c in fp.cells:
+		if not can_stand(c) or (occupied.has(c) and not _walkable(occupied[c])) or c in fp.cells:
 			return NO_ACCESS
 	if d.get("wall", false) and not against_wall(fp.cells, r):
 		return NO_WALL

@@ -12,6 +12,8 @@ func _plan() -> FloorPlan:
 			p.floor[Vector2i(x, z)] = 0 if x < 6 else 1
 	p.keep_clear[Vector2i(5, 3)] = true
 	p.keep_clear[Vector2i(6, 3)] = true
+	p.doorways[Vector2i(5, 3)] = true
+	p.doorways[Vector2i(6, 3)] = true
 	return p
 
 
@@ -43,6 +45,18 @@ func test_seats_need_room_to_stand() -> void:
 	check_eq(_check(p, "slot_classic", Vector2i(1, 1)), "", "room in front")
 	p.occupy("something", [Vector2i(1, 3)], [])
 	check_eq(_check(p, "slot_classic", Vector2i(1, 1)), FloorPlan.NO_ACCESS, "the spot in front is taken")
+
+
+## Right up to a partition, on either side of its doorway; the street door and staff
+## doors (keep_clear, but no doorway) can't be stood on, and nothing stands in a doorway.
+func test_a_seat_may_be_reached_from_a_doorway() -> void:
+	var p := _plan()
+	check_eq(_check(p, "slot_classic", Vector2i(5, 4), 2), "", "below it, this side of the partition")
+	check_eq(_check(p, "atm", Vector2i(6, 4), 2), "", "below it, the other side (the sportsbook: no slots)")
+	check_eq(_check(p, "slot_classic", Vector2i(5, 1)), "", "above it")
+	check_eq(_check(p, "slot_classic", Vector2i(5, 2)), FloorPlan.NO_FLOOR, "the machine itself not in it")
+	p.keep_clear[Vector2i(2, 3)] = true
+	check_eq(_check(p, "slot_classic", Vector2i(2, 1)), FloorPlan.NO_ACCESS, "not from the street door's lane")
 
 
 func test_wall_items() -> void:
