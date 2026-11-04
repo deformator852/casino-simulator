@@ -35,16 +35,21 @@ func check(d: Dictionary, fp: Dictionary, r: int, kinds: Array[String]) -> Strin
 	for c: Vector2i in fp.cells:
 		if not buildable(c):
 			return NO_FLOOR
-		if occupied.has(c) or reserved.has(c):
+		if occupied.has(c) or (reserved.has(c) and not d.get("walkable", false)):
 			return TAKEN
 	for c: Vector2i in fp.access:
-		if not buildable(c) or occupied.has(c) or c in fp.cells:
+		if not buildable(c) or (occupied.has(c) and not _walkable(occupied[c])) or c in fp.cells:
 			return NO_ACCESS
 	if d.get("wall", false) and not against_wall(fp.cells, r):
 		return NO_WALL
 	if not kind_ok(d, fp.cells, kinds):
 		return WRONG_HALL
 	return ""
+
+
+## Whether people can pass through what stands on a cell (see Catalog: "walkable").
+static func _walkable(obj: Variant) -> bool:
+	return obj is Placeable and (obj as Placeable).def.get("walkable", false)
 
 
 ## Whether the back row of `cells` (an item turned by `r`) has an outer wall right

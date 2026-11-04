@@ -416,6 +416,8 @@ const ITEMS := {
 	},
 	# Also sold in the shop: more guards catch cheaters sooner.
 	"security": {
+		# Guests pass him: he can stand in an aisle or on a seat's standing spot.
+		"walkable": true,
 		"name": "ITEM_SECURITY", "category": "service", "price": 1500, "upkeep": 30, "attract": 1,
 		"desc": "ITEM_SECURITY_DESC",
 		"size": Vector2i(1, 1),

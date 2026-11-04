@@ -4,7 +4,8 @@ extends RefCounted
 ## winners, as plain functions: who sees what, the odds per round, when to ask.
 ## Main counts the guards and cameras, rolls with `rng` and does what follows.
 
-## A guard sees cheating only at games this close to his post (m); each guard who
+## A guard sees cheating only at games this close to his post (m), and walls stop him
+## (Main._guard_sees() keeps him to his hall); each guard who
 ## sees it catches the cheater with GUARD_CATCH per round, at most GUARD_CATCH_MAX.
 ## A pro dealer catches at his own table with DEALER_CATCH; the security room's
 ## cameras catch anywhere with CAMERA_CATCH (only when nobody on the spot did).

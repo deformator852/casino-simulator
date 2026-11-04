@@ -38,7 +38,7 @@ ITEM_ATM_DESC,Guests who run out of money withdraw cash here. The casino earns a
 ITEM_CASHIER_DESK,Cashier Desk,Каса,Касса
 ITEM_CASHIER_DESK_DESC,Cashier (salary included in upkeep).,Касир (зарплата входить в утримання).,Кассир (зарплата входит в содержание).
 ITEM_SECURITY,Security Guard,Охоронець,Охранник
-ITEM_SECURITY_DESC,Catches cheaters at games within 6 m of the post: +12% per round. Also walks guests out.,Ловить шахраїв за іграми в радіусі 6 м від поста: +12% за раунд. Також виводить гостей.,Ловит шулеров за играми в радиусе 6 м от поста: +12% за раунд. Ещё выводит гостей.
+ITEM_SECURITY_DESC,Catches cheaters at games within 6 m of the post in the same hall: +12% per round. Also walks guests out.,Ловить шахраїв за іграми в радіусі 6 м від поста у своєму залі: +12% за раунд. Також виводить гостей.,Ловит шулеров за играми в радиусе 6 м от поста в своём зале: +12% за раунд. Ещё выводит гостей.
 DESC_BETS,"Bets $%d–%d, payout %d%%.","Ставки $%d–%d, віддача %d%%.","Ставки $%d–%d, отдача %d%%."
 CAT_GAME,Games,Ігри,Игры
 CAT_DECOR,Decor,Декор,Декор

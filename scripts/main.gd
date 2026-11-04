@@ -45,6 +45,9 @@ const DRINK_PRICE_RICH := 25
 const DEALER_WAGE := [0, 40, 150]
 const DEALER_PRO_TIME := 0.87
 const COLOR_SIGHT := Color(0.45, 0.75, 1.0, 0.22)
+## What other guards watch, and what both this one and another do.
+const COLOR_SIGHT_OTHER := Color(0.75, 0.55, 1.0, 0.16)
+const COLOR_SIGHT_BOTH := Color(0.9, 0.45, 1.0, 0.34)
 ## Sportsbook: a hall of its own (hall_kinds "sports") with a video wall, where guests
 ## bet on the day's matches at the betting counter and watch them from fan sofas. The
 ## odds pay the counter's payout rate of the fair ones, so the casino's margin is
@@ -622,7 +625,8 @@ func _build_grid() -> void:
 			var open := _floor.has(c) or z == H + 1 or (z == H and x in door_x)
 			_astar.set_point_solid(c, not open)
 	for c: Vector2i in _occupied:
-		_astar.set_point_solid(c, true)
+		if not FloorPlan._walkable(_occupied[c]):
+			_astar.set_point_solid(c, true)
 	for s in staff_rooms:
 		_astar.set_point_solid(_staff_door_cell(s), true)
 
@@ -1202,7 +1206,7 @@ void fragment() {
 	_grid_overlay.visible = false
 	add_child(_grid_overlay)
 
-	for c in [COLOR_OK, COLOR_BAD, COLOR_ACCESS, COLOR_SELECT, COLOR_SIGHT]:
+	for c in [COLOR_OK, COLOR_BAD, COLOR_ACCESS, COLOR_SELECT, COLOR_SIGHT, COLOR_SIGHT_OTHER, COLOR_SIGHT_BOTH]:
 		_quad_mats[c] = Props.flat_mat(c, true)
 		var xray := Props.flat_mat(c, true)
 		xray.no_depth_test = true
@@ -1293,6 +1297,8 @@ func placement_problem(item_id: String, a: Vector2i, r: int) -> String:
 	if problem != "":
 		return problem
 	# Every seat (existing and new) must stay reachable from the door.
+	if d.get("walkable", false):
+		return ""
 	for c: Vector2i in fp.cells:
 		_astar.set_point_solid(c, true)
 	var targets: Array[Vector2i] = fp.access.duplicate()
@@ -1317,6 +1323,8 @@ func _move_people_off(cells: Array) -> void:
 	if walkers.is_empty():
 		return
 	var reachable := _reachable_cells()
+	# Only what people can't pass changes where they are going.
+	var solid := cells.filter(func(c: Vector2i) -> bool: return _astar.is_point_solid(c))
 	for v in walkers:
 		if not v.can_be_pushed():
 			continue
@@ -1325,7 +1333,7 @@ func _move_people_off(cells: Array) -> void:
 			continue
 		if not reachable.has(c):
 			v.push_to(cell_center(nearest_free_cell(c, reachable)))
-		v.avoid_cells(cells)
+		v.avoid_cells(solid)
 
 
 ## Every cell that can be walked to from inside the door. Pathfinding only cuts a corner
@@ -1423,7 +1431,7 @@ func _detach(obj: Placeable) -> void:
 ## Without `update_grid` pathfinding is left for a full rebuild (_build_halls()).
 func _occupy(obj: Placeable, update_grid := true) -> void:
 	plan.occupy(obj, obj.cells, obj.seats.map(func(st: Dictionary) -> Vector2i: return st.access))
-	if update_grid:
+	if update_grid and not obj.def.get("walkable", false):
 		for c in obj.cells:
 			_astar.set_point_solid(c, true)
 
@@ -2516,7 +2524,7 @@ func _update_cursor() -> void:
 			_hud.set_place_problem(tr("PLACE_" + problem.to_upper()) if problem != "" else "")
 			_ghost.set_tint(_ghost_mat_ok if ok else _ghost_mat_bad)
 			if _build_id == "security":
-				_add_sight(_ghost.position, shown)
+				_add_sights(_ghost.position, null, shown)
 			for fc in _ghost.cells:
 				shown.append([fc, COLOR_OK if ok else COLOR_BAD])
 			for s in _ghost.seats:
@@ -2530,7 +2538,7 @@ func _update_cursor() -> void:
 		_expand_cursor(c, shown)
 	elif _selected:
 		if _selected.id == "security":
-			_add_sight(_selected.position, shown)
+			_add_sights(_selected.position, _selected, shown)
 		for oc in _selected.cells:
 			shown.append([oc, COLOR_SELECT])
 		for s in _selected.seats:
@@ -2538,15 +2546,41 @@ func _update_cursor() -> void:
 	_show_quads(shown)
 
 
-## The floor a guard at `at` watches (Security.GUARD_SIGHT around his post).
-func _add_sight(at: Vector3, shown: Array) -> void:
+## The floor a guard at `at` watches, and the other guards in view (`own`: the guard
+## himself if he is placed), each cell once: gaps and overlaps are what the player is
+## looking for.
+func _add_sights(at: Vector3, own: Placeable, shown: Array) -> void:
+	var mine := _sight_cells(at)
+	var others := {}
+	for o in objects:
+		if o.id == "security" and o != own and _view_rect.has_point(Vector2(o.position.x, o.position.z)):
+			for c: Vector2i in _sight_cells(o.position):
+				others[c] = true
+	for c: Vector2i in mine:
+		shown.append([c, COLOR_SIGHT_BOTH if others.has(c) else COLOR_SIGHT])
+	for c: Vector2i in others:
+		if not mine.has(c):
+			shown.append([c, COLOR_SIGHT_OTHER])
+
+
+## A guard watches games close to his post, in his own hall: walls stop him.
+func _guard_sees(guard: Placeable, game: Placeable) -> bool:
+	return hall_of(guard) == hall_of(game) and Security.sees(guard.position, game.position)
+
+
+## The floor cells a guard at `at` watches (Security.GUARD_SIGHT around his post, in his
+## hall), as the keys of a dictionary.
+func _sight_cells(at: Vector3) -> Dictionary:
+	var cells := {}
 	var r := ceili(Security.GUARD_SIGHT)
 	var c0 := world_to_cell(at)
+	var hall: int = _floor.get(c0, -1)
 	for dx in range(-r, r + 1):
 		for dz in range(-r, r + 1):
 			var c := c0 + Vector2i(dx, dz)
-			if _floor.has(c) and cell_center(c).distance_to(Vector3(at.x, 0, at.z)) <= Security.GUARD_SIGHT:
-				shown.append([c, COLOR_SIGHT])
+			if _floor.get(c, -2) == hall and cell_center(c).distance_to(Vector3(at.x, 0, at.z)) <= Security.GUARD_SIGHT:
+				cells[c] = true
+	return cells
 
 
 func _show_quads(list: Array) -> void:
@@ -2869,7 +2903,7 @@ func change_reputation(delta: float) -> void:
 func try_catch_cheater(v: Visitor, obj: Placeable) -> bool:
 	var seen := 0
 	for o in objects:
-		if o.id == "security" and not o.has_meta("guard_out") and Security.sees(o.position, obj.position):
+		if o.id == "security" and not o.has_meta("guard_out") and _guard_sees(o, obj):
 			seen += 1
 	var caught := security.catch_roll(seen, obj.dealer == 2, has_staff("security"))
 	var on_camera := caught == "camera"
