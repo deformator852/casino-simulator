@@ -76,3 +76,19 @@ func test_stars_grow_with_the_casino() -> void:
 	var high := Rating.stars_for(90.0, 10_000_000, 1.0)
 	check_eq(low, 1, "a poor casino")
 	check_eq(high, Rating.MAX_STARS, "a great one")
+
+
+func test_stars_come_one_at_a_time() -> void:
+	check_eq(Rating.next_stars(5, 3, 3, Rating.TOP_DAYS), 4, "one up per review")
+	check_eq(Rating.next_stars(3, 5, 5, 0), 3, "down at once")
+	check_eq(Rating.next_stars(4, 4, 4, 0), 4, "no change")
+
+
+func test_the_first_top_star_takes_days() -> void:
+	check_eq(Rating.next_stars(5, 4, 4, Rating.TOP_DAYS - 1), 4, "a day short")
+	check_eq(Rating.next_stars(5, 4, 4, Rating.TOP_DAYS), 5, "enough days")
+	check_eq(Rating.next_stars(5, 4, 5, 0), 5, "won back without waiting")
+	check_eq(Rating.top_days_after(3, 5), 4, "a day that meets the needs counts")
+	check_eq(Rating.top_days_after(3, 4), 3 - Rating.TOP_DAYS_LOST, "a day that doesn't takes some back")
+	check_eq(Rating.top_days_after(1, 2), 0, "never below zero")
+	check_eq(Rating.top_days_after(Rating.TOP_DAYS, 5), Rating.TOP_DAYS, "stops at the goal")

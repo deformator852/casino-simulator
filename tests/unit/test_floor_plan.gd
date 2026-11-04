@@ -55,6 +55,16 @@ func test_wall_items() -> void:
 	check(p.against_wall([Vector2i(1, 0), Vector2i(1, 1)], 0), "two rows deep")
 
 
+## r = 3 turns the back to +x, r = 1 to -x.
+func test_a_partition_is_a_wall_but_a_doorway_is_not() -> void:
+	var p := _plan()
+	check(p.against_wall([Vector2i(5, 0), Vector2i(5, 1)], 3), "this side of the partition")
+	check(p.against_wall([Vector2i(6, 0), Vector2i(6, 1)], 1), "the other side of it")
+	check(not p.against_wall([Vector2i(4, 0), Vector2i(4, 1)], 3), "a cell away from it")
+	check(not p.against_wall([Vector2i(5, 2), Vector2i(5, 3)], 3), "the doorway is no wall")
+	check(not p.against_wall([Vector2i(5, 0), Vector2i(6, 0)], 0), "not across the partition")
+
+
 func test_hall_kinds() -> void:
 	var p := _plan()
 	check_eq(_check(p, "slot_classic", Vector2i(8, 1)), FloorPlan.WRONG_HALL, "no slots in the sportsbook")

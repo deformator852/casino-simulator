@@ -387,7 +387,7 @@ const ITEMS := {
 	"restroom": {
 		"name": "ITEM_RESTROOM", "category": "service", "price": 800, "upkeep": 15, "attract": 0,
 		"desc": "ITEM_RESTROOM_DESC",
-		# Doors in a wall: stands only with its back against an outer wall (see Main.can_place).
+		# Doors in a wall: stands only with its back against a wall of its hall (see FloorPlan.against_wall).
 		"size": Vector2i(2, 1),
 		"wall": true,
 		"parts": [{"g": "restroom"}],

@@ -35,6 +35,10 @@ const INSPECTOR_FINE_REP := 15.0
 const REP_FOLLOW := 0.03
 ## An unhappy guest pulls it down half as hard: a good name is slow to lose.
 const REP_FOLLOW_DOWN := 0.015
+## From this reputation on it moves slowly and evenly both ways, so it settles at the true
+## average mood: a top name takes days of happy guests and one bad day doesn't undo it.
+const REP_SLOW_FROM := 62.0
+const REP_SLOW_SHARE := 0.003
 const LOST_GUEST_MOOD := 10.0
 ## Drinks at the bar: price for a guest, and for a high roller. The bar is there to keep
 ## guests happy; drinks roughly pay for it, the money is made at the games.
@@ -597,7 +601,11 @@ func _add_neon_signs(wall: Dictionary, d: int, line: int, run: Vector2i, hall: i
 	match d:
 		3:  # back wall
 			if hall_kinds[hall] == "sports":
-				var screen := Props.video_wall(_room_root, (run.x + run.y) * 0.5, line, minf(7.0, length - 1.5))
+				var mid := (run.x + run.y) * 0.5
+				var width := minf(7.0, length - 1.5)
+				var screen := Props.video_wall(_room_root, mid, line, width)
+				for x in range(floori(mid - width * 0.5), ceili(mid + width * 0.5)):
+					plan.wall_taken[Vector2i(x, line - 1)] = true
 				_sports_screen = screen
 				wall.extras.append(screen.root)
 			else:
@@ -685,6 +693,7 @@ func apply_upgrade(id: String) -> bool:
 	money -= price
 	audio.play("buy")
 	_build_halls()
+	_resettle_misplaced()
 	for v in _walkers():
 		v.repath()
 	_cam.set_bounds(_camera_bounds())
@@ -912,6 +921,63 @@ func _update_vault_loot() -> void:
 		Props.vault_loot(_vault_loot, piles)
 
 
+## Puts a picked object on the nearest spot where it may stand, turned any way; false
+## when there is none.
+func _restore_nearby(m: Dictionary) -> bool:
+	var cells: Array = _floor.keys()
+	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return (a - m.anchor).length_squared() < (b - m.anchor).length_squared())
+	for c: Vector2i in cells:
+		for k in 4:
+			var rot: int = (m.rot + k) % 4
+			if can_place(m.id, c, rot):
+				_restore(m, c, rot)
+				return true
+	return false
+
+
+## Whether the halls changed so that `o` can't stand where it is: its wall went away
+## with an expansion, or a new doorway opened on it.
+func _misplaced(o: Placeable) -> bool:
+	if o.def.get("wall", false) and not plan.against_wall(o.cells, o.rot):
+		return true
+	for c: Vector2i in o.cells:
+		if not plan.buildable(c):
+			return true
+	return o.seats.any(func(st: Dictionary) -> bool: return not plan.buildable(st.access))
+
+
+## After the halls changed: what is left misplaced goes to a place of its own. A wall
+## item first follows its wall, without a word; anything else moves to the nearest
+## free spot and the player is told, or it is sold back at full price if there is none.
+func _resettle_misplaced() -> void:
+	for o: Placeable in objects.filter(_misplaced):
+		var m := _picked(o)
+		var wall: bool = o.def.get("wall", false)
+		_detach(o)
+		if wall and _follow_wall(m):
+			continue
+		var item: String = tr(Catalog.ITEMS[m.id].name)
+		if _restore_nearby(m):
+			_hud.notify("resettled", Hud.GOLD, "item:" + m.id, tr("EVT_RESETTLED_TITLE"), tr("EVT_RESETTLED") % item, "", 6.0)
+		else:
+			var price: int = Catalog.ITEMS[m.id].price
+			money += price
+			_hud.notify("resettled", Hud.GOLD, "item:" + m.id, tr("EVT_RESETTLED_TITLE"), tr("EVT_RESETTLED_REFUNDED") % [item, Hud.money_str(price)], "", 6.0)
+
+
+## Puts a picked wall item back further along where it faces away from: an expansion
+## moves the wall by Halls.EXPAND_STEP and leaves that strip empty.
+func _follow_wall(m: Dictionary) -> bool:
+	var b := Basis(Vector3.UP, m.rot * PI * 0.5) * Vector3(0, 0, -1)
+	var behind := Vector2i(roundi(b.x), roundi(b.z))
+	for n in range(1, Halls.EXPAND_STEP + 1):
+		if can_place(m.id, m.anchor + behind * n, m.rot):
+			_restore(m, m.anchor + behind * n, m.rot)
+			return true
+	return false
+
+
 ## Frees the spot in front of a staff room's door: an object standing there, or one
 ## whose seat is reached from there, moves to the nearest free spot (or is refunded
 ## at full price when there is none). Used for the vault in saves from before it.
@@ -922,19 +988,7 @@ func _clear_staff_door(type: String) -> void:
 	for o: Placeable in blocking:
 		var m := _picked(o)
 		_detach(o)
-		var cells: Array = _floor.keys()
-		cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
-			return (a - m.anchor).length_squared() < (b - m.anchor).length_squared())
-		var placed := false
-		for c: Vector2i in cells:
-			for k in 4:
-				var rot: int = (m.rot + k) % 4
-				if can_place(m.id, c, rot):
-					_restore(m, c, rot)
-					placed = true
-					break
-			if placed:
-				break
+		var placed := _restore_nearby(m)
 		var item: String = tr(Catalog.ITEMS[m.id].name)
 		if placed:
 			_hud.notify("door_cleared", Hud.GOLD, "item:" + m.id, tr("EVT_DOOR_MOVED_TITLE"), tr("EVT_DOOR_MOVED") % item, "", 6.0)
@@ -1460,6 +1514,26 @@ func start_move(obj: Placeable, grab_point: Variant = null) -> void:
 	_build_rot = _moving.rot
 	_hud.set_mode("move", _build_id)
 	_refresh_info()  # keep the carried item shown in the info panel
+
+
+## The cell an object of rotated size `rs` starts on, with its center nearest `center`.
+static func _anchor_at(center: Vector3, rs: Vector2i) -> Vector2i:
+	return Vector2i(roundi(center.x - rs.x * 0.5), roundi(center.z - rs.y * 0.5))
+
+
+## A wall item over a wall turns its back to it by itself; true when it had to turn
+## (it then follows the cursor itself: the grab offset no longer means anything).
+func _turn_ghost_to_wall(d: Dictionary, center: Vector3) -> bool:
+	for k in 4:
+		var r := (_build_rot + k) % 4
+		var cells: Array = Placeable.footprint(d, _anchor_at(center, Placeable.rotated_size(d, r)), r).cells
+		if not cells.all(func(c: Vector2i) -> bool: return _floor.has(c)) or not plan.against_wall(cells, r):
+			continue
+		if k > 0:
+			_build_rot = r
+			_grab_offset = null
+		return k > 0
+	return false
 
 
 ## Turns the object being placed/carried by 90° steps around the point under the cursor.
@@ -2309,6 +2383,9 @@ func _end_day() -> void:
 			tr("EVT_DAY_DONE_TITLE") % tr("WEEKDAY_FULL_%d" % weekday), "", "", 3.0,
 			[["trend", ("+" if net >= 0 else "") + Hud.money_str(net), Hud.GREEN if net >= 0 else Hud.RED], ["guests", str(guests)]])
 		_begin_day()
+		# After _begin_day, so the day's plans are in the save. Silent unless it fails.
+		if not save_game(false) and SaveGame.enabled:
+			_hud.notify("saved", Hud.RED, "coin", tr("EVT_SAVE_FAILED_TITLE"), tr("EVT_SAVE_FAILED"))
 		return
 	# The game pauses until the player starts the next week (see _start_next_day).
 	_cancel_modes()
@@ -2335,7 +2412,7 @@ func _end_day() -> void:
 	report.forecast = week_events
 	_rep_at_week_start = reputation
 	week = _empty_stats()
-	# Weekly autosave to the game's slot; the report says where it went.
+	# Autosave to the game's slot; at the end of a week the report says where it went.
 	report.autosave_slot = SaveGame.active_slot if save_game(false) else 0
 	_hud.show_day_report(report)
 
@@ -2514,7 +2591,10 @@ func _update_cursor() -> void:
 				var gp: Variant = _mouse_on_plane(_grab_y)
 				if gp != null:
 					center = (gp as Vector3) + (_grab_offset as Vector3)
-			var a := Vector2i(roundi(center.x - rs.x * 0.5), roundi(center.z - rs.y * 0.5))
+			if d.get("wall", false) and _turn_ghost_to_wall(d, center):
+				rs = Placeable.rotated_size(d, _build_rot)
+				center = floor_p
+			var a := _anchor_at(center, rs)
 			_ghost.set_placement(a, _build_rot)
 			var problem := placement_problem(_build_id, a, _build_rot)
 			_ghost_valid = problem == ""
@@ -2916,7 +2996,8 @@ func try_catch_cheater(v: Visitor, obj: Placeable) -> bool:
 	today.caught += 1
 	v.wallet = 0
 	v.won_total = v.spent_total
-	change_reputation(1.0)
+	# Near the top it can't be earned by catching cheaters alone.
+	change_reputation(1.0 if reputation < REP_SLOW_FROM else 0.1)
 	float_text(obj.position + Vector3.UP * 2.6, tr("FLOAT_CHEATER_CAM" if on_camera else "FLOAT_CHEATER"), Hud.GOLD, 44)
 	_hud.notify("cheater", Hud.GOLD, "guest:security", tr("EVT_CHEATER_CAM_TITLE" if on_camera else "EVT_CHEATER_TITLE"),
 		"", "", 3.0, [["coin", "+" + Hud.money_str(taken), Hud.GREEN], ["medal", "+1", Hud.GREEN]])
@@ -3091,7 +3172,10 @@ func _count_mood(mood: float, moves_rep: bool) -> void:
 	today.mood_sum += roundi(mood)
 	today.mood_n += 1
 	if moves_rep:
-		change_reputation((mood - reputation) * (REP_FOLLOW if mood > reputation else REP_FOLLOW_DOWN))
+		var share := REP_FOLLOW if mood > reputation else REP_FOLLOW_DOWN
+		if reputation >= REP_SLOW_FROM:
+			share = REP_SLOW_SHARE
+		change_reputation((mood - reputation) * share)
 
 
 ## A guest bought a drink.
@@ -3261,7 +3345,7 @@ func _save_data() -> Dictionary:
 		# A tournament that is on starts over after loading.
 		"tournament_week": tournament.week, "tournament_at": hour() if tournament.running() else tournament.at,
 		"license": license_level, "day_profits": _day_profits, "clean_days": _clean_days, "tournaments_held": tournament.held, "stars": stars,
-		"best_stars": best_stars, "millionaire_week": millionaire_week,
+		"best_stars": best_stars, "top_days": top_days, "millionaire_week": millionaire_week,
 		"history": history, "records": records,
 		"staff_rooms": staff_rooms, "door_x": door_x[0], "objects": objs,
 		"challenges": challenges.to_save(), "specials": specials.to_save(), "marketing": marketing, "empire": empire.to_save()}
@@ -3305,6 +3389,7 @@ func _load_game(d: Dictionary) -> void:
 	stars = int(d.get("stars", 1))
 	# A save from before star prizes has been paid nothing, but gets none for the past.
 	best_stars = int(d.get("best_stars", stars))
+	top_days = int(d.get("top_days", 0))
 	millionaire_week = int(d.get("millionaire_week", 0))
 	_pending_star = 0
 	_millionaire_at = -1.0
@@ -3337,11 +3422,6 @@ func _load_game(d: Dictionary) -> void:
 		if not Catalog.ITEMS.has(o.id):
 			money += int(Catalog.REMOVED_ITEMS.get(o.id, 0))
 			continue
-		# Restrooms from older saves may stand in the middle of a hall: refunded instead.
-		var item: Dictionary = Catalog.ITEMS[o.id]
-		if item.get("wall", false) and not plan.against_wall(Placeable.footprint(item, Vector2i(int(o.x), int(o.y)), int(o.rot)).cells, int(o.rot)):
-			money += int(item.price)
-			continue
 		var m := _from_record(o)
 		_restore(m, m.anchor, m.rot)
 	_loading = false
@@ -3349,6 +3429,8 @@ func _load_game(d: Dictionary) -> void:
 	if not d.has("staff_rooms"):
 		_clear_staff_door("vault")
 		_build_halls()
+	# Saves from before this rule may hold restrooms left in the middle of a hall.
+	_resettle_misplaced()
 	_plan_matches()
 	# Saves from before licenses: the level the casino has already grown into.
 	license_level = int(d.get("license", 0))
@@ -3383,6 +3465,7 @@ var _celebrity_at := -1.0  # hour today when a celebrity comes, -1: none
 var _millionaire_at := -1.0  # hour today when the millionaire comes, -1: none
 var millionaire_week := 0  # the last week he came
 var best_stars := 1  # the most this casino has ever had: a star pays once
+var top_days := 0  # days on the way to the first top star (see Rating.top_days_after)
 var _pending_star := 0  # a star won and its banner not shown yet (the report comes first)
 
 
@@ -3392,7 +3475,9 @@ func _profit_7_days() -> int:
 
 ## Reviews the stars at the end of a day (they can go up or down).
 func _review_stars() -> void:
-	var now := Rating.stars_for(reputation, _profit_7_days(), Rating.amenities(objects))
+	var earned := Rating.stars_for(reputation, _profit_7_days(), Rating.amenities(objects))
+	top_days = Rating.top_days_after(top_days, earned)
+	var now := Rating.next_stars(earned, stars, best_stars, top_days)
 	if now == stars:
 		return
 	var up := now > stars
@@ -3480,6 +3565,8 @@ func _stars_tip() -> String:
 		lines.append(tr("STARS_TIP_REP") % [roundi(reputation), n[0]])
 		lines.append(tr("STARS_TIP_PROFIT") % [Hud.money_str(_profit_7_days()), Hud.money_str(n[1])])
 		lines.append(tr("STARS_TIP_AMEN") % [roundi(amen * 100), roundi(n[2] * 100)])
+		if stars + 1 == Rating.MAX_STARS and best_stars < Rating.MAX_STARS:
+			lines.append(tr("STARS_TIP_HOLD") % [top_days, Rating.TOP_DAYS])
 		for p: Array in Rating.PERKS[stars + 1]:
 			lines.append(tr("STARS_TIP_PERK") % tr(p[1]))
 	else:

@@ -9,19 +9,21 @@ extends RefCounted
 const NO_FLOOR := "floor"  # off the halls, or on a doorway or the entrance
 const TAKEN := "taken"  # another object, or a seat's standing spot
 const NO_ACCESS := "access"  # a seat's standing spot is blocked
-const NO_WALL := "wall"  # a wall item needs an outer wall right behind it
+const NO_WALL := "wall"  # a wall item needs a wall of its hall right behind it
 const WRONG_HALL := "hall"  # sportsbook items only in the sportsbook, casino games never there
 
 var floor := {}  # Vector2i -> hall index
 var occupied := {}  # Vector2i -> the object on it
 var reserved := {}  # Vector2i -> how many seats are reached from it
 var keep_clear := {}  # doorways, the entrance, staff doors: floor nothing may stand on
+var wall_taken := {}  # cells just outside a wall that holds something (the sportsbook's screen)
 var front := Halls.DEPTH  # the first row of the street
 
 
 func clear_floor() -> void:
 	floor.clear()
 	keep_clear.clear()
+	wall_taken.clear()
 
 
 func buildable(c: Vector2i) -> bool:
@@ -52,16 +54,21 @@ static func _walkable(obj: Variant) -> bool:
 	return obj is Placeable and (obj as Placeable).def.get("walkable", false)
 
 
-## Whether the back row of `cells` (an item turned by `r`) has an outer wall right
-## behind it: no floor there, and not the street side.
+## Whether the back row of `cells` (an item turned by `r`) has a wall right behind it:
+## an outer one or the partition to another hall, but not a doorway, the street side or
+## a part of the wall that holds something else. All of it in one hall: doors don't
+## run across a partition.
 func against_wall(cells: Array, r: int) -> bool:
 	var b := Basis(Vector3.UP, r * PI * 0.5) * Vector3(0, 0, -1)
 	var behind := Vector2i(roundi(b.x), roundi(b.z))
 	for c: Vector2i in cells:
+		if floor.get(c, -1) != floor.get(cells[0], -1):
+			return false
 		# Only the back row: deeper items have their own cells behind the front ones.
 		if (c + behind) in cells:
 			continue
-		if floor.has(c + behind) or (c + behind).y >= front:
+		var back := c + behind
+		if back.y >= front or keep_clear.has(back) or wall_taken.has(back) or floor.get(back, -1) == floor.get(c, -1):
 			return false
 	return true
 

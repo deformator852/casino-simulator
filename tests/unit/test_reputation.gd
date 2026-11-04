@@ -41,3 +41,27 @@ func test_guests_come_happier() -> void:
 func test_removed_item_is_refunded() -> void:
 	check(not Catalog.ITEMS.has("gold_safe"), "not sold any more")
 	check_eq(Catalog.REMOVED_ITEMS.get("gold_safe", 0), 1500, "paid back on load")
+
+
+func test_a_top_name_moves_slowly_and_evenly() -> void:
+	var main := _new_game()
+	main.reputation = 50.0
+	main._count_mood(90.0, true)
+	var low_gain := main.reputation - 50.0
+	main.reputation = 70.0
+	main._count_mood(90.0, true)
+	var up := main.reputation - 70.0
+	check(up < low_gain / 2.0, "slower near the top")
+	main.reputation = 70.0
+	main._count_mood(50.0, true)
+	check_eq(snappedf(70.0 - main.reputation, 0.001), snappedf(up, 0.001), "and the same both ways")
+	main.queue_free()
+
+
+func test_it_settles_at_the_average_mood_near_the_top() -> void:
+	var main := _new_game()
+	main.reputation = 75.0
+	for i in 3000:
+		main._count_mood(100.0 if i % 2 == 0 else 30.0, true)
+	check(absf(main.reputation - 65.0) < 2.0, "half at 100, half at 30: about 65, got %.1f" % main.reputation)
+	main.queue_free()

@@ -7,13 +7,13 @@ extends RefCounted
 
 const MAX := 3
 ## Price of reaching each level, as a share of the item's price.
-const COST := [0.0, 0.6, 1.0, 1.6]
+const COST := [0.0, 0.6, 1.75, 3.0]
 ## The license each level needs.
 const LICENSE := [1, 1, 2, 3]
 ## Multipliers by level.
-const ATTRACT := [1.0, 1.4, 1.8, 2.4]
+const ATTRACT := [1.0, 1.4, 1.7, 2.0]
 const BET := [1.0, 1.25, 1.5, 2.0]
-const UPKEEP := [1.0, 1.2, 1.4, 1.7]
+const UPKEEP := [1.0, 1.2, 1.5, 2.0]
 ## Frame and star colors by level: bronze, silver, gold.
 const COLORS: Array[Color] = [Color.WHITE, Color("c0662a"), Color("9fc2ee"), Color("ffc21a")]
 

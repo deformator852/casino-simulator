@@ -313,6 +313,7 @@ static func _restroom(root: Node3D) -> void:
 	_add(root, _box(Vector3(1.16, 0.04, 0.08)), GOLD, Vector3(0, 2.39, back + 0.05))
 	var sign := Label3D.new()
 	sign.text = "WC"
+	sign.double_sided = false  # seen from the next hall over a partition: no mirrored text
 	sign.font_size = 96
 	sign.outline_size = 18
 	sign.pixel_size = 0.0035

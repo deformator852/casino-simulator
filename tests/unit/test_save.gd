@@ -76,3 +76,40 @@ func test_old_save_gets_the_vault_and_defaults() -> void:
 	check_eq(b.hall_kinds, [""] as Array[String], "a plain hall")
 	check_eq(b.objects.size(), saved.objects.size(), "every object back")
 	b.free()
+
+
+## Plays through the real files, in a folder of its own: never the player's saves.
+func test_every_day_is_saved_to_the_games_slot() -> void:
+	SaveGame.enabled = true
+	SaveGame.dir = "user://test_saves/"
+	SaveGame.next_start = -3
+	var main: Main = (load(SCENE) as PackedScene).instantiate()
+	(Engine.get_main_loop() as SceneTree).root.add_child(main)
+	check_eq(SaveGame.active_slot, 3, "the game plays in the slot it was started in")
+	main.money = 123_456
+
+	var day_before := main.day
+	main._end_day()
+	var saved := SaveGame.read(3)
+	check_eq(int(saved.get("day", 0)), day_before + 1, "the new day is in the slot")
+	check_eq(int(saved.get("money", 0)), main.money, "with the money as it is now")
+	check(not FileAccess.file_exists(SaveGame.path(3) + ".tmp"), "no side file left behind")
+	check(not SaveGame.exists(1) and not SaveGame.exists(2), "other slots stay untouched")
+
+	# Up to the end of the week, where the game waits for the player.
+	while main.day % Main.WEEK_DAYS != 0:
+		main._end_day()
+	var last_day := main.day
+	main._end_day()
+	check_eq(int(SaveGame.read(3).get("day", 0)), last_day + 1, "the last day of a week is saved too")
+	main._start_next_day()
+
+	main.get_parent().remove_child(main)
+	main.free()
+	for f in DirAccess.get_files_at(SaveGame.dir):
+		DirAccess.remove_absolute(SaveGame.dir + f)
+	DirAccess.remove_absolute(SaveGame.dir)
+	SaveGame.dir = SaveGame.SAVES_DIR
+	SaveGame.enabled = false
+	SaveGame.active_slot = 1
+	Engine.time_scale = 1.0

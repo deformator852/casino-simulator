@@ -9,8 +9,12 @@ const NEEDS := {
 	2: [45, 20000, 0.5],
 	3: [55, 60000, 0.75],
 	4: [62, 100000, 1.0],
-	5: [70, 200000, 1.0],
+	5: [68, 200000, 1.0],
 }
+## The first top star takes this many days of meeting its needs; a day that doesn't
+## takes TOP_DAYS_LOST of them back. Winning it back later takes only the needs.
+const TOP_DAYS := 10
+const TOP_DAYS_LOST := 1
 ## Paid once per casino, the first time it earns each star (never for winning one back).
 const REWARD := {2: 2000, 3: 10000, 4: 30000, 5: 75000}
 ## What each star brings: [line icon, text key]. Shown without figures on purpose.
@@ -70,6 +74,24 @@ static func reward(best: int, now: int) -> int:
 	for s in range(best + 1, now + 1):
 		sum += int(REWARD.get(s, 0))
 	return sum
+
+
+## The days towards the first top star after a day that earned `earned` stars.
+static func top_days_after(days: int, earned: int) -> int:
+	if earned >= MAX_STARS:
+		return mini(days + 1, TOP_DAYS)
+	return maxi(days - TOP_DAYS_LOST, 0)
+
+
+## The stars after a review: down at once to what was earned, up one at a time, and
+## the first top star only after TOP_DAYS days.
+static func next_stars(earned: int, current: int, best: int, top_days: int) -> int:
+	if earned <= current:
+		return earned
+	var next := current + 1
+	if next == MAX_STARS and best < MAX_STARS and top_days < TOP_DAYS:
+		return current
+	return next
 
 
 ## Everything a rating of `stars` brings, in order of the stars: [icon, text key].

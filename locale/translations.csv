@@ -302,6 +302,7 @@ STARS_TIP_NEXT,For star %d:,Для %d-ї зірки:,Для %d-й звезды:
 STARS_TIP_REP,· reputation %d / %d,· репутація %d / %d,· репутация %d / %d
 STARS_TIP_PROFIT,· profit over 7 days %s / %s,· прибуток за 7 днів %s / %s,· прибыль за 7 дней %s / %s
 STARS_TIP_AMEN,· amenities %d%% / %d%% (bar and restroom seats for the games),· зручності %d%% / %d%% (місця бару й вбиральні на ігри),· удобства %d%% / %d%% (места бара и туалетов на игры)
+STARS_TIP_HOLD,· days at this level %d / %d,· днів на цьому рівні %d / %d,· дней на этом уровне %d / %d
 STARS_TIP_MAX,The highest rating.,Найвища оцінка.,Высшая оценка.
 STARS_TIP_REVIEW,Reviewed at the end of every day: stars can be lost too.,Переглядається наприкінці кожного дня: зірки можна й втратити.,Пересматривается в конце каждого дня: звёзды можно и потерять.
 EVT_STAR_UP_TITLE,The casino now has %d stars!,Зірок у казино тепер: %d!,Звёзд у казино теперь: %d!
@@ -427,6 +428,9 @@ EVT_STAFF_VAULT,The casino's money is kept here now,Тепер гроші каз
 EVT_DOOR_MOVED_TITLE,The vault is open,Сховище відкрито,Хранилище открыто
 EVT_DOOR_MOVED,%s was moved to free its door,"%s переставлено, щоб звільнити його двері","%s переставлен, чтобы освободить его дверь"
 EVT_DOOR_REFUNDED,%s stood at its door and was sold back for %s,%s стояв біля його дверей і проданий за %s,%s стоял у его двери и продан за %s
+EVT_RESETTLED_TITLE,The halls were rebuilt,Зали перебудовано,Залы перестроены
+EVT_RESETTLED,%s was moved: it could not stay where it was,"%s переставлено: на старому місці стояти не можна","%s переставлен: на старом месте стоять нельзя"
+EVT_RESETTLED_REFUNDED,%s had no place left and was sold back for %s,%s не знайшов місця і проданий за %s,%s не нашёл места и продан за %s
 CAT_SPORTS,Sports,Спорт,Спорт
 SPORTS_HALL,Sportsbook,Спортбук,Спортбук
 PLOT_BUY_SPORTS,Build a sportsbook,Збудувати спортбук,Построить спортбук
@@ -466,7 +470,7 @@ CREDITS_GODOT,"This game uses Godot Engine (%s), available under the following l
 PLACE_FLOOR,"only on a hall's floor, not in doorways","лише на підлозі залу, не в проходах","только на полу зала, не в проходах"
 PLACE_TAKEN,the spot is taken,місце зайняте,место занято
 PLACE_ACCESS,no room in front to sit or stand,"немає місця спереду, щоб сісти чи стати","спереди нет места, чтобы сесть или встать"
-PLACE_WALL,goes against an outer wall,ставиться до зовнішньої стіни,ставится к внешней стене
+PLACE_WALL,"goes against a hall wall, not the street one or a screen","ставиться до стіни залу, але не до вуличної й не до екрана","ставится к стене зала, но не к уличной и не к экрану"
 PLACE_HALL,"sportsbook items only in the sportsbook, casino games only in casino halls","речі спортбуку — лише в спортбуці, ігри казино — лише в залах казино","вещи спортбука — только в спортбуке, игры казино — только в залах казино"
 PLACE_PATH,would cut off a seat or the door,перекриє шлях до місця чи дверей,перекроет путь к месту или двери
 PLACE_MONEY,not enough money,не вистачає грошей,не хватает денег

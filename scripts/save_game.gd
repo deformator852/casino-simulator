@@ -1,16 +1,18 @@
 class_name SaveGame
 ## Saved games in SLOTS slots, user://saves/slot_<n>.json. Every game is played
 ## in a slot (active_slot): Main writes it from the pause menu, at the end of
-## every week and on quitting. The game starts by continuing the latest save.
+## every day and on quitting. The game starts by continuing the latest save.
 
 const SLOTS := 5
-const DIR := "user://saves/"
+const SAVES_DIR := "user://saves/"
 ## Before slots there was a single save; it becomes slot 1.
 const LEGACY_PATH := "user://save.json"
 const VERSION := 1
 
 ## Off in test scripts so they never read or overwrite the player's saves.
 static var enabled := true
+## Where the slots live; a test that really saves points this somewhere else.
+static var dir := SAVES_DIR
 ## The slot the current game is saved to (1..SLOTS).
 static var active_slot := 1
 ## What the next start of the main scene does: 0 continues the latest save,
@@ -19,7 +21,7 @@ static var next_start := 0
 
 
 static func path(slot: int) -> String:
-	return DIR + "slot_%d.json" % slot
+	return dir + "slot_%d.json" % slot
 
 
 static func exists(slot: int) -> bool:
@@ -29,15 +31,21 @@ static func exists(slot: int) -> bool:
 static func write(slot: int, data: Dictionary) -> bool:
 	if not enabled:
 		return false
-	DirAccess.make_dir_recursive_absolute(DIR)
+	DirAccess.make_dir_recursive_absolute(dir)
 	data.version = VERSION
 	data.saved_at = Time.get_unix_time_from_system()
-	var f := FileAccess.open(path(slot), FileAccess.WRITE)
+	# Into a side file first: a crash or a full disk mid-write must not cost the
+	# slot, the only copy of this game.
+	var side := path(slot) + ".tmp"
+	var f := FileAccess.open(side, FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify(data, "\t"))
+	var written := f.store_string(JSON.stringify(data, "\t"))
 	f.close()
-	return true
+	if not written:
+		DirAccess.remove_absolute(side)
+		return false
+	return DirAccess.rename_absolute(side, path(slot)) == OK
 
 
 ## The saved game in `slot`, or {} when there is none (or it is from an unknown version).
@@ -76,5 +84,5 @@ static func first_free_slot() -> int:
 static func _migrate_legacy() -> void:
 	if not enabled or not FileAccess.file_exists(LEGACY_PATH) or exists(1):
 		return
-	DirAccess.make_dir_recursive_absolute(DIR)
+	DirAccess.make_dir_recursive_absolute(dir)
 	DirAccess.rename_absolute(LEGACY_PATH, path(1))
