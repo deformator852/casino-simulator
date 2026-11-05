@@ -3,11 +3,14 @@ extends RefCounted
 ## The block across the road. From STARS stars on a casino may buy the lots opposite its
 ## door; what stands there keeps working whatever happens to the rating later.
 ##
-## Parking: more guests come, more of them high rollers.
+## Every building draws high rollers (RICH): the number of guests a day has a ceiling, so
+## who comes is what a big casino can still grow by.
+## Parking: more guests come too.
 ## Restaurant: some guests on their way home go for a meal, pay for it and come back to
-## play some more with what they have left.
+## play some more with what they have left. High rollers go twice as often.
 ## Hotel: in the evening and at night some guests take a room instead of going home; they
-## come back in the morning, the casino's quiet hours, with a fresh wallet.
+## come back in the morning, the casino's quiet hours, with a fresh wallet. High rollers
+## stay twice as often, and celebrities come more often.
 ##
 ## Plain values in, plain values out; Main moves the money and the guests, City draws.
 
@@ -26,8 +29,13 @@ const LOTS := {
 const LOT_ROW := 15
 const LOT_DEPTH := 9
 
+## Extra weight of high rollers among the guests, by building.
+const RICH := {"parking": 6.0, "restaurant": 8.0, "hotel": 12.0}
 const PARKING_FLOW := 1.1
-const PARKING_ROLLERS := 6.0
+## High rollers stop at the restaurant and the hotel this many times as often.
+const RICH_STOPS := 2.0
+## Added to the day's chance of a celebrity.
+const HOTEL_CELEBRITY := 0.2
 
 ## Who stops by at all, and in what mood at least.
 const GUESTS := ["tourist", "student", "regular", "high_roller"]
@@ -112,7 +120,14 @@ func flow() -> float:
 
 
 func rollers() -> float:
-	return PARKING_ROLLERS if has("parking") else 0.0
+	var sum := 0.0
+	for lot: String in built:
+		sum += float(RICH[lot])
+	return sum
+
+
+func celebrity_chance() -> float:
+	return HOTEL_CELEBRITY if has("hotel") else 0.0
 
 
 func rooms_taken() -> int:
@@ -133,11 +148,12 @@ static func _room_hours(hour: float) -> bool:
 func stop(kind: String, wallet: int, mood: float, hour: float, clock: float) -> Dictionary:
 	if kind not in GUESTS or mood < MIN_MOOD:
 		return {}
+	var odds := RICH_STOPS if kind == "high_roller" else 1.0
 	if has("hotel") and _room_hours(hour) and rooms_taken() < ROOMS and wallet >= _price(ROOM, kind) \
-			and rng.randf() < ROOM_CHANCE:
+			and rng.randf() < ROOM_CHANCE * odds:
 		var wait := fposmod(rng.randf_range(MORNING[0], MORNING[1]) - hour, 24.0)
 		return {"lot": "hotel", "kind": kind, "pay": _price(ROOM, kind), "wallet": -1, "rounds": 1.0, "at": clock + wait}
-	if has("restaurant") and wallet >= _price(MEAL, kind) and rng.randf() < MEAL_CHANCE:
+	if has("restaurant") and wallet >= _price(MEAL, kind) and rng.randf() < MEAL_CHANCE * odds:
 		var pay := _price(MEAL, kind)
 		return {"lot": "restaurant", "kind": kind, "pay": pay, "wallet": wallet - pay, "rounds": MEAL_ROUNDS,
 			"at": clock + rng.randf_range(MEAL_HOURS[0], MEAL_HOURS[1])}

@@ -245,6 +245,8 @@ EVT_WELCOME_TITLE,Welcome to your casino!,Ласкаво просимо до к�
 EVT_WELCOME,Place machines and decor to attract guests.,"Ставте автомати й декор, щоб приваблювати гостей.","Ставьте автоматы и декор, чтобы привлечь гостей."
 EVT_NO_MONEY_TITLE,Not enough money,Недостатньо грошей,Недостаточно денег
 EVT_NO_MONEY,"It costs %s, you have %s","Коштує %s, у вас %s","Стоит %s, у вас %s"
+EVT_LOW_CASH_TITLE,Running low on money,Закінчуються гроші,Заканчиваются деньги
+EVT_LOW_CASH,"%s in the bank, and the day's upkeep is %s at midnight. A bad day can put you in the red: hold off on big purchases.","На рахунку %s, а опівночі витрати на утримання %s. Поганий день може завести в мінус: не поспішайте з великими покупками.","На счету %s, а в полночь расходы на содержание %s. Плохой день может увести в минус: не спешите с большими покупками."
 EVT_DEBT_TITLE,You're in debt,Ви в боргах,Вы в долгах
 EVT_DEBT,Balance %s. Sell something or wait for guests.,Баланс %s. Продайте щось або дочекайтеся гостей.,Баланс %s. Продайте что-нибудь или дождитесь гостей.
 EVT_CHEAT_TITLE,Dev mode,Режим розробника,Режим разработчика
@@ -496,11 +498,11 @@ INFO_LEVEL,"Upgrade: %s, bets +%d%%","Прокачка: %s, ставки +%d%%",
 HUD_UPGRADE,Upgrade to %s: %s,Прокачати до рівня «%s»: %s,Прокачать до уровня «%s»: %s
 LOT_BUY,Buy and build,Купити й збудувати,Купить и построить
 LOT_PARKING,Parking,Парковка,Парковка
-LOT_PARKING_DESC,More guests come and more of them are high rollers.,"Приходить більше гостей, і більше серед них хайролерів.","Приходит больше гостей, и больше среди них хайроллеров."
+LOT_PARKING_DESC,"More guests come, and more of them are high rollers: they arrive by car.","Приходить більше гостей, і більше серед них хайролерів: вони приїжджають на авто.","Приходит больше гостей, и больше среди них хайроллеров: они приезжают на машинах."
 LOT_RESTAURANT,Restaurant,Ресторан,Ресторан
-LOT_RESTAURANT_DESC,"On their way home some guests go for a meal, pay for it and come back to play some more.","Дорогою додому деякі гості йдуть поїсти, платять за це й повертаються грати далі.","По пути домой некоторые гости идут поесть, платят за это и возвращаются играть дальше."
+LOT_RESTAURANT_DESC,"Draws more high rollers. On their way home some guests go for a meal, pay for it and come back to play some more; high rollers do it twice as often.","Приваблює більше хайролерів. Дорогою додому деякі гості йдуть поїсти, платять за це й повертаються грати далі; хайролери вдвічі частіше.","Привлекает больше хайроллеров. По пути домой некоторые гости идут поесть, платят за это и возвращаются играть дальше; хайроллеры вдвое чаще."
 LOT_HOTEL,Hotel,Готель,Отель
-LOT_HOTEL_DESC,"In the evening and at night some guests take a room instead of going home, and come back in the morning with a fresh wallet.","Увечері й уночі деякі гості беруть номер замість того, щоб іти додому, а вранці повертаються з новими грошима.","Вечером и ночью некоторые гости берут номер вместо того, чтобы идти домой, а утром возвращаются с новыми деньгами."
+LOT_HOTEL_DESC,"Draws the most high rollers, and celebrities come more often. In the evening and at night some guests take a room instead of going home, and come back in the morning with a fresh wallet; high rollers stay twice as often.","Приваблює найбільше хайролерів, і знаменитості приїжджають частіше. Увечері й уночі деякі гості беруть номер замість того, щоб іти додому, а вранці повертаються з новими грошима; хайролери вдвічі частіше.","Привлекает больше всего хайроллеров, и знаменитости приезжают чаще. Вечером и ночью некоторые гости берут номер вместо того, чтобы идти домой, а утром возвращаются с новыми деньгами; хайроллеры вдвое чаще."
 EVT_LOT_BUILT_TITLE,%s is open!,%s працює!,%s работает!
 EVT_LOT_PARKING,Cars fill the lot across the road: more guests and more high rollers.,"Машини заповнюють майданчик через дорогу: більше гостей і більше хайролерів.","Машины заполняют площадку через дорогу: больше гостей и больше хайроллеров."
 EVT_LOT_RESTAURANT,Guests on their way home can now stop for a meal and come back to play.,Гості дорогою додому тепер можуть поїсти й повернутися грати.,Гости по пути домой теперь могут поесть и вернуться играть.
@@ -543,6 +545,13 @@ AD_NONE,No ads,Без реклами,Без рекламы
 AD_FLYERS,Flyers,Листівки,Листовки
 AD_RADIO,Radio,Радіо,Радио
 AD_TV,TV,Телебачення,Телевидение
+AD_GLOBAL,Global campaign,Світова кампанія,Мировая кампания
+AD_REP_CAP_TIP,Reputation can climb to %d,Репутація може піднятися до %d,Репутация может подняться до %d
+REP_CAP_TIP,"Ceiling now: %d. Good service gets a casino to 90; above that takes TV or a global campaign. From 95 more high rollers and celebrities come.","Стеля зараз: %d. Хороший сервіс доведе казино до 90, вище можна лише з телебаченням чи світовою кампанією. Від 95 приходить більше хайролерів і знаменитостей.","Потолок сейчас: %d. Хороший сервис доведёт казино до 90, выше можно только с телевидением или мировой кампанией. От 95 приходит больше хайроллеров и знаменитостей."
+EVT_FAME_TITLE,A famous name,Гучне ім'я,Громкое имя
+EVT_FAME,"Reputation has reached 95: more high rollers and celebrities come while it holds.","Репутація досягла 95: поки вона тримається, приходить більше хайролерів і знаменитостей.","Репутация достигла 95: пока она держится, приходит больше хайроллеров и знаменитостей."
+EVT_REP_CAP_TITLE,Reputation at its ceiling,Репутація вперлася в стелю,Репутация упёрлась в потолок
+EVT_REP_CAP,"Service alone won't lift it above 90. TV gets it to 95, a global campaign to 100.","Сам сервіс не підніме її вище за 90. Телебачення дасть 95, світова кампанія 100.","Один только сервис не поднимет её выше 90. Телевидение даст 95, мировая кампания 100."
 AD_LOYALTY,Loyalty program,Програма лояльності,Программа лояльности
 AD_LOYALTY_TIP,"Guests come in a better mood (+%d), and reputation follows their mood; brings no extra guests","Гості приходять у кращому настрої (+%d), а репутація тягнеться до настрою; нових гостей не приводить","Гости приходят в лучшем настроении (+%d), а репутация тянется к настроению; новых гостей не приводит"
 AD_TIP,Appeal +%d; bigger campaigns also bring high rollers,Привабливість +%d; великі кампанії приводять і хайролерів,Привлекательность +%d; большие кампании приводят и хайроллеров

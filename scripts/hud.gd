@@ -374,7 +374,7 @@ func update_stats(s: Dictionary) -> void:
 	_stars.tooltip_text = s.stars_tip
 	_stars.queue_redraw()
 	_tip(_rep, tr("HUD_REP") % roundi(s.reputation) + "\n"
-		+ (tr("REP_TIP") % s.mood if s.mood >= 0 else tr("REP_TIP_NONE")))
+		+ (tr("REP_TIP") % s.mood if s.mood >= 0 else tr("REP_TIP_NONE")) + "\n" + tr("REP_CAP_TIP") % roundi(s.rep_cap))
 	var net: int = s.today_net
 	_today.text = ("+" if net >= 0 else "") + money_str(net)
 	_tip(_today, tr("HUD_TODAY") % _today.text + "\n" + tr("TIP_TODAY"))
@@ -2614,6 +2614,7 @@ func _fill_ads(data: Dictionary) -> void:
 		if o.id != "":
 			b.tooltip_text = tr("AD_LOYALTY_TIP") % Marketing.mood(o.id) if Marketing.mood(o.id) > 0 \
 				else tr("AD_TIP") % [Marketing.attract(o.id)]
+			b.tooltip_text += "\n" + tr("AD_REP_CAP_TIP") % roundi(Marketing.rep_cap(o.id))
 		var id: String = o.id
 		b.pressed.connect(func() -> void: ad_chosen.emit(id))
 		row.add_child(b)

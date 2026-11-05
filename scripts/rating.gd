@@ -33,6 +33,11 @@ const CARPET_STARS := 4
 ## 5 stars: a millionaire comes once a week and bets way over the table's limit.
 const MILLIONAIRE_STARS := 5
 const MILLIONAIRE_BET := 3.0
+## A famous name: from this reputation on (it takes an expensive campaign, see Marketing)
+## more high rollers come and, from the stars that bring celebrities at all, more of them.
+const FAME_REP := 95.0
+const FAME_ROLLERS := 10.0
+const FAME_CELEBRITY := 0.2
 ## Game seats one bar seat / one restroom stall serves.
 const SEATS_PER_BAR_SEAT := 12
 const SEATS_PER_STALL := 20
@@ -113,6 +118,17 @@ static func wallet_for(wallet: int, kind: String, stars: int) -> int:
 ## day equally, and on the last at the latest.
 static func millionaire_due(weekday: int, roll: float) -> bool:
 	return roll < 1.0 / (8 - weekday)
+
+
+## Extra weight of high rollers at this reputation.
+static func fame_rollers(reputation: float) -> float:
+	return FAME_ROLLERS if reputation >= FAME_REP else 0.0
+
+
+## The day's chance of a celebrity at this rating and reputation.
+static func celebrity_chance(stars: int, reputation: float) -> float:
+	var chance: float = CELEBRITY_CHANCE[stars - 1]
+	return chance + FAME_CELEBRITY if chance > 0.0 and reputation >= FAME_REP else chance
 
 
 ## Stars earned with these figures.

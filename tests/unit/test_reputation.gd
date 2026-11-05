@@ -65,3 +65,87 @@ func test_it_settles_at_the_average_mood_near_the_top() -> void:
 		main._count_mood(100.0 if i % 2 == 0 else 30.0, true)
 	check(absf(main.reputation - 65.0) < 2.0, "half at 100, half at 30: about 65, got %.1f" % main.reputation)
 	main.queue_free()
+
+
+func test_service_alone_stops_at_the_ceiling() -> void:
+	var main := _new_game()
+	main.reputation = 89.5
+	for i in 2000:
+		main._count_mood(100.0, true)
+	check_near(main.reputation, Marketing.REP_CAP, 0.001, "happy guests alone stop at the ceiling")
+	main.change_reputation(5.0)
+	check_near(main.reputation, Marketing.REP_CAP, 0.001, "and so does good news")
+	main.change_reputation(-5.0)
+	check_near(main.reputation, Marketing.REP_CAP - 5.0, 0.001, "bad news still counts")
+	main.queue_free()
+
+
+func test_expensive_campaigns_lift_the_ceiling() -> void:
+	check_near(Marketing.rep_cap(""), Marketing.REP_CAP, 0.001, "no ads")
+	for id: String in ["flyers", "radio", "loyalty"]:
+		check_near(Marketing.rep_cap(id), Marketing.REP_CAP, 0.001, "%s lifts nothing" % id)
+	check_near(Marketing.rep_cap("tv"), 95.0, 0.001, "TV")
+	check_near(Marketing.rep_cap("global"), 100.0, 0.001, "only the global campaign reaches the top")
+	var main := _new_game()
+	main.marketing = "global"
+	main.reputation = 89.5
+	for i in 3000:
+		main._count_mood(100.0, true)
+	check(main.reputation > 99.0, "with it guests' mood takes it to the top, got %.1f" % main.reputation)
+	main.queue_free()
+
+
+func test_it_fades_once_the_campaign_ends() -> void:
+	var main := _new_game()
+	main.reputation = 99.0
+	main.marketing = ""
+	main._count_mood(100.0, true)
+	check(main.reputation < 99.0, "falls even with a delighted guest")
+	main.change_reputation(0.5)
+	check(main.reputation < 99.0, "good news doesn't lift it back above the ceiling")
+	for i in 5000:
+		main._count_mood(100.0, true)
+	check_near(main.reputation, Marketing.REP_CAP, 0.01, "until it reaches the ceiling")
+	main.queue_free()
+
+
+func test_ceiling_is_told_once_and_saved() -> void:
+	var main := _new_game()
+	main.reputation = 89.9
+	main.change_reputation(1.0)
+	check(main._rep_cap_told, "told when it gets there")
+	check(main._save_data().rep_cap_told, "and remembers it in the save")
+	main.queue_free()
+
+
+func test_low_cash_warning() -> void:
+	check(Main.low_on_cash(1000, Main.LOW_CASH_FROM), "less than a day's upkeep")
+	check(not Main.low_on_cash(Main.LOW_CASH_FROM, Main.LOW_CASH_FROM), "enough for the day")
+	check(not Main.low_on_cash(10, Main.LOW_CASH_FROM - 1), "a small casino isn't nagged")
+	var main := _new_game()
+	var sum := main.rent()
+	for o in main.objects:
+		sum += main.object_upkeep(o)
+	check_eq(main.day_upkeep(), sum, "the day's bill")
+	main.queue_free()
+
+
+func test_a_famous_name_brings_high_rollers_and_celebrities() -> void:
+	check_eq(Rating.fame_rollers(94.9), 0.0, "not yet at 94.9")
+	check_eq(Rating.fame_rollers(95.0), Rating.FAME_ROLLERS, "from 95")
+	check_near(Rating.celebrity_chance(5, 94.9), Rating.CELEBRITY_CHANCE[4], 0.001, "the stars' chance below 95")
+	check_near(Rating.celebrity_chance(5, 95.0), Rating.CELEBRITY_CHANCE[4] + Rating.FAME_CELEBRITY, 0.001, "more from 95")
+	check_eq(Rating.celebrity_chance(3, 100.0), 0.0, "celebrities still start at 4 stars")
+
+
+func test_fame_is_told_once_and_only_with_a_campaign() -> void:
+	var main := _new_game()
+	main.reputation = 99.0
+	main.change_reputation(0.5)
+	check(not main._fame_told, "a name fading without a campaign isn't news")
+	main.marketing = "tv"
+	main.reputation = 94.9
+	main.change_reputation(0.5)
+	check(main._fame_told, "told on reaching it")
+	check(main._save_data().fame_told, "and remembered")
+	main.queue_free()

@@ -40,6 +40,8 @@ const REP_FOLLOW_DOWN := 0.015
 const REP_SLOW_FROM := 62.0
 const REP_SLOW_SHARE := 0.003
 const LOST_GUEST_MOOD := 10.0
+## From this day's upkeep on the player is warned when the money gets below it.
+const LOW_CASH_FROM := 5000
 ## Drinks at the bar: price for a guest, and for a high roller. The bar is there to keep
 ## guests happy; drinks roughly pay for it, the money is made at the games.
 const DRINK_PRICE := 10
@@ -121,6 +123,9 @@ var records := {"best_week": 0, "best_week_n": 0, "win": 0, "win_item": "", "win
 ## Street door columns, in the first hall; they move with it when halls shift.
 var door_x: Array[int] = [W / 2 - 1, W / 2]
 var reputation := 50.0
+var _low_cash_day := 0  # the day the player was last warned about the money
+var _fame_told := false  # and once what a famous name brings
+var _rep_cap_told := false  # the player was told once what the ceiling is
 var day := 1
 var day_time := 0.0
 var today := _empty_stats()
@@ -2395,6 +2400,7 @@ func _process(delta: float) -> void:
 		_check_license()
 		_show_pending_star()
 		_announce_lots()
+		_warn_low_cash()
 		challenges.update(_task_stats())
 		_show_jackpot_pool()
 		_refresh_stats()
@@ -2409,13 +2415,34 @@ func _update_day(delta: float) -> void:
 		_end_day()
 
 
-func _end_day() -> void:
+## What the casino pays at the end of a day: rent, staff rooms, items, dealers, the lots.
+func day_upkeep() -> int:
 	var upkeep := rent()
 	for s in staff_rooms:
 		upkeep += int(StaffRooms.ROOMS[s].upkeep)
 	for o in objects:
 		upkeep += object_upkeep(o)
-	upkeep += resort.upkeep()
+	return upkeep + resort.upkeep()
+
+
+## Too little left to pay for the day? Small casinos live like that and need no reminding.
+static func low_on_cash(cash: int, upkeep: int) -> bool:
+	return upkeep >= LOW_CASH_FROM and cash < upkeep
+
+
+## Once a day: a casino this big swings by tens of thousands a day, and the bill comes at midnight.
+func _warn_low_cash() -> void:
+	if _low_cash_day == day:
+		return
+	var upkeep := day_upkeep()
+	if low_on_cash(money, upkeep):
+		_low_cash_day = day
+		_hud.notify("low_cash", Hud.RED, "coin", tr("EVT_LOW_CASH_TITLE"),
+			tr("EVT_LOW_CASH") % [Hud.money_str(money), Hud.money_str(upkeep)], "", 6.0)
+
+
+func _end_day() -> void:
+	var upkeep := day_upkeep()
 	money -= upkeep
 	today.expenses += upkeep
 	for k: String in today:
@@ -2564,7 +2591,8 @@ func _roll_guest_kind() -> String:
 		if hall_bonus(i) == "vip":
 			vip_halls += 1
 	var event := day_event()
-	var rollers := float(Rating.HIGH_ROLLERS[stars - 1]) + Marketing.rollers(marketing) + resort.rollers()
+	var rollers := float(Rating.HIGH_ROLLERS[stars - 1]) + Marketing.rollers(marketing) + resort.rollers() \
+		+ Rating.fame_rollers(reputation)
 	if specials.show_running:
 		rollers += Specials.SHOW_ROLLERS
 	var weights := GuestFlow.kind_weights(reputation, vip_halls, rollers, day,
@@ -3028,8 +3056,17 @@ func on_atm(obj: Placeable, cash: int) -> void:
 	float_text(obj.position + Vector3.UP * 2.4, tr("FLOAT_WITHDRAW") % Hud.money_str(cash), Hud.TEXT, 28)
 
 
+## Good news lifts it only up to the ceiling; above it (the campaign that held it there has
+## ended) only guests' moods move it, slowly down (see _count_mood).
 func change_reputation(delta: float) -> void:
-	reputation = clampf(reputation + delta, 0.0, 100.0)
+	var top := maxf(reputation, Marketing.rep_cap(marketing))
+	reputation = clampf(reputation + delta, 0.0, top)
+	if delta > 0.0 and reputation >= Marketing.REP_CAP and not _rep_cap_told:
+		_rep_cap_told = true
+		_hud.notify("rep_cap", Hud.GOLD, "megaphone", tr("EVT_REP_CAP_TITLE"), tr("EVT_REP_CAP"), "", 7.0)
+	if delta > 0.0 and reputation >= Rating.FAME_REP and Marketing.rep_cap(marketing) >= Rating.FAME_REP and not _fame_told:
+		_fame_told = true
+		_hud.notify("fame", Hud.GOLD, "crown", tr("EVT_FAME_TITLE"), tr("EVT_FAME"), "", 7.0)
 
 
 ## Guards near the game (and a pro dealer at it) spot a cheater on the spot; the
@@ -3231,7 +3268,12 @@ func _count_mood(mood: float, moves_rep: bool) -> void:
 		var share := REP_FOLLOW if mood > reputation else REP_FOLLOW_DOWN
 		if reputation >= REP_SLOW_FROM:
 			share = REP_SLOW_SHARE
-		change_reputation((mood - reputation) * share)
+		var delta := (mood - reputation) * share
+		# Above the ceiling even a delighted guest doesn't hold it up.
+		var cap := Marketing.rep_cap(marketing)
+		if reputation > cap:
+			delta = minf(delta, (cap - reputation) * share)
+		change_reputation(delta)
 
 
 ## A guest bought a drink.
@@ -3286,6 +3328,7 @@ func _refresh_stats() -> void:
 		"visitors": visitors.size(),
 		"capacity": capacity(),
 		"reputation": reputation,
+		"rep_cap": Marketing.rep_cap(marketing),
 		"attraction": attraction(),
 		"today_net": _net(today),
 		"mood": today.mood_sum / today.mood_n if today.mood_n > 0 else -1,
@@ -3395,7 +3438,7 @@ func _save_data() -> Dictionary:
 		objs.append(_save_record(e.m))
 	if not _moving.is_empty():
 		objs.append(_save_record(_moving))
-	var d := {"money": money, "reputation": reputation, "day": day, "day_time": day_time,
+	var d := {"money": money, "reputation": reputation, "rep_cap_told": _rep_cap_told, "fame_told": _fame_told, "day": day, "day_time": day_time,
 		"today": today, "week": week, "rep_at_week_start": _rep_at_week_start,
 		"week_events": week_events, "inspection_days": inspection_days, "inspector_at": _inspector_at,
 		# A tournament that is on starts over after loading.
@@ -3423,6 +3466,8 @@ func _load_game(d: Dictionary) -> void:
 		_detach(o)
 	money = int(d.money)
 	reputation = float(d.reputation)
+	_rep_cap_told = bool(d.get("rep_cap_told", false))
+	_fame_told = bool(d.get("fame_told", false))
 	day = int(d.day)
 	day_time = float(d.day_time)
 	for k: String in today:
@@ -3596,7 +3641,8 @@ func _millionaire_left(v: Visitor) -> void:
 ## Today's tour group, celebrity and millionaire, by the chances of the current stars.
 func _plan_star_guests() -> void:
 	_tour_at = randf_range(10.0, 20.0) if randf() < Rating.TOUR_CHANCE[stars - 1] else -1.0
-	_celebrity_at = randf_range(18.0, 23.0) if randf() < Rating.CELEBRITY_CHANCE[stars - 1] else -1.0
+	var celebrity := Rating.celebrity_chance(stars, reputation) + resort.celebrity_chance()
+	_celebrity_at = randf_range(18.0, 23.0) if randf() < celebrity else -1.0
 	var due := stars >= Rating.MILLIONAIRE_STARS and millionaire_week != current_week() \
 		and Rating.millionaire_due((day - 1) % WEEK_DAYS + 1, randf())
 	_millionaire_at = randf_range(14.0, 22.0) if due else -1.0

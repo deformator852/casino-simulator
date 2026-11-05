@@ -22,7 +22,7 @@ How the code is split, who may talk to whom, and how to check a change.
 | `props.gd` (`Props`) | Builders for scenery: CCTV cameras, the video wall, plots for sale, staff doors, the vault. Take a parent node and values. | catalog paths, `GameModels` |
 | `game_models.gd` (`GameModels`) | Models drawn from boxes and cylinders (roulette, dice, bar, restroom, vault door, …). | nothing |
 | `city.gd` (`City`) | The street and the city around the casino, what stands on the lots across the road, the tour bus, passing cars. | `Props` |
-| `resort.gd` (`Resort`) | The lots across the road, from 4 stars: parking, restaurant, hotel. Prices, where they stand, who stops by and when he comes back. **No money, guests or UI.** | nothing |
+| `resort.gd` (`Resort`) | The lots across the road, from 4 stars: parking, restaurant, hotel. Prices, where they stand, the high rollers they draw, who stops by and when he comes back. **No money, guests or UI.** | nothing |
 | `catalog.gd` (`Catalog`) | Every item: price, size, seats, game, parts. Data only. | nothing |
 | `rating.gd`, `license.gd`, `day_events.gd` | Star rating and what each star brings, license goals, events of the day. Data and pure functions. | catalog |
 | `casino_sign.gd` (`CasinoSign`) | The sign over the street door: neon name, the rating's stars, chasing bulbs. | `Rating.MAX_STARS`, `Props` |
@@ -31,7 +31,7 @@ How the code is split, who may talk to whom, and how to check a change.
 | `graphics.gd` (`Graphics`) | Graphics presets of the settings page: 3D resolution, sun shadows, glow, detail. | `Settings` |
 | `upgrades.gd` (`Upgrades`) | Game upgrade levels (bronze, silver, gold): prices, licenses, what each level adds. The look is `Props.upgrade_mark`. | catalog data |
 | `challenges.gd` (`Challenges`) | Weekly tasks: picking them, targets, progress from the week's stats, rewards (signal `completed`), saving. | nothing |
-| `marketing.gd` (`Marketing`) | Ad campaigns: price, appeal, high rollers, the license each needs. | nothing |
+| `marketing.gd` (`Marketing`) | Ad campaigns: price, appeal, high rollers, the license each needs, and the ceiling of reputation (only TV and the global campaign lift it above 90). | nothing |
 | `specials.gd` (`Specials`) | Rules of the top licenses' special items: the progressive jackpot's pool, the piano, the wishing fountain, the evening show. | nothing |
 | `creative_guest.gd` (`CreativeGuest`) | Guests put together from Creative Characters parts (face, hair, clothes, extras by kind) playing the casino characters' animations (same skeleton); faces for wins and losses. | `Outfits`, `CharUtil` |
 | `outfits.gd` (`Outfits`) | Guests' clothes: model parts recolored from palettes by guest kind, hats on or off. | nothing |

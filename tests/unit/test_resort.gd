@@ -49,6 +49,31 @@ func test_parking_brings_guests_and_high_rollers() -> void:
 	check_eq(r.upkeep(), int(Resort.LOTS.parking.upkeep), "its upkeep")
 
 
+func test_every_building_draws_high_rollers() -> void:
+	var r := Resort.new()
+	var last := 0.0
+	for lot: String in ["parking", "restaurant", "hotel"]:
+		r.build(lot)
+		check(r.rollers() > last, "%s adds to them" % lot)
+		last = r.rollers()
+	check_eq(r.rollers(), 26.0, "all three together")
+
+
+func test_hotel_brings_celebrities() -> void:
+	var r := Resort.new()
+	check_eq(r.celebrity_chance(), 0.0, "nothing without it")
+	r.build("hotel")
+	check(r.celebrity_chance() > 0.0, "more often with it")
+
+
+func test_high_rollers_stop_more_often() -> void:
+	var r := Resort.new()
+	r.build("restaurant")
+	var rich := _stops(r, "high_roller", 5000, 80.0, 12.0).size()
+	var plain := _stops(r, "tourist", 5000, 80.0, 12.0).size()
+	check(rich > plain * 1.4, "about twice as often: %d against %d" % [rich, plain])
+
+
 func _stops(r: Resort, kind: String, wallet: int, mood: float, hour: float) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for i in 400:
