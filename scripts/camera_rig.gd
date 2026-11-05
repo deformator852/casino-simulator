@@ -10,6 +10,7 @@ const MIN_DIST := 6.0
 const MAX_DIST := 30.0
 const EDGE_PX := 10.0
 const DRAG_THRESHOLD_PX := 5.0
+const HIGH_DIST := 18.0
 
 var camera: Camera3D
 ## The room floor (x, z) the camera must stay over.
@@ -19,6 +20,10 @@ var input_enabled := true
 var drag_blocked := false
 ## Set while an object is being placed: the wheel rotates it instead of zooming.
 var zoom_blocked := false
+
+## Over the road the camera stays above the roofs across it: looking further than this
+## z, it comes no closer than HIGH_DIST.
+var high_from_z := INF
 
 var _yaw := 0.0
 var _yaw_goal := 0.0
@@ -81,6 +86,8 @@ func _process(_delta: float) -> void:
 		if Input.is_physical_key_pressed(KEY_E):
 			_yaw_goal += 1.8 * dt
 	_clamp_goal()
+	if _pos_goal.z > high_from_z:
+		_dist_goal = maxf(_dist_goal, HIGH_DIST)
 
 	var k := 1.0 - exp(-10.0 * dt)
 	_yaw = lerpf(_yaw, _yaw_goal, k)

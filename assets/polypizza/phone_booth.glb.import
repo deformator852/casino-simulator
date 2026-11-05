@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://nbxb4npg6fru"
-path="res://.godot/imported/vases.glb-e12fb87bb112df941fc37ad5c9030a88.scn"
+uid="uid://dcrgxbqt43kpc"
+path="res://.godot/imported/phone_booth.glb-24c4b8aa47e2e4e887eebdf022a70ffc.scn"
 
 [deps]
 
-source_file="res://assets/polypizza/vases.glb"
-dest_files=["res://.godot/imported/vases.glb-e12fb87bb112df941fc37ad5c9030a88.scn"]
+source_file="res://assets/polypizza/phone_booth.glb"
+dest_files=["res://.godot/imported/phone_booth.glb-24c4b8aa47e2e4e887eebdf022a70ffc.scn"]
 
 [params]
 

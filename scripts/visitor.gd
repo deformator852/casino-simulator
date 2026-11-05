@@ -59,6 +59,7 @@ const INSPECT_TIME := 3.0
 var main: Main
 var state := State.WALK
 var wallet := 0
+var returning := false  # back from the lots across the road: a stop a visit is enough
 var spent_total := 0
 var won_total := 0
 var rounds_left := 0
@@ -324,7 +325,27 @@ func _go_home() -> void:
 	leaving = true
 	var street: Vector2i = main.exit_cell()
 	var out: Vector3 = main.cell_center(street) + Vector3(0, 0, 1.3)
-	_walk_to(street, _despawn, PackedVector3Array([out, main.sidewalk_point(out.x)]))
+	# One stop a visit at the lots across the road (see Resort).
+	var stop: Dictionary = {} if returning or escorted else main.resort_stop(self)
+	if stop.is_empty():
+		_walk_to(street, _despawn, PackedVector3Array([out, main.sidewalk_point(out.x)]))
+		return
+	_walk_to(street, func() -> void:
+		main.visitor_checked_in(self, stop)
+		_despawn(), PackedVector3Array([out]) + main.resort_way(stop.lot))
+
+
+## Back from a meal or a night at the lots (`s`, see Resort.stop()), along `way` to the
+## casino's door: rested, needs seen to, with what is left or a fresh wallet.
+func come_back(s: Dictionary, way: PackedVector3Array) -> void:
+	returning = true
+	if int(s.wallet) >= 0:
+		wallet = int(s.wallet)
+	rounds_left = maxi(1, roundi(rounds_left * float(s.rounds)))
+	for n: String in needs:
+		needs[n] = 0.0
+	add_mood(Resort.MOOD)
+	_set_path(way + PackedVector3Array([main.cell_center(main.exit_cell())]))
 
 
 func _despawn() -> void:

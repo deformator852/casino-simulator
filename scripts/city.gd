@@ -7,6 +7,7 @@ extends Node3D
 ##
 ## World layout (z grows towards the camera): the casino front wall is at z = front;
 ## the road runs in front of it; the halls never reach further back than BACK_LIMIT.
+## The lots the casino may buy (Resort) are in the row of buildings across the road.
 
 const SIDEWALK := 3.5
 const ROAD := 9.0
@@ -99,7 +100,8 @@ func _process(delta: float) -> void:
 
 ## Rebuilds everything around `casino` (the halls' bounds) leaving `keep` (the plot)
 ## free; `door_x` is the middle of the street door.
-func rebuild(casino: Rect2i, keep: Rect2i, front: int, door_x: float) -> void:
+## `lots`: what stands on the lots across the road: {id, rect, built, text}.
+func rebuild(casino: Rect2i, keep: Rect2i, front: int, door_x: float, lots: Array[Dictionary] = []) -> void:
 	_front = float(front)
 	for c in get_children():
 		if c != _traffic:
@@ -134,7 +136,9 @@ func rebuild(casino: Rect2i, keep: Rect2i, front: int, door_x: float) -> void:
 		x += TILE * 2.0
 	x = door_x
 	while x < x1 + TILE * 4.0:
-		_lamp(Vector3(x, 0, road_z + ROAD * 0.5 + 0.3), PI * 0.5)
+		# None at the crossing's far end once guests walk over it to the lots.
+		if x != door_x or lots.is_empty():
+			_lamp(Vector3(x, 0, road_z + ROAD * 0.5 + 0.3), PI * 0.5)
 		if x != door_x:
 			_lamp(Vector3(door_x - (x - door_x), 0, road_z + ROAD * 0.5 + 0.3), PI * 0.5)
 		x += TILE * 2.0
@@ -142,8 +146,15 @@ func rebuild(casino: Rect2i, keep: Rect2i, front: int, door_x: float) -> void:
 	# Buildings across the road, facing the casino.
 	x = x0 - FAR
 	while x < x1 + FAR:
-		_building(Vector3(x + TILE * 0.5, 0, road_z + ROAD * 0.5 + SIDEWALK + TILE * 0.5 - 1.0), PI, rng)
+		var free := not lots.any(func(l: Dictionary) -> bool:
+			return x + TILE > (l.rect as Rect2i).position.x and x < (l.rect as Rect2i).end.x)
+		_building(Vector3(x + TILE * 0.5, 0, road_z + ROAD * 0.5 + SIDEWALK + TILE * 0.5 - 1.0), PI, rng, free)
 		x += TILE
+	for l: Dictionary in lots:
+		if l.built:
+			_lot_building(l.id, l.rect)
+		else:
+			Props.dashed_plot(self, l.rect, l.text)
 	# Bushes and benches beside and behind the casino, clear of it and of its plot.
 	var z := _front + SIDEWALK - TILE * 0.5
 	while z > back:
@@ -178,23 +189,107 @@ func _darken(piece: Node3D) -> void:
 
 
 ## A building standing in the middle of a tile, front towards +z turned by `rot`;
-## some get a neon sign over the door.
-func _building(at: Vector3, rot: float, rng: RandomNumberGenerator) -> void:
+## some get a neon sign over the door. Not `shown`: the dice are thrown all the same, so
+## the buildings around a lot stay what they were.
+func _building(at: Vector3, rot: float, rng: RandomNumberGenerator, shown := true) -> void:
 	var model: String = BUILDINGS[rng.randi_range(0, BUILDINGS.size() - 1)]
-	var b := _model(model + "_withoutBase", self)
-	b.position = at + Vector3(0, -0.1 * K, 0)
-	b.rotation.y = rot
+	if shown:
+		var b := _model(model + "_withoutBase", self)
+		b.position = at + Vector3(0, -0.1 * K, 0)
+		b.rotation.y = rot
 	if rng.randf() < 0.35:
-		var sign := Label3D.new()
-		sign.text = NEON_WORDS[rng.randi_range(0, NEON_WORDS.size() - 1)]
-		sign.font_size = 120
-		sign.outline_size = 20
-		sign.pixel_size = 0.01
-		sign.modulate = NEON_COLORS[rng.randi_range(0, NEON_COLORS.size() - 1)]
-		sign.outline_modulate = Color(sign.modulate * 0.25, 1.0)
-		sign.position = at + Basis(Vector3.UP, rot) * Vector3(0, 4.6, 0.68 * K)
-		sign.rotation.y = rot
-		add_child(sign)
+		var word: String = NEON_WORDS[rng.randi_range(0, NEON_WORDS.size() - 1)]
+		var color: Color = NEON_COLORS[rng.randi_range(0, NEON_COLORS.size() - 1)]
+		if shown:
+			var sign := _neon(word, color, at + Basis(Vector3.UP, rot) * Vector3(0, 4.6, 0.68 * K), 120)
+			sign.rotation.y = rot
+
+
+func _neon(word: String, color: Color, at: Vector3, font_size: int) -> Label3D:
+	var sign := Label3D.new()
+	sign.text = word
+	sign.font_size = font_size
+	sign.outline_size = 20
+	sign.pixel_size = 0.01
+	sign.modulate = color
+	sign.outline_modulate = Color(color * 0.25, 1.0)
+	sign.position = at
+	add_child(sign)
+	return sign
+
+
+## What the casino built on a lot (see Resort). Fronts look at the casino, over the road;
+## the neon on the roof turns to the camera, which mostly looks from behind.
+func _lot_building(id: String, r: Rect2i) -> void:
+	var c := Vector3(r.get_center().x, 0, r.get_center().y)
+	var gold := Color(2.4, 1.6, 0.4)
+	match id:
+		"hotel":
+			_facades("building_H_withoutBase", c, Vector3(1.5, 1.0, 0.72))
+			_roof_neon("HOTEL", gold, c + Vector3(0, 15.0, 0), 180)
+			Props.red_carpet(self, c.x - 1.5, c.x + 1.5, r.position.y - 2.2, r.position.y + 1.2)
+			_lot_light(Vector3(c.x, 3.0, r.position.y - 1.0), Color(1.0, 0.8, 0.5))
+		"restaurant":
+			_facades("building_B_withoutBase", c + Vector3(0, 0, 1.0), Vector3(1.5, 1.0, 0.6))
+			_roof_neon("RESTAURANT", Color(2.4, 0.5, 0.5), c + Vector3(0, 8.8, 1.0), 160)
+			# A terrace in front, facing the street.
+			for dx: float in [-3.6, -1.2, 1.2, 3.6]:
+				var t := Vector3(c.x + dx, 0, r.position.y + 0.8)
+				Props.spawn_asset(self, "Table_01", t, 0.0)
+				Props.spawn_asset(self, "Chair_06", t + Vector3(-0.6, 0, 0), PI * 0.5)
+				Props.spawn_asset(self, "Chair_06", t + Vector3(0.6, 0, 0), -PI * 0.5)
+			_lot_light(Vector3(c.x, 2.8, r.position.y + 0.6), Color(1.0, 0.65, 0.4))
+		"parking":
+			_lot_parking(r, c)
+
+
+## A building with a street front on both long sides, two models back to back: the
+## camera mostly looks from behind, and these models have bare backs.
+func _facades(model: String, c: Vector3, stretch: Vector3) -> void:
+	for side: int in [-1, 1]:
+		var b := _model(model, self)
+		b.scale = stretch * K
+		b.rotation.y = 0.0 if side > 0 else PI
+		# The model's middle is about its own origin: each half stands on its side.
+		var depth := 5.85 * stretch.z
+		b.position = c + Vector3(0, -0.1 * K, side * depth * 0.5)
+
+
+## A sign over a roof that turns to wherever the camera is.
+func _roof_neon(word: String, color: Color, at: Vector3, font_size: int) -> void:
+	var sign := _neon(word, color, at, font_size)
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+
+
+func _lot_parking(r: Rect2i, c: Vector3) -> void:
+	_plane(Rect2(r.position.x, r.position.y, r.size.x, r.size.y), 0.012, Color(0.1, 0.1, 0.12))
+	var lines := []
+	var white := _mat(Color(0.75, 0.75, 0.7))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11  # the same cars every time
+	for row: int in [0, 1]:
+		var z_mid: float = r.position.y + (2.0 if row == 0 else r.size.y - 2.0)
+		var stall := float(r.position.x) + 0.6
+		while stall < r.end.x - 0.5:
+			lines.append([Vector3(0.1, 0.02, 3.6), Vector3(stall, 0.02, z_mid), white])
+			if rng.randf() < 0.7 and stall + 2.9 < r.end.x:
+				var car := _model(CARS[rng.randi_range(0, 3)], self)
+				car.scale = Vector3.ONE * K * 0.62
+				car.position = Vector3(stall + 1.45, 0, z_mid)
+				car.rotation.y = 0.0 if row == 0 else PI
+			stall += 2.9
+	Props.add_boxes(self, lines)
+	_roof_neon("PARKING", Color(0.5, 1.6, 2.4), c + Vector3(0, 3.6, 0), 160)
+	_lot_light(c + Vector3(0, 4.0, 0), Color(0.75, 0.85, 1.0))
+
+
+func _lot_light(at: Vector3, color: Color) -> void:
+	var light := OmniLight3D.new()
+	light.position = at
+	light.light_color = color
+	light.light_energy = 2.0
+	light.omni_range = 11.0
+	add_child(light)
 
 
 ## A plaza tile: a couple of bushes, maybe a bench or a hydrant.

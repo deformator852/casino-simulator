@@ -18,7 +18,7 @@ const THEMES := [["", "THEME_NONE"], ["vip", "THEME_VIP"], ["retro", "THEME_RETR
 const SERVICES := ["atm", "bar", "toilet", "watch"]
 
 ## Items no longer sold -> what a save that still has one gets back for it.
-const REMOVED_ITEMS := {"gold_safe": 1500}
+const REMOVED_ITEMS := {"gold_safe": 1500, "stone_lantern": 350, "vases": 300}
 const CATEGORIES := [["game", "CAT_GAME"], ["decor", "CAT_DECOR"], ["service", "CAT_SERVICE"], ["sports", "CAT_SPORTS"]]
 
 const ITEMS := {
@@ -261,6 +261,27 @@ const ITEMS := {
 		"size": Vector2i(1, 1),
 		"parts": [{"m": "Table_01"}, {"m": "Tablecloth_01"}, {"m": "Fruits_01", "pos": Vector3(0, 0.865, 0)}],
 	},
+	"floor_lamp": {
+		"tags": ["vip"],
+		"name": "ITEM_FLOOR_LAMP", "category": "decor", "price": 350, "upkeep": 0, "attract": 2,
+		"desc": "ITEM_FLOOR_LAMP_DESC",
+		"size": Vector2i(1, 1),
+		"parts": [{"pp": "floor_lamp", "fit": 1.9}],
+	},
+	"wine_table": {
+		"tags": ["vip"],
+		"name": "ITEM_WINE_TABLE", "category": "decor", "price": 1000, "upkeep": 10, "attract": 4, "license": 3,
+		"desc": "ITEM_WINE_TABLE_DESC",
+		"size": Vector2i(1, 1),
+		"parts": [{"pp": "wine_table", "fit": 1.3}],
+	},
+	"horse_statue": {
+		"tags": ["vip"],
+		"name": "ITEM_HORSE_STATUE", "category": "decor", "price": 2000, "upkeep": 0, "attract": 6, "license": 3,
+		"desc": "ITEM_HORSE_STATUE_DESC",
+		"size": Vector2i(2, 1),
+		"parts": [{"pp": "horse_statue", "fit": 2.4, "yaw": PI * 0.5}],
+	},
 	"screen_column": {
 		"tags": ["vip"],
 		"name": "ITEM_SCREEN_COLUMN", "category": "decor", "price": 3500, "upkeep": 20, "attract": 10, "license": 3,
@@ -315,12 +336,33 @@ const ITEMS := {
 		"size": Vector2i(1, 1),
 		"parts": [{"m": "Table_01"}, {"pp": "record_player", "fit": 0.25, "pos": Vector3(0, 0.85, 0)}],
 	},
-	"stone_lantern": {
-		"tags": ["oriental"],
-		"name": "ITEM_STONE_LANTERN", "category": "decor", "price": 350, "upkeep": 0, "attract": 2,
-		"desc": "ITEM_STONE_LANTERN_DESC",
+	"phone_booth": {
+		"tags": ["retro"],
+		"name": "ITEM_PHONE_BOOTH", "category": "decor", "price": 200, "upkeep": 0, "attract": 2,
+		"desc": "ITEM_PHONE_BOOTH_DESC",
 		"size": Vector2i(1, 1),
-		"parts": [{"pp": "stone_lantern", "fit": 1.7}],
+		"parts": [{"pp": "phone_booth", "fit": 1.98}],
+	},
+	"retro_tv": {
+		"tags": ["retro"],
+		"name": "ITEM_RETRO_TV", "category": "decor", "price": 500, "upkeep": 0, "attract": 3, "license": 2,
+		"desc": "ITEM_RETRO_TV_DESC",
+		"size": Vector2i(1, 1),
+		"parts": [{"m": "Table_01"}, {"pp": "retro_tv", "fit": 0.85, "pos": Vector3(0, 0.85, 0), "yaw": PI}],
+	},
+	"vending_machine": {
+		"tags": ["retro"],
+		"name": "ITEM_VENDING_MACHINE", "category": "decor", "price": 900, "upkeep": 0, "attract": 4, "license": 2,
+		"desc": "ITEM_VENDING_MACHINE_DESC",
+		"size": Vector2i(2, 1),
+		"parts": [{"pp": "vending_machine", "fit": 2.0}],
+	},
+	"high_striker": {
+		"tags": ["retro"],
+		"name": "ITEM_HIGH_STRIKER", "category": "decor", "price": 1800, "upkeep": 0, "attract": 6, "license": 3,
+		"desc": "ITEM_HIGH_STRIKER_DESC",
+		"size": Vector2i(1, 1),
+		"parts": [{"pp": "high_striker", "fit": 3.0}],
 	},
 	"red_lantern": {
 		"tags": ["oriental"],
@@ -335,13 +377,6 @@ const ITEMS := {
 		"desc": "ITEM_BAMBOO_DESC",
 		"size": Vector2i(1, 1),
 		"parts": [{"pp": "bamboo", "fit": 2.3}],
-	},
-	"vases": {
-		"tags": ["oriental"],
-		"name": "ITEM_VASES", "category": "decor", "price": 300, "upkeep": 0, "attract": 2, "license": 2,
-		"desc": "ITEM_VASES_DESC",
-		"size": Vector2i(2, 1),
-		"parts": [{"pp": "vases", "fit": 0.8, "yaw": PI * 0.5}],
 	},
 	"gong": {
 		"tags": ["oriental"],

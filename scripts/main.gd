@@ -63,6 +63,7 @@ const SPORTS_LIVE_ATTRACT := 4  # more guests come while a match is on
 const SPORTS_STYLE := {"wall": Color(0.04, 0.09, 0.16), "floor": Color(0.8, 1.05, 0.9),
 	"lights": [Color(0.4, 1.0, 0.6), Color(0.9, 0.95, 1.0), Color(0.4, 0.8, 1.0), Color(0.9, 0.95, 1.0), Color(0.4, 1.0, 0.6), Color(1.0, 0.9, 0.6)]}
 const STAFF_UNDER := -2  # _hall_under_mouse(): a staff room or its plot (see _staff_under)
+const LOT_UNDER := -3  # _hall_under_mouse(): a lot across the road (see _lot_under)
 ## Hall themes: price to redecorate and tagged items needed for the bonus.
 const THEME_PRICE := Halls.THEME_PRICE
 const THEME_MIN_ITEMS := 3
@@ -152,6 +153,9 @@ var sportsbook := Sportsbook.new()  # today's matches and bets (see _setup_sport
 var _sports_screen := {}  # the video wall's labels: score, board
 var _staff_selected := ""  # the staff room whose panel is open
 var _staff_under := ""  # the staff room _hall_under_mouse() last found
+var resort := Resort.new()  # the lots across the road
+var _lot_selected := ""  # the lot whose panel is open
+var _lot_under := ""  # the lot _hall_under_mouse() last found
 var _vault_loot: Node3D  # the piles of cash and gold in the vault
 var _vault_piles := -1
 var visitors: Array[Visitor] = []
@@ -199,7 +203,10 @@ var _expand_label: Label3D
 var bodies := GuestBodies.new()
 var guest_clock := 0.0
 const VIEW_MARGIN := 2.5
+const GROUP_UPGRADE_EFFECTS := 12  # games of a group that celebrate an upgrade in view
 const CULL_MARGIN := 7.0  # the shadows of objects just out of view still fall into it
+var _env: Environment
+var _sun: DirectionalLight3D
 var _view_lights: Array = []  # halls' and the street's lights (see _build_halls())
 const FAR_STEPS := 10
 var _view_rect := Rect2(-10000, -10000, 20000, 20000)
@@ -283,6 +290,7 @@ func _ready() -> void:
 	_cam = CameraRig.new()
 	add_child(_cam)
 	_cam.setup(Vector3(W * 0.5, 0, H * 0.5 + 1), Rect2(0, 0, W, H), maxf(W, H) * 0.9 + 4.0)
+	_cam.high_from_z = H + Resort.LOT_ROW - 10.5
 
 	_hud = Hud.new()
 	add_child(_hud)
@@ -310,7 +318,9 @@ func _ready() -> void:
 	_hud.hall_theme_chosen.connect(func(theme: String) -> void: apply_upgrade("theme:%d:%s" % [_selected_hall, theme]))
 	_hud.hall_expand_pressed.connect(func() -> void: _start_expand_mode("expand"))
 	_hud.hall_new_pressed.connect(func() -> void:
-		if _staff_selected != "":
+		if _lot_selected != "":
+			buy_lot(_lot_selected)
+		elif _staff_selected != "":
 			buy_staff_room(_staff_selected)
 		else:
 			apply_upgrade("new_hall"))
@@ -324,7 +334,12 @@ func _ready() -> void:
 	_hud.casino_switch_requested.connect(switch_casino)
 	_hud.casino_open_requested.connect(open_casino)
 	_hud.dealer_requested.connect(func(level: int) -> void: hire_dealer(_selected, level))
-	_hud.upgrade_requested.connect(func() -> void: upgrade_object(_selected))
+	_hud.upgrade_requested.connect(func() -> void:
+		if _group.is_empty():
+			upgrade_object(_selected)
+		else:
+			upgrade_group())
+	_hud.graphics_chosen.connect(_set_graphics)
 	_hud.ad_chosen.connect(func(id: String) -> void: marketing = id)
 	challenges.completed.connect(_on_task_done)
 	_hud.save_requested.connect(func(slot: int) -> void:
@@ -369,6 +384,7 @@ func _ready() -> void:
 
 func _setup_environment() -> void:
 	var env := Environment.new()
+	_env = env
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.03, 0.02, 0.05)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -391,6 +407,14 @@ func _setup_environment() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 60.0
 	add_child(sun)
+	_sun = sun
+	Graphics.apply(Graphics.current(), get_viewport(), _env, _sun)
+
+
+## The player picked a graphics preset on the settings page.
+func _set_graphics(level: int) -> void:
+	Settings.set_value("graphics", level)
+	Graphics.apply(level, get_viewport(), _env, _sun)
 
 
 
@@ -450,8 +474,13 @@ func _build_halls() -> void:
 	_build_grid()
 	_build_plot()
 	_build_staff_rooms()
+	_rebuild_city()
+
+
+## The city around the casino, and which lights the camera turns on and off.
+func _rebuild_city() -> void:
 	_city.rebuild(_floor_bounds().merge(staff_area()), _plot_rect() if halls.size() < MAX_HALLS else _floor_bounds(), H,
-		(door_x[0] + door_x[-1] + 1) * 0.5)
+		_door_middle(), _city_lots())
 	_view_lights = _room_root.find_children("*", "OmniLight3D", true, false)
 	_view_lights.append_array(_city.find_children("*", "OmniLight3D", true, false))
 	_view_rect = Rect2(-10000, -10000, 20000, 20000)  # looked at again next frame
@@ -643,6 +672,11 @@ func _build_grid() -> void:
 ## Area the camera may look at: the halls, the staff room and the plot for the next hall.
 func _camera_bounds() -> Rect2i:
 	var b := _floor_bounds().merge(staff_area())
+	if _shown_lots().size() > 0:
+		# As far as the lots' near edge: a camera over them would stand inside the buildings.
+		var lots := Resort.area(_door_middle(), H)
+		lots.size.y = 1
+		b = b.merge(lots)
 	return b.merge(_plot_rect()) if halls.size() < MAX_HALLS else b
 
 
@@ -758,6 +792,7 @@ func _walkers() -> Array[Visitor]:
 
 func _select_hall(i: int) -> void:
 	_staff_selected = ""
+	_lot_selected = ""
 	_selected_hall = i
 	if i >= 0 and (_selected or not _group.is_empty()):
 		_select(null)
@@ -770,7 +805,9 @@ func _refresh_hall_panel() -> void:
 	# Expansion works on a selected hall: closing its panel or picking the plot ends it.
 	if _expand_mode != "" and (_selected_hall < 0 or _selected_hall >= halls.size()):
 		_cancel_modes()
-	if _staff_selected != "":
+	if _lot_selected != "":
+		_hud.show_hall_panel(_lot_panel_data(_lot_selected))
+	elif _staff_selected != "":
 		_hud.show_hall_panel(_staff_panel_data(_staff_selected))
 	elif _selected_hall < 0:
 		_hud.hide_hall_panel()
@@ -1005,6 +1042,12 @@ func _select_staff(type: String) -> void:
 	_refresh_hall_panel()
 
 
+func _select_lot(lot: String) -> void:
+	_select_hall(-1)
+	_lot_selected = lot
+	_refresh_hall_panel()
+
+
 func _staff_panel_data(type: String) -> Dictionary:
 	var room: Dictionary = StaffRooms.ROOMS[type]
 	var built := has_staff(type)
@@ -1060,6 +1103,11 @@ func _hall_under_mouse() -> int:
 			_staff_under = _staff_at(c)
 		if best != -1:
 			best_dist = from.distance_to(p)
+	var lot := _lot_on_ray(from, dir)
+	if lot.lot != "" and lot.dist < best_dist:
+		best_dist = lot.dist
+		best = LOT_UNDER
+		_lot_under = lot.lot
 	for w in _wall_meshes:
 		var mi: MeshInstance3D = w.mi
 		var hit: Variant = (mi.global_transform * mi.get_aabb()).intersects_ray(from, dir)
@@ -1077,9 +1125,9 @@ func _update_hall_highlight() -> void:
 		_hall_highlight.mesh = PlaneMesh.new()
 		_hall_highlight.material_override = Props.flat_mat(Color(1.0, 0.8, 0.3, 0.16), true)
 		add_child(_hall_highlight)
-	_hall_highlight.visible = _selected_hall >= 0 or _staff_selected != ""
+	_hall_highlight.visible = _selected_hall >= 0 or _staff_selected != "" or _lot_selected != ""
 	if _hall_highlight.visible:
-		var r := staff_rect(_staff_selected) if _staff_selected != "" else halls[_selected_hall] if _selected_hall < halls.size() else _plot_rect()
+		var r := _lot_rect(_lot_selected) if _lot_selected != "" else staff_rect(_staff_selected) if _staff_selected != "" else halls[_selected_hall] if _selected_hall < halls.size() else _plot_rect()
 		(_hall_highlight.mesh as PlaneMesh).size = Vector2(r.size)
 		_hall_highlight.position = Vector3(r.position.x + r.size.x * 0.5, 0.025, r.position.y + r.size.y * 0.5)
 
@@ -2182,6 +2230,8 @@ func _on_button_up(mb: InputEventMouseButton) -> void:
 		var under := _hall_under_mouse()
 		if under == STAFF_UNDER:
 			_select_staff(_staff_under)
+		elif under == LOT_UNDER:
+			_select_lot(_lot_under)
 		else:
 			_select_hall(under)
 
@@ -2344,6 +2394,7 @@ func _process(delta: float) -> void:
 		_ui_timer = 0.2
 		_check_license()
 		_show_pending_star()
+		_announce_lots()
 		challenges.update(_task_stats())
 		_show_jackpot_pool()
 		_refresh_stats()
@@ -2364,6 +2415,7 @@ func _end_day() -> void:
 		upkeep += int(StaffRooms.ROOMS[s].upkeep)
 	for o in objects:
 		upkeep += object_upkeep(o)
+	upkeep += resort.upkeep()
 	money -= upkeep
 	today.expenses += upkeep
 	for k: String in today:
@@ -2421,13 +2473,13 @@ func _end_day() -> void:
 static func _empty_stats() -> Dictionary:
 	return {"counter_loss": 0, "bets": 0, "payouts": 0, "fees": 0, "bar": 0, "mood_sum": 0, "mood_n": 0, "lost": 0, "guests": 0, "expenses": 0,
 		"fines": 0, "confiscated": 0, "caught": 0, "cheat_loss": 0, "rig_noticed": 0,
-		"high_rollers": 0, "sports_bets": 0, "tournaments": 0, "rewards": 0, "ads": 0}
+		"high_rollers": 0, "sports_bets": 0, "tournaments": 0, "rewards": 0, "ads": 0, "resort": 0}
 
 
 ## Casino profit from the given stats; expenses are rent, upkeep (added at the
 ## end of the day) and advertising. Task rewards are not profit (see "rewards").
 static func _net(s: Dictionary) -> int:
-	return s.bets - s.payouts + s.fees + s.bar + s.confiscated - s.fines - s.expenses - s.ads
+	return s.bets - s.payouts + s.fees + s.bar + s.resort + s.confiscated - s.fines - s.expenses - s.ads
 
 
 func _update_spawning(delta: float) -> void:
@@ -2448,10 +2500,11 @@ func _update_spawning(delta: float) -> void:
 		_arrive("millionaire", func(_v: Visitor) -> void:
 			audio.play("win_big")
 			_hud.notify("millionaire", Hud.GOLD, "guest:75:happy", tr("EVT_MILLIONAIRE_TITLE"), tr("EVT_MILLIONAIRE"), "", 7.0))
+	_guests_back_from_resort()
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0:
 		return
-	var flow := DayEvents.spawn_multiplier(day_event()) * (Tournament.FLOW if tournament_running() else 1.0)
+	var flow := DayEvents.spawn_multiplier(day_event()) * (Tournament.FLOW if tournament_running() else 1.0) * resort.flow()
 	if specials.show_running:
 		flow *= Specials.SHOW_FLOW
 	if visitors.any(func(g: Visitor) -> bool: return g.kind == "celebrity"):
@@ -2475,8 +2528,9 @@ func _arrive(kind: String, then := Callable()) -> void:
 			then.call(v)
 
 
-## A guest walks in along the sidewalk, or from `from` (e.g. off the tour bus).
-func _spawn_visitor(kind := "", from: Variant = null) -> Visitor:
+## A guest walks in along the sidewalk, or from `from` (e.g. off the tour bus);
+## `returning`: he has been here before today (see Resort), nobody announces him again.
+func _spawn_visitor(kind := "", from: Variant = null, returning := false) -> Visitor:
 	var v := Visitor.new()
 	var x: int = door_x.pick_random()
 	add_child(v)
@@ -2487,7 +2541,7 @@ func _spawn_visitor(kind := "", from: Variant = null) -> Visitor:
 	visitors.append(v)
 	v.add_mood(_guest_mood_bonus())
 	v.wallet = Rating.wallet_for(v.wallet, v.kind, stars)
-	if v.kind == "high_roller":
+	if v.kind == "high_roller" and not returning:
 		today.high_rollers += 1
 		_hud.notify("high_roller", Hud.GOLD, "guest:75:happy", tr("EVT_HIGH_ROLLER_TITLE"), "", "", 3.0,
 			[["crown", "VIP"], ["coin", Hud.money_str(v.wallet)]])
@@ -2510,7 +2564,7 @@ func _roll_guest_kind() -> String:
 		if hall_bonus(i) == "vip":
 			vip_halls += 1
 	var event := day_event()
-	var rollers := float(Rating.HIGH_ROLLERS[stars - 1]) + Marketing.rollers(marketing)
+	var rollers := float(Rating.HIGH_ROLLERS[stars - 1]) + Marketing.rollers(marketing) + resort.rollers()
 	if specials.show_running:
 		rollers += Specials.SHOW_ROLLERS
 	var weights := GuestFlow.kind_weights(reputation, vip_halls, rollers, day,
@@ -3157,7 +3211,8 @@ func visitor_left(v: Visitor) -> void:
 	_counter_left(v)
 	if v.spent_total == 0:
 		return
-	today.guests += 1
+	if not v.returning:
+		today.guests += 1
 	# Leaving in profit pleases; losing everything doesn't.
 	var mood := v.mood
 	if v.won_total >= v.spent_total:
@@ -3349,7 +3404,8 @@ func _save_data() -> Dictionary:
 		"best_stars": best_stars, "top_days": top_days, "millionaire_week": millionaire_week,
 		"history": history, "records": records,
 		"staff_rooms": staff_rooms, "door_x": door_x[0], "objects": objs,
-		"challenges": challenges.to_save(), "specials": specials.to_save(), "marketing": marketing, "empire": empire.to_save()}
+		"challenges": challenges.to_save(), "specials": specials.to_save(), "marketing": marketing, "empire": empire.to_save(),
+		"resort": resort.to_save()}
 	d.merge(hall_data.to_save())
 	return d
 
@@ -3391,6 +3447,8 @@ func _load_game(d: Dictionary) -> void:
 	# A save from before star prizes has been paid nothing, but gets none for the past.
 	best_stars = int(d.get("best_stars", stars))
 	top_days = int(d.get("top_days", 0))
+	resort.from_save(d.get("resort", {}))
+	_lot_selected = ""
 	millionaire_week = int(d.get("millionaire_week", 0))
 	_pending_star = 0
 	_millionaire_at = -1.0
@@ -3483,8 +3541,12 @@ func _review_stars() -> void:
 		return
 	var up := now > stars
 	var from := stars
+	var lots_before := _shown_lots()
 	stars = now
 	_show_star_marks()
+	if _shown_lots() != lots_before:
+		_rebuild_city()
+		_cam.set_bounds(_camera_bounds())
 	if up:
 		var r := halls[0]
 		Confetti.burst(self, Vector3(r.get_center().x, 3.0, r.get_center().y), Vector2(r.size), 160)
@@ -3629,6 +3691,54 @@ func upgrade_object(obj: Placeable) -> void:
 	float_text(obj.position + Vector3.UP * 2.6, tr("FLOAT_UPGRADED") % tr("UPGRADE_%d" % obj.level), Upgrades.COLORS[obj.level], 40)
 	Confetti.burst(self, obj.position + Vector3.UP * 1.5, Vector2(obj.def.size), 40)
 	_refresh_info()
+
+
+## Raises every game of the selected group one level, as far as the license and the
+## money allow (see Upgrades.group_plan()).
+func upgrade_group() -> void:
+	var plan := _group_upgrade_plan()
+	var first := _group.filter(func(o: Placeable) -> bool: return Upgrades.upgradable(o.def) and o.level < Upgrades.MAX)
+	if first.is_empty():
+		return
+	if plan.pick.is_empty():
+		if plan.allowed.is_empty():
+			_notify_locked(plan.license, "item:" + first[0].id)
+		else:
+			_notify_no_money("item:" + first[0].id, plan.allowed_cost)
+		return
+	money -= plan.cost
+	audio.play("buy")
+	var effects := GROUP_UPGRADE_EFFECTS
+	for i: int in plan.pick:
+		var o := _group[i]
+		o.set_level(o.level + 1)
+		o.update_bounds()
+		# Dozens of games at once: the frames and stars show it, the fanfare only on a few.
+		if effects > 0 and _view_rect.has_point(Vector2(o.position.x, o.position.z)):
+			effects -= 1
+			float_text(o.position + Vector3.UP * 2.6, tr("FLOAT_UPGRADED") % tr("UPGRADE_%d" % o.level), Upgrades.COLORS[o.level], 40)
+			Confetti.burst(self, o.position + Vector3.UP * 1.5, Vector2(o.def.size), 40)
+	_refresh_info()
+
+
+func _group_upgrade_plan() -> Dictionary:
+	var games := _group.map(func(o: Placeable) -> Array: return [o.def, o.level])
+	return Upgrades.group_plan(games, license_level, money)
+
+
+## The upgrade button of a selected group: "" hides it (no game in the group).
+func _group_upgrade_text(plan: Dictionary) -> String:
+	if plan.games == 0:
+		return ""
+	if plan.open == 0:
+		return tr("HUD_UPGRADE_GROUP_MAX")
+	if plan.allowed.is_empty():
+		return tr("HUD_UPGRADE_GROUP") % [plan.open, tr("LICENSE_N") % plan.license]
+	if plan.pick.is_empty():
+		return tr("HUD_UPGRADE_GROUP") % [plan.allowed.size(), Hud.money_str(plan.allowed_cost)]
+	if plan.pick.size() == plan.open:
+		return tr("HUD_UPGRADE_GROUP") % [plan.open, Hud.money_str(plan.cost)]
+	return tr("HUD_UPGRADE_GROUP_SOME") % [plan.pick.size(), plan.open, Hud.money_str(plan.cost)]
 
 
 func _upgrade_button_text(d: Dictionary, level: int) -> String:
@@ -4151,6 +4261,126 @@ func current_week() -> int:
 	return (day - 1) / WEEK_DAYS + 1
 
 
+# --- the lots across the road ---------------------------------------------------
+
+func _door_middle() -> float:
+	return (door_x[0] + door_x[-1] + 1) * 0.5
+
+
+func _lot_rect(lot: String) -> Rect2i:
+	return Resort.rect(lot, _door_middle(), H)
+
+
+## The lots that show now, in the catalog's order.
+func _shown_lots() -> Array[String]:
+	var out: Array[String] = []
+	for lot: String in Resort.LOTS:
+		if resort.shows(lot, stars):
+			out.append(lot)
+	return out
+
+
+## What City draws: built lots and, with a sign on them, the ones for sale.
+func _city_lots() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for lot in _shown_lots():
+		var d: Dictionary = Resort.LOTS[lot]
+		out.append({"id": lot, "rect": _lot_rect(lot), "built": resort.has(lot),
+			"text": "%s\n%s" % [tr(d.name), Hud.money_str(d.price)]})
+	return out
+
+
+func _lot_panel_data(lot: String) -> Dictionary:
+	var d: Dictionary = Resort.LOTS[lot]
+	var r := _lot_rect(lot)
+	var line: String = (tr("STAFF_BUILT") if resort.has(lot) else tr("STAFF_UPKEEP")) % d.upkeep
+	return {"plot": true, "title": tr(d.name), "size": r.size, "max_size": r.size,
+		"status": tr(d.desc) + "\n" + line, "buy": tr("LOT_BUY"), "price": d.price, "locked": 0,
+		"can_buy": not resort.has(lot)}
+
+
+func buy_lot(lot: String) -> bool:
+	var d: Dictionary = Resort.LOTS[lot]
+	match resort.buy_problem(lot, stars, money):
+		"money":
+			_notify_no_money("hall", d.price)
+			return false
+		"":
+			pass
+		_:
+			return false
+	money -= d.price
+	resort.build(lot)
+	audio.play("buy")
+	_rebuild_city()
+	var r := _lot_rect(lot)
+	Confetti.burst(self, Vector3(r.get_center().x, 4.0, r.get_center().y), Vector2(r.size), 90)
+	_hud.notify("lot", Hud.GREEN, "hall", tr("EVT_LOT_BUILT_TITLE") % tr(d.name), tr(d.built), "", 6.0)
+	_refresh_hall_panel()
+	_refresh_stats()
+	return true
+
+
+## The nearest shown lot along a ray, counting what stands on it: {lot, dist}.
+func _lot_on_ray(from: Vector3, dir: Vector3) -> Dictionary:
+	var best := {"lot": "", "dist": INF}
+	for lot in _shown_lots():
+		var r := _lot_rect(lot)
+		var box := AABB(Vector3(r.position.x, 0, r.position.y), Vector3(r.size.x, Resort.LOTS[lot].height, r.size.y))
+		var hit: Variant = box.intersects_ray(from, dir)
+		if hit != null and from.distance_to(hit) < best.dist:
+			best = {"lot": lot, "dist": from.distance_to(hit)}
+	return best
+
+
+## Tells the player once that the lots are on sale, whenever they first see them.
+func _announce_lots() -> void:
+	if resort.announced or _loading or stars < Resort.STARS or _hud._banner_modal:
+		return
+	resort.announced = true
+	_hud.notify("lots", Hud.GOLD, "hall", tr("EVT_LOTS_TITLE"), tr("EVT_LOTS"), tr("EVT_LOTS_HINT"), 9.0)
+
+
+## Hours since the game began: when guests away at the lots come back.
+func _resort_clock() -> float:
+	return (day - 1) * 24.0 + hour()
+
+
+## Where guest `v` stops by on his way home (see Resort.stop()).
+func resort_stop(v: Visitor) -> Dictionary:
+	return resort.stop(v.kind, v.wallet, v.mood, hour(), _resort_clock())
+
+
+## From the casino's door to the lot's: over the crossing, along the far sidewalk.
+func resort_way(lot: String) -> PackedVector3Array:
+	var r := _lot_rect(lot)
+	var door := _door_middle()
+	var far := H + Resort.LOT_ROW - 1.2
+	return PackedVector3Array([Vector3(door, 0, H + 2.8), Vector3(door, 0, far),
+		Vector3(r.get_center().x, 0, far), Vector3(r.get_center().x, 0, r.position.y + 0.3)])
+
+
+## He got there: the money goes in, and he is off the floor until he comes back.
+func visitor_checked_in(v: Visitor, s: Dictionary) -> void:
+	v.wallet -= int(s.pay)
+	money += int(s.pay)
+	today.resort += int(s.pay)
+	resort.check_in(s)
+
+
+## Those whose meal or night is over walk back in, one at a time, if there is room.
+func _guests_back_from_resort() -> void:
+	if not GuestFlow.room_for_one_more(visitors.size(), capacity()):
+		return
+	var s := resort.next_back(_resort_clock())
+	if s.is_empty():
+		return
+	var way := resort_way(s.lot)
+	way.reverse()
+	var v := _spawn_visitor(s.kind, way[0], true)
+	v.come_back(s, way.slice(1, way.size()))
+
+
 ## Why a tournament can't be announced now (a translated text), "" if it can.
 func _tournament_block() -> String:
 	var reason := tournament.block_reason(current_week())
@@ -4275,7 +4505,8 @@ func _refresh_group_info() -> void:
 	_hud.set_info_group(counts)
 	_hud.set_info_dealer(-1)
 	_hud.set_info_tournament("", false)
-	_hud.set_info_upgrade("", false)
+	var plan := _group_upgrade_plan()
+	_hud.set_info_upgrade(_group_upgrade_text(plan), not plan.pick.is_empty())
 
 
 func _theme_name(theme: String) -> String:

@@ -32,6 +32,7 @@ signal rtp_watch_focus(id: int)
 signal tournament_requested
 ## The selected game goes up a level (see Upgrades).
 signal upgrade_requested
+signal graphics_chosen(level: int)
 ## The ad campaign for the coming weeks ("" none, see Marketing).
 signal ad_chosen(id: String)
 ## A decision card was answered: `yes` is its first button.
@@ -57,8 +58,8 @@ const THEME_THUMB_SIZE := Vector2i(130, 78)
 const THEME_PREVIEW_ITEMS := {
 	"": [["slot_classic", Vector3(-0.4, 0, -0.5)], ["plant", Vector3(0.8, 0, -0.6)]],
 	"vip": [["couch", Vector3(-0.3, 0, -1.0)], ["screen_column", Vector3(0.9, 0, -1.0)], ["armchair", Vector3(-1.0, 0, 0.3), PI * 0.5]],
-	"retro": [["arcade_machine", Vector3(-0.8, 0, -0.6)], ["record_player", Vector3(0.9, 0, -1.0)], ["fortune_teller", Vector3(0.2, 0, -0.8)]],
-	"oriental": [["stone_lantern", Vector3(-1.0, 0, -1.0)], ["bamboo", Vector3(0.9, 0, -1.0)], ["red_lantern", Vector3(-1.0, 0, 0.5), PI * 0.5], ["vases", Vector3(0, 0, -1.0)]],
+	"retro": [["arcade_machine", Vector3(-0.8, 0, -0.6)], ["vending_machine", Vector3(0.9, 0, -1.0)], ["fortune_teller", Vector3(0.2, 0, -0.8)]],
+	"oriental": [["gong", Vector3(-0.2, 0, -1.0)], ["bamboo", Vector3(0.9, 0, -1.0)], ["red_lantern", Vector3(-1.0, 0, 0.5), PI * 0.5]],
 }
 ## Event cards (left column) and the hall opening banner.
 const EVENT_WIDTH := 340.0
@@ -99,7 +100,7 @@ const DEV_SPEED_MAX := 10.0
 const GOAL_ICONS := {"profit": "trend", "halls": "building", "reputation": "medal", "theme": "palette",
 	"tournament": "cards", "stars": "star", "tasks": "check", "clean": "shield"}
 ## Week report rows: icon by row key (the short name is the key + "_S", the full one is the tooltip).
-const REPORT_ICONS := {"REPORT_BETS": "chip", "REPORT_PAYOUTS": "trophy", "REPORT_FEES": "atm", "REPORT_BAR": "glass",
+const REPORT_ICONS := {"REPORT_BETS": "chip", "REPORT_PAYOUTS": "trophy", "REPORT_FEES": "atm", "REPORT_BAR": "glass", "REPORT_RESORT": "building",
 	"REPORT_EXPENSES": "wrench", "REPORT_ADS": "megaphone", "REPORT_FINES": "gavel", "REPORT_CAUGHT": "cuffs",
 	"REPORT_CHEAT_LOSS": "thief", "REPORT_COUNTER_LOSS": "cards", "REPORT_NET": "trend", "REPORT_GUESTS": "guests",
 	"REPORT_LOST": "door", "REPORT_REP": "medal", "REPORT_STARS": "star", "REPORT_REWARDS": "gift",
@@ -241,6 +242,8 @@ var _theme_label: Label
 var _volume_labels := {}  # bus -> Label
 var _volume_values := {}  # bus -> Label with the percent
 var _theme_option: OptionButton
+var _graphics_label: Label
+var _graphics_option: OptionButton
 var _report: ColorRect
 var _report_title: Label
 var _report_saved: Label  # where the weekly autosave went
@@ -1365,6 +1368,9 @@ func _retranslate() -> void:
 	_back_button.text = tr("MENU_BACK")
 	_language_label.text = tr("SETTINGS_LANGUAGE")
 	_theme_label.text = tr("SETTINGS_THEME")
+	_graphics_label.text = tr("SETTINGS_GRAPHICS")
+	for i in Graphics.NAMES.size():
+		_graphics_option.set_item_text(i, tr(Graphics.NAMES[i]))
 	for bus: String in _volume_labels:
 		(_volume_labels[bus] as Label).text = tr("SETTINGS_VOLUME_" + bus.to_upper())
 	var skins := UiSkin.ids()
@@ -2297,6 +2303,17 @@ func _build_menu(root: Control) -> void:
 		_theme_option.add_item(UiSkin.palette(id).name)
 	_theme_option.item_selected.connect(_on_theme_selected)
 	theme_row.add_child(_theme_option)
+	var graphics_row := HBoxContainer.new()
+	graphics_row.add_theme_constant_override("separation", 12)
+	_menu_settings.add_child(graphics_row)
+	_graphics_label = _label(graphics_row, 18, TEXT)
+	_graphics_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_graphics_option = OptionButton.new()
+	_graphics_option.custom_minimum_size = Vector2(180, 40)
+	for key: String in Graphics.NAMES:
+		_graphics_option.add_item(tr(key))
+	_graphics_option.item_selected.connect(func(i: int) -> void: graphics_chosen.emit(i))
+	graphics_row.add_child(_graphics_option)
 	for bus: String in GameAudio.BUSES:
 		_volume_row(bus)
 	_auto_week_toggle = CheckButton.new()
@@ -2489,6 +2506,7 @@ func _fill_day_report() -> void:
 		["REPORT_PAYOUTS", "-" + money_str(d.payouts), TEXT],
 		["REPORT_FEES", "+" + money_str(d.fees), TEXT],
 		["REPORT_BAR", "+" + money_str(d.bar), TEXT],
+		["REPORT_RESORT", "+" + money_str(d.get("resort", 0)), TEXT],
 		["REPORT_EXPENSES", "-" + money_str(d.expenses), TEXT],
 	]
 	if d.get("ads", 0) > 0:
@@ -2518,6 +2536,9 @@ func _fill_day_report() -> void:
 		rows.append(["REPORT_MOOD", "%d / 100" % mood, GREEN if mood >= 65 else RED if mood < 45 else TEXT])
 	if d.rig_noticed > 0:
 		rows.append(["REPORT_RIG", str(d.rig_noticed), RED])
+	# Only for a casino that has anything across the road.
+	if d.get("resort", 0) == 0:
+		rows = rows.filter(func(r: Array) -> bool: return r[0] != "REPORT_RESORT")
 	for r in rows:
 		_report_rows.add_child(_icon(REPORT_ICONS.get(r[0], "star"), 18, r[2] if r[2] != TEXT else GOLD))
 		var name_label := _label(_report_rows, 17, HINT)
@@ -2710,6 +2731,7 @@ func _show_menu_page(page: Control) -> void:
 	_language_option.select(Lang.current_index())
 	_auto_week_toggle.set_pressed_no_signal(Settings.get_value("auto_next_day", false))
 	_theme_option.select(_theme_index(Settings.get_value("ui_theme", UiSkin.DEFAULT)))
+	_graphics_option.select(Graphics.current())
 	_update_menu_title()
 
 

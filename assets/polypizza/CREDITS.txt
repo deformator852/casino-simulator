@@ -6,14 +6,19 @@ pool_table.glb      "Pool Table" by Evol-Love         https://poly.pizza/m/7Gzmq
 dart_game.glb       "Dart Game" by Jarlan Perez       https://poly.pizza/m/2H7s0_GS5UD
 fortune_teller.glb  "ZOLTAR" by Don Carson            https://poly.pizza/m/bXfXFB8N7Ub
 arcade_machine.glb  "Arcade Machine" by J-Toastie     https://poly.pizza/m/GLDkMhiynM
-stone_lantern.glb   "Toro" by Matt Newell             https://poly.pizza/m/0SguM8o_PMc
 red_lantern.glb     "red lantern" by Sophie Kim       https://poly.pizza/m/7PZhxLFiGc2
 bamboo.glb          "Bamboo" by Poly by Google        https://poly.pizza/m/auVD_m-ugF0
 gong.glb            "Gong" by Poly by Google          https://poly.pizza/m/c3iMv3-DFuh
 torii.glb           "Torii Gate" by Hattie Stroud     https://poly.pizza/m/07__lYTDdEH
-vases.glb           "Vase" by Poly by Google          https://poly.pizza/m/7img3RnfCzZ
 record_player.glb   "Record player" by Poly by Google https://poly.pizza/m/4-d0cvpHjpS
 grand_piano.glb     "Piano" by jeremy                 https://poly.pizza/m/7U-93vxPOER
+phone_booth.glb     "Phone Booth" by Zsky             https://poly.pizza/m/nx9Cqdzq97
+retro_tv.glb        "Retro TV" by Alex Safayan        https://poly.pizza/m/2tfjTOK1Lh4
+vending_machine.glb "Vending Machine" by J-Toastie    https://poly.pizza/m/ZhziWexNWk
+high_striker.glb    "High striker" by Zgeal           https://poly.pizza/m/aubwCF1Xf-v
+floor_lamp.glb      "Standing lamp" by jeremy         https://poly.pizza/m/7AqWZQIaCQf
+wine_table.glb      "Wine Table" by Jarlan Perez      https://poly.pizza/m/bI7aNQEm2Fq
 
-This one is CC0 1.0 (public domain, credited anyway):
+These are CC0 1.0 (public domain, credited anyway):
 fountain.glb        "Fountain" by Isa Lousberg        https://poly.pizza/m/WHc7dwttlk
+horse_statue.glb    "Horse Statue" by Quaternius      https://poly.pizza/m/AK9CmjFnL6

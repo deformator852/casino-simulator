@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dcatmnidsjejp"
-path="res://.godot/imported/stone_lantern.glb-f75f9e59412788b61dc835faf42299f5.scn"
+uid="uid://c2la4431xtpuc"
+path="res://.godot/imported/vending_machine.glb-3f804e5a16c12c2e92603b74cc4643f6.scn"
 
 [deps]
 
-source_file="res://assets/polypizza/stone_lantern.glb"
-dest_files=["res://.godot/imported/stone_lantern.glb-f75f9e59412788b61dc835faf42299f5.scn"]
+source_file="res://assets/polypizza/vending_machine.glb"
+dest_files=["res://.godot/imported/vending_machine.glb-3f804e5a16c12c2e92603b74cc4643f6.scn"]
 
 [params]
 

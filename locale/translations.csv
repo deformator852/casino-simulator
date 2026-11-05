@@ -106,14 +106,24 @@ REPORT_NEXT_IN,Start the next week (%d),Почати наступний тижд
 REPORT_AUTO,Go to the next week automatically,Переходити до наступного тижня автоматично,Переходить к следующей неделе автоматически
 ITEM_RECORD_PLAYER,Record Player,Програвач,Проигрыватель
 ITEM_RECORD_PLAYER_DESC,Vinyl hits for a retro hall.,Вінілові хіти для ретро-залу.,Виниловые хиты для ретро-зала.
-ITEM_STONE_LANTERN,Stone Lantern,Кам'яний ліхтар,Каменный фонарь
-ITEM_STONE_LANTERN_DESC,A calm light for an oriental hall.,Спокійне світло для східного залу.,Спокойный свет для восточного зала.
+ITEM_PHONE_BOOTH,Phone Booth,Телефонна будка,Телефонная будка
+ITEM_PHONE_BOOTH_DESC,A coin and a call from another era.,Монетка й дзвінок з іншої епохи.,Монетка и звонок из другой эпохи.
+ITEM_RETRO_TV,Old TV,Старий телевізор,Старый телевизор
+ITEM_RETRO_TV_DESC,"Antennas up, and the hall is back in the old days.","Антени вгору, і зал знову в старих часах.","Антенны вверх, и зал снова в старых временах."
+ITEM_VENDING_MACHINE,Vending Machine,Торговий автомат,Торговый автомат
+ITEM_VENDING_MACHINE_DESC,Soda and snacks like in the old arcades.,"Газування й снеки, як у старих аркадах.","Газировка и снеки, как в старых аркадах."
+ITEM_HIGH_STRIKER,High Striker,Силомір,Силомер
+ITEM_HIGH_STRIKER_DESC,"A funfair classic: swing the hammer, ring the bell.",Класика ярмарків: удар молотом і дзвін.,Классика ярмарок: удар молотом и звон.
+ITEM_FLOOR_LAMP,Floor Lamp,Торшер,Торшер
+ITEM_FLOOR_LAMP_DESC,Soft light for a quiet corner of a VIP hall.,М'яке світло для тихого кута VIP-залу.,Мягкий свет для тихого угла VIP-зала.
+ITEM_WINE_TABLE,Wine Table,Винний столик,Винный столик
+ITEM_WINE_TABLE_DESC,A good bottle and two glasses for VIP guests.,Добра пляшка й два келихи для VIP-гостей.,Хорошая бутылка и два бокала для VIP-гостей.
+ITEM_HORSE_STATUE,Horse Statue,Статуя коня,Статуя коня
+ITEM_HORSE_STATUE_DESC,A proud rearing horse on a marble plinth.,Гордий кінь дибки на мармуровому постаменті.,Гордый конь на дыбах на мраморном постаменте.
 ITEM_RED_LANTERN,Red Lantern,Червоний ліхтарик,Красный фонарик
 ITEM_RED_LANTERN_DESC,Paper lantern for luck.,Паперовий ліхтарик на удачу.,Бумажный фонарик на удачу.
 ITEM_BAMBOO,Bamboo,Бамбук,Бамбук
 ITEM_BAMBOO_DESC,Green and lucky.,Зелений і щасливий.,Зелёный и счастливый.
-ITEM_VASES,Vases,Вази,Вазы
-ITEM_VASES_DESC,Porcelain for an oriental hall.,Порцеляна для східного залу.,Фарфор для восточного зала.
 ITEM_GONG,Gong,Гонг,Гонг
 ITEM_GONG_DESC,Rings for every big win.,Звучить на кожен великий виграш.,Звучит на каждый крупный выигрыш.
 ITEM_TORII,Torii Gate,Ворота торії,Ворота тории
@@ -392,6 +402,10 @@ MENU_BACK,Back,Назад,Назад
 SETTINGS_LANGUAGE,Language,Мова,Язык
 MODE_DRAG,Moving: %s   ·   release the mouse button — place   R/wheel — rotate   Esc — put back,Переміщуємо: %s   ·   відпустіть кнопку миші — поставити   R/коліщатко — повернути   Esc — повернути на місце,Перемещаем: %s   ·   отпустите кнопку мыши — поставить   R/колесо — повернуть   Esc — вернуть на место
 SETTINGS_THEME,Interface,Інтерфейс,Интерфейс
+SETTINGS_GRAPHICS,Graphics,Графіка,Графика
+SETTINGS_GRAPHICS_LOW,Low,Низька,Низкая
+SETTINGS_GRAPHICS_MEDIUM,Medium,Середня,Средняя
+SETTINGS_GRAPHICS_HIGH,High,Висока,Высокая
 THEME_GRAPHITE,Graphite,Графіт,Графит
 THEME_EMERALD,Emerald,Смарагдовий,Изумрудный
 THEME_BURGUNDY,Burgundy,Бордо,Бордо
@@ -480,6 +494,26 @@ UPGRADE_3,Gold,Золото,Золото
 INFO_LEVEL_0,Not upgraded,Не прокачано,Не прокачан
 INFO_LEVEL,"Upgrade: %s, bets +%d%%","Прокачка: %s, ставки +%d%%","Прокачка: %s, ставки +%d%%"
 HUD_UPGRADE,Upgrade to %s: %s,Прокачати до рівня «%s»: %s,Прокачать до уровня «%s»: %s
+LOT_BUY,Buy and build,Купити й збудувати,Купить и построить
+LOT_PARKING,Parking,Парковка,Парковка
+LOT_PARKING_DESC,More guests come and more of them are high rollers.,"Приходить більше гостей, і більше серед них хайролерів.","Приходит больше гостей, и больше среди них хайроллеров."
+LOT_RESTAURANT,Restaurant,Ресторан,Ресторан
+LOT_RESTAURANT_DESC,"On their way home some guests go for a meal, pay for it and come back to play some more.","Дорогою додому деякі гості йдуть поїсти, платять за це й повертаються грати далі.","По пути домой некоторые гости идут поесть, платят за это и возвращаются играть дальше."
+LOT_HOTEL,Hotel,Готель,Отель
+LOT_HOTEL_DESC,"In the evening and at night some guests take a room instead of going home, and come back in the morning with a fresh wallet.","Увечері й уночі деякі гості беруть номер замість того, щоб іти додому, а вранці повертаються з новими грошима.","Вечером и ночью некоторые гости берут номер вместо того, чтобы идти домой, а утром возвращаются с новыми деньгами."
+EVT_LOT_BUILT_TITLE,%s is open!,%s працює!,%s работает!
+EVT_LOT_PARKING,Cars fill the lot across the road: more guests and more high rollers.,"Машини заповнюють майданчик через дорогу: більше гостей і більше хайролерів.","Машины заполняют площадку через дорогу: больше гостей и больше хайроллеров."
+EVT_LOT_RESTAURANT,Guests on their way home can now stop for a meal and come back to play.,Гості дорогою додому тепер можуть поїсти й повернутися грати.,Гости по пути домой теперь могут поесть и вернуться играть.
+EVT_LOT_HOTEL,Guests can now stay the night and come back in the morning.,Гості тепер можуть залишитися на ніч і повернутися вранці.,Гости теперь могут остаться на ночь и вернуться утром.
+EVT_LOTS_TITLE,Lots for sale across the road,Ділянки на продаж через дорогу,Участки на продажу через дорогу
+EVT_LOTS,"Your rating opened them: parking, a restaurant and a hotel.","Ваш рейтинг відкрив їх: парковка, ресторан і готель.","Ваш рейтинг открыл их: парковка, ресторан и отель."
+EVT_LOTS_HINT,Move the camera over the road and click a lot.,Посуньте камеру через дорогу й натисніть на ділянку.,Сдвиньте камеру через дорогу и нажмите на участок.
+STAR_PERK_LOTS,"Lots across the road: parking, a restaurant, a hotel","Ділянки через дорогу: парковка, ресторан, готель","Участки через дорогу: парковка, ресторан, отель"
+REPORT_RESORT,Income from the restaurant and the hotel,Дохід від ресторану й готелю,Доход от ресторана и отеля
+REPORT_RESORT_S,Restaurant and hotel,Ресторан і готель,Ресторан и отель
+HUD_UPGRADE_GROUP,Upgrade all games (%d): %s,Прокачати всі ігри (%d): %s,Прокачать все игры (%d): %s
+HUD_UPGRADE_GROUP_SOME,Upgrade %d of %d: %s,Прокачати %d із %d: %s,Прокачать %d из %d: %s
+HUD_UPGRADE_GROUP_MAX,All games fully upgraded,Усі ігри прокачано повністю,Все игры прокачаны полностью
 HUD_UPGRADE_MAX,Fully upgraded,Прокачано повністю,Прокачан полностью
 FLOAT_UPGRADED,%s!,%s!,%s!
 LICENSE_UPGRADE,%s upgrades for games,прокачка ігор до рівня «%s»,прокачка игр до уровня «%s»

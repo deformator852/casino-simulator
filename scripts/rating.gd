@@ -21,7 +21,7 @@ const REWARD := {2: 2000, 3: 10000, 4: 30000, 5: 75000}
 const PERKS := {
 	2: [["bus", "STAR_PERK_TOURS"]],
 	3: [["guests", "STAR_PERK_WALLETS"], ["crown", "STAR_PERK_ROLLERS"]],
-	4: [["star", "STAR_PERK_CELEBRITIES"], ["sparkle", "STAR_PERK_CARPET"]],
+	4: [["star", "STAR_PERK_CELEBRITIES"], ["sparkle", "STAR_PERK_CARPET"], ["bus", "STAR_PERK_LOTS"]],
 	5: [["trophy", "STAR_PERK_MILLIONAIRE"], ["star", "STAR_PERK_MORE_CELEBRITIES"]],
 }
 ## 3 stars: ordinary guests come with fuller wallets, while the rating holds.

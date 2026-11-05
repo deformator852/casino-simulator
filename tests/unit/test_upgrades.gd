@@ -64,3 +64,32 @@ func test_upgraded_object_shows_its_level() -> void:
 	plant.set_level(3)
 	check_eq(plant.level, 0, "decor stays at level 0")
 	plant.free()
+
+
+func test_a_group_goes_up_one_level_each() -> void:
+	var slot: Dictionary = Catalog.ITEMS["slot_classic"]
+	var plan := Upgrades.group_plan([[slot, 0], [slot, 1], [Catalog.ITEMS["plant"], 0]], 5, 1_000_000)
+	check_eq(plan.games, 2, "decor doesn't count")
+	check_eq(plan.pick.size(), 2, "both games")
+	check_eq(plan.cost, Upgrades.price(slot, 0) + Upgrades.price(slot, 1), "one level each")
+
+
+func test_a_group_buys_the_lowest_levels_first_as_far_as_the_money_goes() -> void:
+	var slot: Dictionary = Catalog.ITEMS["slot_classic"]
+	var money := Upgrades.price(slot, 0)
+	var plan := Upgrades.group_plan([[slot, 1], [slot, 0]], 5, money)
+	check_eq(plan.pick, [1], "the lower level, and the higher one isn't affordable")
+	check_eq(plan.cost, money, "all the money")
+	check_eq(plan.allowed.size(), 2, "both were allowed")
+	check_eq(plan.allowed_cost, Upgrades.price(slot, 0) + Upgrades.price(slot, 1), "what both would cost")
+	check_eq(Upgrades.group_plan([[slot, 1], [slot, 0]], 5, 0).pick, [], "no money, nothing")
+
+
+func test_a_group_waits_for_the_license_and_skips_the_top() -> void:
+	var slot: Dictionary = Catalog.ITEMS["slot_classic"]
+	var plan := Upgrades.group_plan([[slot, 1], [slot, 0], [slot, Upgrades.MAX]], 1, 1_000_000)
+	check_eq(plan.games, 3, "all three are games")
+	check_eq(plan.open, 2, "the top one has nowhere to go")
+	check_eq(plan.pick, [1], "level 2 needs license 2")
+	check_eq(plan.license, Upgrades.LICENSE[2], "what the other one waits for")
+	check_eq(Upgrades.group_plan([[Catalog.ITEMS["plant"], 0]], 5, 100).games, 0, "no game in the group")

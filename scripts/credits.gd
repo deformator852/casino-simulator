@@ -14,14 +14,18 @@ const POLY_PIZZA := [
 	["Dart Game", "Jarlan Perez", "https://poly.pizza/m/2H7s0_GS5UD"],
 	["ZOLTAR", "Don Carson", "https://poly.pizza/m/bXfXFB8N7Ub"],
 	["Arcade Machine", "J-Toastie", "https://poly.pizza/m/GLDkMhiynM"],
-	["Toro", "Matt Newell", "https://poly.pizza/m/0SguM8o_PMc"],
 	["red lantern", "Sophie Kim", "https://poly.pizza/m/7PZhxLFiGc2"],
 	["Bamboo", "Poly by Google", "https://poly.pizza/m/auVD_m-ugF0"],
 	["Gong", "Poly by Google", "https://poly.pizza/m/c3iMv3-DFuh"],
 	["Torii Gate", "Hattie Stroud", "https://poly.pizza/m/07__lYTDdEH"],
-	["Vase", "Poly by Google", "https://poly.pizza/m/7img3RnfCzZ"],
 	["Record player", "Poly by Google", "https://poly.pizza/m/4-d0cvpHjpS"],
 	["Piano", "jeremy", "https://poly.pizza/m/7U-93vxPOER"],
+	["Phone Booth", "Zsky", "https://poly.pizza/m/nx9Cqdzq97"],
+	["Retro TV", "Alex Safayan", "https://poly.pizza/m/2tfjTOK1Lh4"],
+	["Vending Machine", "J-Toastie", "https://poly.pizza/m/ZhziWexNWk"],
+	["High striker", "Zgeal", "https://poly.pizza/m/aubwCF1Xf-v"],
+	["Standing lamp", "jeremy", "https://poly.pizza/m/7AqWZQIaCQf"],
+	["Wine Table", "Jarlan Perez", "https://poly.pizza/m/bI7aNQEm2Fq"],
 ]
 
 ## Kevin MacLeod's tracks (CC BY 4.0), each credited as the license asks.
@@ -53,6 +57,8 @@ static func bbcode() -> String:
 		"CC0 1.0", "https://creativecommons.org/publicdomain/zero/1.0/"))
 	t.append(_entry("Free Low Poly Vehicles Pack", "Raphael Gonçalves (rgsdev)",
 		"https://opengameart.org/content/free-low-poly-vehicles-pack",
+		"CC0 1.0", "https://creativecommons.org/publicdomain/zero/1.0/"))
+	t.append(_entry("Horse Statue", "Quaternius", "https://poly.pizza/m/AK9CmjFnL6",
 		"CC0 1.0", "https://creativecommons.org/publicdomain/zero/1.0/"))
 	t.append(_tr("CREDITS_CC_BY") % _link("CC BY 3.0", "https://creativecommons.org/licenses/by/3.0/"))
 	for m: Array in POLY_PIZZA:

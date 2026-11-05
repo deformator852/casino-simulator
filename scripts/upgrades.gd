@@ -64,3 +64,38 @@ static func upgrade_problem(d: Dictionary, level: int, license: int, money: int)
 	if money < price(d, level):
 		return NO_MONEY
 	return ""
+
+
+## One level up for several games at once: the lowest levels first, then the cheapest,
+## as far as the money goes. `games`: [[item, level], ...]. Returns
+## games: how many of them can be upgraded at all; open: how many of those aren't at the
+## top; allowed: indices of those the license lets go up; pick: indices of those bought
+## now; cost: what `pick` costs; allowed_cost: what `allowed` would cost; license: the
+## lowest level some game still waits for (0 when none does).
+static func group_plan(games: Array, license: int, money: int) -> Dictionary:
+	var plan := {"games": 0, "open": 0, "allowed": [], "pick": [], "cost": 0, "allowed_cost": 0, "license": 0}
+	var allowed: Array = []
+	for i in games.size():
+		var d: Dictionary = games[i][0]
+		var level: int = games[i][1]
+		if not upgradable(d):
+			continue
+		plan.games += 1
+		if level >= MAX:
+			continue
+		plan.open += 1
+		var need: int = LICENSE[level + 1]
+		if license < need:
+			plan.license = need if plan.license == 0 else mini(plan.license, need)
+			continue
+		allowed.append([level, price(d, level), i])
+	allowed.sort()
+	var left := money
+	for a: Array in allowed:
+		plan.allowed.append(a[2])
+		plan.allowed_cost += a[1]
+		if a[1] <= left:
+			left -= a[1]
+			plan.pick.append(a[2])
+			plan.cost += a[1]
+	return plan
