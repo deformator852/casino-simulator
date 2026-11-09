@@ -35,6 +35,9 @@ signal upgrade_requested
 signal graphics_chosen(level: int)
 ## The ad campaign for the coming weeks ("" none, see Marketing).
 signal ad_chosen(id: String)
+## The rival window's answers (see Rival.ACTIONS) and buying him out.
+signal rival_action(id: String)
+signal rival_buy_requested
 ## A decision card was answered: `yes` is its first button.
 signal decision_made(id: int, yes: bool)
 ## Info panel of a table: hire a dealer of this level (0 = none).
@@ -88,7 +91,8 @@ const HELP := [
 			["HELP_KEY_SHIFT_DRAG", "HELP_OBJ_BOX"], ["HELP_KEY_SHIFT_CLICK", "HELP_OBJ_ADD"]]],
 	],
 	[
-		["HELP_HALLS", [["HELP_KEY_CLICK_HALL", "HELP_HALL_PANEL"], ["HELP_KEY_CLICK_PLOT", "HELP_HALL_BUY"]]],
+		["HELP_HALLS", [["HELP_KEY_CLICK_HALL", "HELP_HALL_PANEL"], ["HELP_KEY_CLICK_PLOT", "HELP_HALL_BUY"],
+			["HELP_KEY_CLICK_RIVAL", "HELP_RIVAL"]]],
 		["HELP_GAME", [["HELP_KEY_SPACE", "HELP_GAME_PAUSE"], ["1 / 2 / 3", "HELP_GAME_SPEED"], ["Esc", "HELP_GAME_MENU"],
 			["F11", "HELP_GAME_FULLSCREEN"]]],
 	],
@@ -104,7 +108,7 @@ const REPORT_ICONS := {"REPORT_BETS": "chip", "REPORT_PAYOUTS": "trophy", "REPOR
 	"REPORT_EXPENSES": "wrench", "REPORT_ADS": "megaphone", "REPORT_FINES": "gavel", "REPORT_CAUGHT": "cuffs",
 	"REPORT_CHEAT_LOSS": "thief", "REPORT_COUNTER_LOSS": "cards", "REPORT_NET": "trend", "REPORT_GUESTS": "guests",
 	"REPORT_LOST": "door", "REPORT_REP": "medal", "REPORT_STARS": "star", "REPORT_REWARDS": "gift",
-	"REPORT_PASSIVE": "bank", "REPORT_MOOD": "smile", "REPORT_RIG": "warning"}
+	"REPORT_PASSIVE": "bank", "REPORT_MOOD": "smile", "REPORT_RIG": "warning", "REPORT_RIVAL": "swords"}
 ## Hall themes' icons on shop items (UiSkin.LINE_ICONS).
 const THEME_ICONS := {"vip": "crown", "retro": "joystick", "oriental": "lantern"}
 const TASK_ICONS := {"guests": "guests", "profit": "trend", "high_rollers": "crown", "caught": "cuffs", "bar": "glass",
@@ -209,6 +213,20 @@ var _credits_button: Button
 ## "My casinos" in the license panel: one row per casino (go there), then "open another".
 var _casino_title: Label
 var _casino_rows: VBoxContainer
+## The rival in the license panel: who leads and by how much, the button to his window.
+var _rival_box: VBoxContainer
+var _rival_title: Label
+var _rival_tug: HBoxContainer
+var _rival_you: Label
+var _rival_bar: ProgressBar
+var _rival_his: Label
+var _rival_status: Label
+var _rival_open_button: Button
+## The rival window (Rival): what each side's power is made of, his moves, your answers.
+var _rival_window: Control
+var _rival_body: VBoxContainer
+var _rival_shown := {}  # the data the window was last filled with
+var _report_rival: VBoxContainer  # the week report's rival lines
 var _casinos_key := ""  # the data the rows were built from (rebuilt only when it changes)
 var _credits_back_button: Button
 var _history_button: Button
@@ -327,6 +345,7 @@ func _ready() -> void:
 	_events.add_theme_constant_override("separation", 8)
 	root.add_child(_events)
 
+	_build_rival_window(root)
 	_build_day_report(root)
 	_build_menu(root)
 	_select_category("game")
@@ -384,6 +403,7 @@ func update_stats(s: Dictionary) -> void:
 	_week_net.add_theme_color_override("font_color", GREEN.darkened(0.25) if week_net >= 0 else RED.darkened(0.25))
 	_tip(_today, tr("HUD_TODAY") % _today.text + "\n" + tr("TIP_TODAY") + "\n" + tr("HUD_WEEK_NET") % week_text)
 	_today.add_theme_color_override("font_color", GREEN if net >= 0 else RED)
+	_update_rival(s.get("rival", {}))
 	_update_license_panel(s.license, s.goals)
 	for item_id: String in _item_buttons:
 		var b: Button = _item_buttons[item_id]
@@ -1473,6 +1493,7 @@ func _build_license_panel(root: Control) -> void:
 	_task_rows = VBoxContainer.new()
 	_task_rows.add_theme_constant_override("separation", 3)
 	vb.add_child(_task_rows)
+	_build_rival_box(vb)
 	_casino_title = _label(vb, 15, GOLD)
 	_casino_title.add_theme_font_override("font", _title_font)
 	_casino_title.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -1734,6 +1755,385 @@ func notify_license_up(level: int, unlocked: Array[Dictionary]) -> void:
 	if level == License.SECOND_CASINO_LEVEL:
 		hint.text += "\n" + tr("EVT_SECOND_CASINO_HINT")
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var more := _label(box, 13, GOLD)
+	more.text = tr("BANNER_CLICK")
+	more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+# --- the rival -------------------------------------------------------------------
+
+func _build_rival_box(parent: Control) -> void:
+	_rival_box = VBoxContainer.new()
+	_rival_box.add_theme_constant_override("separation", 3)
+	_rival_box.visible = false
+	parent.add_child(_rival_box)
+	_rival_title = _label(_rival_box, 15, RED)
+	_rival_title.add_theme_font_override("font", _title_font)
+	_rival_tug = HBoxContainer.new()
+	_rival_tug.add_theme_constant_override("separation", 6)
+	_rival_tug.mouse_filter = Control.MOUSE_FILTER_PASS
+	_rival_box.add_child(_rival_tug)
+	_rival_you = _label(_rival_tug, 14, GREEN)
+	_rival_bar = _tug_bar(_rival_tug)
+	_rival_his = _label(_rival_tug, 14, RED)
+	_rival_status = _label(_rival_box, 13, HINT)
+	_rival_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_rival_status.custom_minimum_size.x = 300
+	_rival_open_button = Button.new()
+	_rival_open_button.add_theme_font_size_override("font_size", 14)
+	_rival_open_button.icon = UiSkin.line_icon("swords", GOLD, 18)
+	_rival_open_button.pressed.connect(open_rival)
+	_rival_box.add_child(_rival_open_button)
+
+
+## Your power against his: green is yours, red his.
+func _tug_bar(parent: Control) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.max_value = 1.0
+	bar.step = 0.0
+	bar.custom_minimum_size = Vector2(120, 12)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.3, 0.8, 0.4)
+	fill.set_corner_radius_all(3)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.85, 0.28, 0.32)
+	back.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("fill", fill)
+	bar.add_theme_stylebox_override("background", back)
+	parent.add_child(bar)
+	return bar
+
+
+## "He is stronger by 12: takes 5% of guests and 6% of high rollers" and the like.
+func _rival_status_text(d: Dictionary) -> String:
+	var lead: int = d.lead
+	if lead == 0:
+		return tr("RIVAL_STATUS_EVEN")
+	if lead > 0:
+		return tr("RIVAL_STATUS_AHEAD") % lead
+	return tr("RIVAL_STATUS_BEHIND") % [-lead, d.guest_share, d.vip_share]
+
+
+func _update_rival(d: Dictionary) -> void:
+	_rival_box.visible = not d.is_empty()
+	if d.is_empty():
+		return
+	var stage: int = d.stage
+	_rival_title.text = tr("RIVAL_TITLE") % d.name
+	_rival_tug.visible = stage == Rival.Stage.OPEN
+	_rival_open_button.visible = stage != Rival.Stage.BOUGHT
+	_rival_open_button.text = tr("RIVAL_OPEN_WINDOW")
+	match stage:
+		Rival.Stage.BUILDING:
+			_rival_title.add_theme_color_override("font_color", GOLD)
+			_rival_status.text = tr("RIVAL_SITE_STATUS") % d.days_to_open if d.days_to_open > 0 and d.license >= d.open_license \
+				else tr("RIVAL_SITE_STATUS_LICENSE") % d.open_license
+			_rival_status.add_theme_color_override("font_color", HINT)
+		Rival.Stage.OPEN:
+			_rival_title.add_theme_color_override("font_color", RED)
+			_rival_you.text = tr("RIVAL_YOU") % d.you
+			_rival_his.text = tr("RIVAL_HIM") % d.his
+			_rival_bar.value = float(d.you) / maxf(float(d.you + d.his), 1.0)
+			var lines: PackedStringArray = [_rival_status_text(d)]
+			for e: Dictionary in d.his_effects:
+				if e.value > 0:
+					lines.append(tr("RIVAL_FX_LINE") % [tr("RIVAL_FX_HIS_" + String(e.from).to_upper()), e.hours])
+			for e: Dictionary in d.you_effects:
+				if e.value < 0:
+					lines.append(tr("RIVAL_FX_LINE") % [tr("RIVAL_FX_YOU_" + String(e.from).to_upper()), e.hours])
+			_rival_status.text = "\n".join(lines)
+			_rival_status.add_theme_color_override("font_color", GREEN if d.lead >= 0 else RED)
+			_rival_tug.tooltip_text = tr("RIVAL_TUG_TIP")
+		Rival.Stage.BOUGHT:
+			_rival_title.add_theme_color_override("font_color", GREEN)
+			_rival_title.text = tr("RIVAL_BOUGHT_TITLE") % d.name
+			_rival_status.text = tr("RIVAL_BOUGHT_STATUS") % [d.bought_rollers, d.bought_attract]
+			_rival_status.add_theme_color_override("font_color", GREEN)
+	if _rival_window.visible and d != _rival_shown:
+		_fill_rival_window(d)
+
+
+func _build_rival_window(root: Control) -> void:
+	_rival_window = CenterContainer.new()
+	_rival_window.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_rival_window.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rival_window.visible = false
+	root.add_child(_rival_window)
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = "HeaderPanel"
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_rival_window.add_child(panel)
+	_rival_body = VBoxContainer.new()
+	_rival_body.add_theme_constant_override("separation", 8)
+	_rival_body.custom_minimum_size.x = 820
+	panel.add_child(_rival_body)
+
+
+func is_rival_open() -> bool:
+	return _rival_window.visible
+
+
+## The rival window, filled from the latest stats; empty data (no rival yet) opens nothing.
+func open_rival() -> void:
+	var d: Dictionary = _stats.get("rival", {})
+	if d.is_empty() or int(d.stage) == Rival.Stage.BOUGHT:
+		return
+	_rival_window.visible = true
+	_fill_rival_window(d)
+
+
+func close_rival() -> void:
+	_rival_window.visible = false
+
+
+func _fill_rival_window(d: Dictionary) -> void:
+	_rival_shown = d
+	for c in _rival_body.get_children():
+		c.free()
+	var open := int(d.stage) == Rival.Stage.OPEN
+	var head := HBoxContainer.new()
+	_rival_body.add_child(head)
+	head.add_child(_icon("swords", 26, RED))
+	var title := _header_label(head, 24)
+	title.text = tr("RIVAL_WINDOW_TITLE") % d.name
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var close := Button.new()
+	close.text = tr("HUD_CLOSE")
+	close.add_theme_font_size_override("font_size", 15)
+	close.pressed.connect(close_rival)
+	head.add_child(close)
+	var rules := _label(_rival_body, 14, HINT)
+	rules.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rules.text = tr("RIVAL_RULES") % [roundi(Rival.GUEST_SHARE_MAX * 100), roundi(Rival.VIP_SHARE_MAX * 100)]
+	if not open:
+		var wait := _label(_rival_body, 16, GOLD)
+		wait.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		wait.text = tr("RIVAL_SITE_STATUS") % d.days_to_open if d.days_to_open > 0 and d.license >= d.open_license \
+			else tr("RIVAL_SITE_STATUS_LICENSE") % d.open_license
+		wait.text += " " + tr("RIVAL_PREPARE")
+	else:
+		var tug := HBoxContainer.new()
+		tug.add_theme_constant_override("separation", 10)
+		_rival_body.add_child(tug)
+		var you := _label(tug, 20, GREEN)
+		you.text = tr("RIVAL_YOU") % d.you
+		var bar := _tug_bar(tug)
+		bar.custom_minimum_size.y = 16
+		bar.value = float(d.you) / maxf(float(d.you + d.his), 1.0)
+		var his := _label(tug, 20, RED)
+		his.text = tr("RIVAL_HIM") % d.his
+		var status := _label(_rival_body, 16, GREEN if d.lead >= 0 else RED)
+		status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		status.text = _rival_status_text(d)
+	_rival_body.add_child(HSeparator.new())
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 18)
+	_rival_body.add_child(cols)
+	_rival_your_column(cols, d)
+	if open:
+		cols.add_child(VSeparator.new())
+		_rival_his_column(cols, d)
+		_rival_body.add_child(HSeparator.new())
+		_rival_actions(d)
+		_rival_body.add_child(HSeparator.new())
+		_rival_week(d)
+
+
+## What your power is made of, each part with how to raise it.
+func _rival_your_column(parent: Control, d: Dictionary) -> void:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(col)
+	var title := _label(col, 17, GREEN)
+	title.add_theme_font_override("font", _title_font)
+	title.text = tr("RIVAL_YOUR_POWER") % d.you
+	const ICONS := {"reputation": "medal", "stars": "star", "vip_halls": "crown", "ads": "megaphone", "lots": "building"}
+	for p: Dictionary in d.parts:
+		var key := String(p.key).to_upper()
+		var full: bool = p.value >= p.max
+		_rival_row(col, ICONS.get(p.key, "star"), tr("RIVAL_PART_" + key), "%d / %d" % [p.value, p.max],
+			GREEN if full else TEXT, "" if full else tr("RIVAL_PART_%s_HOW" % key))
+	for e: Dictionary in d.you_effects:
+		_rival_row(col, "trend" if e.value > 0 else "warning", tr("RIVAL_FX_YOU_" + String(e.from).to_upper()),
+			"%+d · %s" % [e.value, tr("RIVAL_HOURS") % e.hours], GREEN if e.value > 0 else RED, "")
+
+
+## His power: the casino itself (it grows), what is running, his moves this week.
+func _rival_his_column(parent: Control, d: Dictionary) -> void:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(col)
+	var title := _label(col, 17, RED)
+	title.add_theme_font_override("font", _title_font)
+	title.text = tr("RIVAL_HIS_POWER") % d.his
+	_rival_row(col, "building", tr("RIVAL_HIS_BASE"), str(d.his_base), TEXT,
+		tr("RIVAL_HIS_BASE_HOW") % [d.growth, d.his_max] if d.his_base < d.his_max else tr("RIVAL_HIS_BASE_TOP"))
+	for e: Dictionary in d.his_effects:
+		_rival_row(col, "warning" if e.value > 0 else "check", tr("RIVAL_FX_HIS_" + String(e.from).to_upper()),
+			"%+d · %s" % [e.value, tr("RIVAL_HOURS") % e.hours], RED if e.value > 0 else GREEN,
+			tr("RIVAL_FX_HIS_%s_HOW" % String(e.from).to_upper()) if e.value > 0 else "")
+	var plan_title := _label(col, 15, GOLD)
+	plan_title.text = tr("RIVAL_PLAN_TITLE")
+	if d.plan.is_empty():
+		var none := _label(col, 14, HINT)
+		none.text = tr("RIVAL_PLAN_NONE")
+	for m: Dictionary in d.plan:
+		var id := String(m.id).to_upper()
+		var row := _label(col, 14, HINT if m.done else RED)
+		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.text = "%s — %s%s" % [tr("WEEKDAY_FULL_%d" % int(m.day)), tr("RIVAL_PLAN_" + id),
+			" " + tr("RIVAL_PLAN_DONE") if m.done else " · " + tr("RIVAL_MOVE_%s_ANSWER" % id)]
+
+
+## A row of a power column: icon, name, value; how to do better under it, small.
+func _rival_row(parent: Control, icon: String, name: String, value: String, color: Color, how: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	parent.add_child(row)
+	row.add_child(_icon(icon, 18, color if color != TEXT else GOLD))
+	var n := _label(row, 15, TEXT)
+	n.text = name
+	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := _label(row, 15, color)
+	v.text = value
+	if how != "":
+		var h := _label(parent, 12, HINT)
+		h.text = "      " + how
+		h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+## Your answers: a button each with its price and what it does, or why not now.
+func _rival_actions(d: Dictionary) -> void:
+	var title := _label(_rival_body, 17, GOLD)
+	title.add_theme_font_override("font", _title_font)
+	title.text = tr("RIVAL_ACTIONS_TITLE")
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	_rival_body.add_child(row)
+	for a: Dictionary in d.actions:
+		var id := String(a.id)
+		var rule: Dictionary = Rival.ACTIONS[id]
+		var b := Button.new()
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = 84
+		b.add_theme_font_size_override("font_size", 14)
+		var effect := ""
+		match id:
+			"promo":
+				effect = tr("RIVAL_ACT_PROMO_DESC") % [roundi(rule.you), roundi(rule.hours)]
+			"poach":
+				effect = tr("RIVAL_ACT_POACH_DESC") % [int(rule.guests), roundi(-rule.his)]
+			"complaint":
+				effect = tr("RIVAL_ACT_COMPLAINT_DESC") % [roundi(rule.chance * 100), roundi(-rule.his), roundi(rule.hours)]
+		var state := money_str(int(a.price))
+		match String(a.problem):
+			"cooldown":
+				state = tr("RIVAL_ACT_COOLDOWN") % a.hours
+			"money":
+				state = money_str(int(a.price)) + " · " + tr("RIVAL_ACT_NO_MONEY")
+		b.text = "%s\n%s\n%s" % [tr("RIVAL_ACT_" + id.to_upper()), effect, state]
+		b.disabled = a.problem != ""
+		b.tooltip_text = tr("RIVAL_ACT_%s_TIP" % id.to_upper())
+		b.pressed.connect(func() -> void: rival_action.emit(id))
+		row.add_child(b)
+
+
+## The week so far, the streak and buying him out.
+func _rival_week(d: Dictionary) -> void:
+	var lead: int = d.week_lead
+	var week := _label(_rival_body, 15, GREEN if lead > 0 else RED if lead < 0 else HINT)
+	week.text = (tr("RIVAL_WEEK_AHEAD") % lead if lead > 0 else tr("RIVAL_WEEK_BEHIND") % -lead if lead < 0
+		else tr("RIVAL_WEEK_EVEN")) + "   ·   " + tr("RIVAL_STREAK") % [d.streak, d.wins_needed]
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	_rival_body.add_child(row)
+	var buy := Button.new()
+	buy.add_theme_font_size_override("font_size", 15)
+	buy.text = tr("RIVAL_BUY") % [d.name, money_str(int(d.buy_price))]
+	buy.disabled = d.buy_problem != ""
+	buy.pressed.connect(func() -> void: rival_buy_requested.emit())
+	row.add_child(buy)
+	var why := _label(row, 13, GREEN if d.buy_problem == "" else HINT)
+	why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	why.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	match String(d.buy_problem):
+		"license":
+			why.text = tr("RIVAL_BUY_LICENSE") % [d.buy_license, d.wins_needed]
+		"wins":
+			why.text = tr("RIVAL_BUY_WINS") % [d.wins_needed, d.streak]
+		"money":
+			why.text = tr("RIVAL_BUY_MONEY")
+		_:
+			why.text = tr("RIVAL_BUY_READY")
+	why.text += "\n" + tr("RIVAL_BUY_GIVES") % [d.bought_rollers, d.bought_attract]
+
+
+## The week report's lines: who won the week, who crossed the road, the streak.
+func _fill_report_rival(r: Dictionary) -> void:
+	for c in _report_rival.get_children():
+		c.free()
+	_report_rival.visible = not r.is_empty()
+	if r.is_empty():
+		return
+	_report_rival.add_child(HSeparator.new())
+	var title := _label(_report_rival, 17, GOLD)
+	title.add_theme_font_override("font", _title_font)
+	title.text = tr("RIVAL_TITLE") % r.name
+	var won: bool = r.won
+	var result := _label(_report_rival, 15, GREEN if won else RED)
+	result.text = (tr("RIVAL_REPORT_WON") % roundi(r.lead)) if won else (tr("RIVAL_REPORT_LOST") % roundi(-float(r.lead)))
+	result.text += "   ·   " + tr("RIVAL_STREAK") % [r.streak, Rival.BUYOUT_WINS]
+	var crossed := _label(_report_rival, 14, HINT)
+	crossed.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	crossed.text = tr("RIVAL_REPORT_TAKEN") % [r.taken_guests, r.taken_vips]
+	if int(r.gained_vips) > 0:
+		crossed.text += "   ·   " + tr("RIVAL_REPORT_GAINED") % r.gained_vips
+
+
+## He opened: what it means and where to answer him (modal).
+func notify_rival_open(rival_name: String, guest_max: float, vip_max: float) -> void:
+	var box := _open_banner(RED, true, true)
+	var caption := _label(box, 15, RED)
+	caption.text = tr("EVT_RIVAL_OPEN")
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var title := _label(box, 34, Color(1.0, 0.5, 0.85))
+	title.add_theme_font_override("font", UiSkin.show_font())
+	title.add_theme_constant_override("outline_size", 10)
+	title.text = rival_name
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for key: String in ["EVT_RIVAL_OPEN_1", "EVT_RIVAL_OPEN_2", "EVT_RIVAL_OPEN_3", "EVT_RIVAL_OPEN_4"]:
+		var line := _label(box, 16, TEXT)
+		line.text = tr(key) % [roundi(guest_max * 100), roundi(vip_max * 100)] if key == "EVT_RIVAL_OPEN_1" else tr(key)
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.custom_minimum_size.x = 620
+	var more := _label(box, 13, GOLD)
+	more.text = tr("BANNER_CLICK")
+	more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+## Bought out: the city is yours (modal).
+func notify_rival_bought(rival_name: String, rollers: float, attract: int) -> void:
+	var box := _open_banner(GOLD, true, true)
+	var caption := _label(box, 15, GOLD)
+	caption.text = tr("EVT_RIVAL_BOUGHT")
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var title := _label(box, 34, Color.WHITE)
+	title.add_theme_font_override("font", UiSkin.show_font())
+	title.add_theme_constant_override("outline_size", 10)
+	title.text = rival_name
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var line := _label(box, 17, TEXT)
+	line.text = tr("EVT_RIVAL_BOUGHT_BODY") % [roundi(rollers), attract]
+	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	line.custom_minimum_size.x = 560
 	var more := _label(box, 13, GOLD)
 	more.text = tr("BANNER_CLICK")
 	more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2481,6 +2881,9 @@ func _build_day_report(root: Control) -> void:
 	_report_tasks = VBoxContainer.new()
 	_report_tasks.add_theme_constant_override("separation", 4)
 	right.add_child(_report_tasks)
+	_report_rival = VBoxContainer.new()
+	_report_rival.add_theme_constant_override("separation", 3)
+	right.add_child(_report_rival)
 	_report_ads = VBoxContainer.new()
 	_report_ads.add_theme_constant_override("separation", 6)
 	right.add_child(_report_ads)
@@ -2517,6 +2920,8 @@ func _fill_day_report() -> void:
 	]
 	if d.get("ads", 0) > 0:
 		rows.append(["REPORT_ADS", "-" + money_str(d.ads), TEXT])
+	if d.get("rival_spent", 0) > 0:
+		rows.append(["REPORT_RIVAL", "-" + money_str(d.rival_spent), TEXT])
 	# Rows that only matter on days when they happened.
 	if d.fines > 0:
 		rows.append(["REPORT_FINES", "-" + money_str(d.fines), RED])
@@ -2562,8 +2967,9 @@ func _fill_day_report() -> void:
 	_report_saved.add_theme_color_override("font_color", HINT if slot > 0 else RED)
 	_report_saved.visible = slot > 0 or SaveGame.enabled
 	_fill_report_tasks(d.get("tasks", []))
+	_fill_report_rival(d.get("rival", {}))
 	_fill_ads(d.get("ad_choice", {}))
-	_fill_forecast(d.get("forecast", []))
+	_fill_forecast(d.get("forecast", []), d.get("rival_plan", []))
 	_update_report_button()
 
 
@@ -2627,7 +3033,7 @@ func _fill_ads(data: Dictionary) -> void:
 
 
 ## "Next week" list in the report: weekday and event, ordinary days left out.
-func _fill_forecast(events: Array) -> void:
+func _fill_forecast(events: Array, rival_plan: Array = []) -> void:
 	for c in _report_forecast.get_children():
 		c.free()
 	_report_forecast.add_child(HSeparator.new())
@@ -2647,6 +3053,11 @@ func _fill_forecast(events: Array) -> void:
 		day_label.text = tr("WEEKDAY_%d" % (i + 1))
 		var text := _label(grid, 15, DayEvents.color(id))
 		text.text = "%s: %s" % [tr("EVENT_" + id.to_upper()), tr("EVENT_%s_DESC" % id.to_upper())]
+	for m: Dictionary in rival_plan:
+		var day_label := _label(grid, 15, HINT)
+		day_label.text = tr("WEEKDAY_%d" % int(m.day))
+		var text := _label(grid, 15, RED)
+		text.text = tr("RIVAL_PLAN_LINE") % [tr("RIVAL_PLAN_" + String(m.id).to_upper()), tr("RIVAL_PLAN_%s_DESC" % String(m.id).to_upper())]
 
 
 ## "Go on to the next week by itself": the report's checkbox and the settings toggle.

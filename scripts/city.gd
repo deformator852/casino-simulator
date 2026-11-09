@@ -7,7 +7,8 @@ extends Node3D
 ##
 ## World layout (z grows towards the camera): the casino front wall is at z = front;
 ## the road runs in front of it; the halls never reach further back than BACK_LIMIT.
-## The lots the casino may buy (Resort) are in the row of buildings across the road.
+## The lots the casino may buy (Resort) are in the row of buildings across the road,
+## and so is the rival's casino (Rival).
 
 const SIDEWALK := 3.5
 const ROAD := 9.0
@@ -134,12 +135,17 @@ func rebuild(casino: Rect2i, keep: Rect2i, front: int, door_x: float, lots: Arra
 		_lamp(Vector3(x, 0, _front + SIDEWALK - 0.3), -PI * 0.5)
 		_lamp(Vector3(door_x - (x - door_x), 0, _front + SIDEWALK - 0.3), -PI * 0.5)
 		x += TILE * 2.0
+	# Nor in front of the rival's door.
+	var rival_door := INF
+	for l: Dictionary in lots:
+		if l.id == "rival":
+			rival_door = (l.rect as Rect2i).get_center().x
 	x = door_x
 	while x < x1 + TILE * 4.0:
 		# None at the crossing's far end once guests walk over it to the lots.
-		if x != door_x or lots.is_empty():
+		if (x != door_x or lots.is_empty()) and absf(x - rival_door) > 3.0:
 			_lamp(Vector3(x, 0, road_z + ROAD * 0.5 + 0.3), PI * 0.5)
-		if x != door_x:
+		if x != door_x and absf(door_x - (x - door_x) - rival_door) > 3.0:
 			_lamp(Vector3(door_x - (x - door_x), 0, road_z + ROAD * 0.5 + 0.3), PI * 0.5)
 		x += TILE * 2.0
 
@@ -151,7 +157,9 @@ func rebuild(casino: Rect2i, keep: Rect2i, front: int, door_x: float, lots: Arra
 		_building(Vector3(x + TILE * 0.5, 0, road_z + ROAD * 0.5 + SIDEWALK + TILE * 0.5 - 1.0), PI, rng, free)
 		x += TILE
 	for l: Dictionary in lots:
-		if l.built:
+		if l.id == "rival":
+			_rival_building(l)
+		elif l.built:
 			_lot_building(l.id, l.rect)
 		else:
 			Props.dashed_plot(self, l.rect, l.text)
@@ -241,6 +249,25 @@ func _lot_building(id: String, r: Rect2i) -> void:
 			_lot_light(Vector3(c.x, 2.8, r.position.y + 0.6), Color(1.0, 0.65, 0.4))
 		"parking":
 			_lot_parking(r, c)
+
+
+## The rival's casino (see Rival): a building site with his name on it, then his casino,
+## built like the player's (RivalCasino).
+func _rival_building(l: Dictionary) -> void:
+	var r: Rect2i = l.rect
+	var c := Vector3(r.get_center().x, 0, r.get_center().y)
+	if not l.built:
+		Props.dashed_plot(self, r, l.text)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5  # the same site every time
+		for i in 7:
+			var m := _model(["box_A", "box_B", "dumpster"][i % 3], self)
+			m.position = c + Vector3(rng.randf_range(-6.0, 6.0), 0, rng.randf_range(-2.5, 3.0))
+			m.rotation.y = rng.randf() * TAU
+		return
+	var casino := RivalCasino.new()
+	add_child(casino)
+	casino.build(r, String(l.name), l.get("bought", false))
 
 
 ## A building with a street front on both long sides, two models back to back: the

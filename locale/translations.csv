@@ -666,3 +666,112 @@ EVT_MILLIONAIRE,"He bets far over the table limits. Your best games had better b
 EVT_MILLIONAIRE_LEFT_TITLE,The millionaire left,Мільйонер поїхав,Миллионер уехал
 EVT_MILLIONAIRE_LEFT_LOST,He left a fortune at your tables,Залишив за вашими столами цілий статок,Оставил за вашими столами целое состояние
 EVT_MILLIONAIRE_LEFT_WON,"He beat the casino, and he's smiling","Він обіграв казино й усміхається","Он обыграл казино и улыбается"
+RIVAL_SITE,"Rival casino coming soon
+%s","Тут буде казино-конкурент
+%s","Здесь будет казино-конкурент
+%s"
+EVT_RIVAL_SITE_TITLE,%s is being built across the road,Через дорогу будують «%s»,Через дорогу строят «%s»
+EVT_RIVAL_SITE,"A rival casino. It opens once you have license %d, and then it will lure your guests away.","Це казино-конкурент. Воно відкриється, коли у вас буде ліцензія %d, і почне переманювати ваших гостей.","Это казино-конкурент. Оно откроется, когда у вас будет лицензия %d, и начнёт переманивать ваших гостей."
+EVT_RIVAL_SITE_HINT,"Get ready: your power is reputation, stars, VIP halls, ads and the resort. More: Rivalry in the panel on the right","Готуйтеся: ваша сила — репутація, зірки, VIP-зали, реклама й курорт. Докладніше: «Протистояння» в панелі праворуч","Готовьтесь: ваша сила — репутация, звёзды, VIP-залы, реклама и курорт. Подробнее: «Противостояние» в панели справа"
+RIVAL_HOURS,%d h,%d год,%d ч
+RIVAL_MOVE_PROMO,Promotion at %s,Акція в «%s»,Акция в «%s»
+RIVAL_MOVE_PROMO_DESC,For two days he is stronger: more of your guests will go to him.,Два дні він сильніший: більше ваших гостей піде до нього.,Два дня он сильнее: больше ваших гостей уйдёт к нему.
+RIVAL_MOVE_PROMO_ANSWER,Answer: Counter-promotion,Відповідь: «Зустрічна акція»,Ответ: «Ответная акция»
+RIVAL_MOVE_RUMORS,%s spreads rumors,«%s» поширює чутки,«%s» распускает слухи
+RIVAL_MOVE_RUMORS_DESC,"Rumors about your casino: reputation drops, and your power is lower for two days.","Про ваше казино ходять чутки: репутація падає, а ваша сила два дні нижча.","О вашем казино ходят слухи: репутация падает, а ваша сила два дня ниже."
+RIVAL_MOVE_RUMORS_ANSWER,Answer: a Counter-promotion outweighs the rumors,Відповідь: «Зустрічна акція» переважить чутки,Ответ: «Ответная акция» перекроет слухи
+RIVAL_MOVE_EXPAND,%s opened a new hall,«%s» відкрив новий зал,«%s» открыл новый зал
+RIVAL_MOVE_EXPAND_DESC,He is stronger for good now.,Тепер він сильніший назавжди.,Теперь он сильнее навсегда.
+RIVAL_MOVE_EXPAND_ANSWER,"Answer: raise your own power: VIP halls, ads, the resort","Відповідь: підніміть свою силу: VIP-зали, реклама, курорт","Ответ: поднимите свою силу: VIP-залы, реклама, курорт"
+RIVAL_DONE_PROMO_TITLE,Counter-promotion,Зустрічна акція,Ответная акция
+RIVAL_DONE_PROMO,Free chips and champagne: guests pick you over %s.,"Безкоштовні фішки й шампанське: гості обирають вас, а не «%s».","Бесплатные фишки и шампанское: гости выбирают вас, а не «%s»."
+RIVAL_DONE_POACH_TITLE,High rollers come over,Хайролери переходять до вас,Хайроллеры переходят к вам
+RIVAL_DONE_POACH,%d high rollers walk out of %s and over to you. He is weaker until the week ends.,%d хайролерів виходять із «%s» і йдуть до вас. До кінця тижня він слабший.,%d хайроллера выходят из «%s» и идут к вам. До конца недели он слабее.
+RIVAL_DONE_COMPLAINT_TITLE,The gaming board found violations,Комісія знайшла порушення,Комиссия нашла нарушения
+RIVAL_DONE_COMPLAINT,An inspection at %s: for a few days he has no time for guests.,У «%s» перевірка: кілька днів йому не до гостей.,В «%s» проверка: несколько дней ему не до гостей.
+RIVAL_FAILED_COMPLAINT_TITLE,The complaint came to nothing,Скарга не підтвердилася,Жалоба не подтвердилась
+RIVAL_FAILED_COMPLAINT,"The board found nothing at %s, and now people say you play dirty.","Комісія нічого не знайшла в «%s», а про вас тепер кажуть, що ви граєте брудно.","Комиссия ничего не нашла в «%s», а о вас теперь говорят, что вы играете грязно."
+RIVAL_STATUS_AHEAD,"You are stronger by %d: he takes no guests, and his high rollers come to you.","Ви сильніші на %d: він не забирає гостей, а його хайролери приходять до вас.","Вы сильнее на %d: он не забирает гостей, а его хайроллеры приходят к вам."
+RIVAL_STATUS_BEHIND,He is stronger by %d: takes %d%% of your guests and %d%% of high rollers.,Він сильніший на %d: забирає %d%% ваших гостей і %d%% хайролерів.,Он сильнее на %d: забирает %d%% ваших гостей и %d%% хайроллеров.
+RIVAL_TITLE,Rival: %s,Конкурент: %s,Конкурент: %s
+RIVAL_OPEN_WINDOW,Rivalry,Протистояння,Противостояние
+RIVAL_SITE_STATUS,"Being built across the road, opens in %d days.","Будується через дорогу, відкриється за %d дн.","Строится через дорогу, откроется через %d дн."
+RIVAL_SITE_STATUS_LICENSE,"Being built across the road, opens with license %d.","Будується через дорогу, відкриється з ліцензією %d.","Строится через дорогу, откроется с лицензией %d."
+RIVAL_YOU,You %d,Ви %d,Вы %d
+RIVAL_HIM,%d Him,%d Він,%d Он
+RIVAL_FX_LINE,%s: %d h left,%s: ще %d год,%s: ещё %d ч
+RIVAL_FX_HIS_PROMO,His promotion,Його акція,Его акция
+RIVAL_FX_HIS_PROMO_HOW,Answer: Counter-promotion,Відповідь: «Зустрічна акція»,Ответ: «Ответная акция»
+RIVAL_FX_HIS_POACH,His high rollers left for you,Його хайролери пішли до вас,Его хайроллеры ушли к вам
+RIVAL_FX_HIS_COMPLAINT,Gaming board inspection,Перевірка комісії,Проверка комиссии
+RIVAL_FX_YOU_PROMO,Your counter-promotion,Ваша зустрічна акція,Ваша ответная акция
+RIVAL_FX_YOU_RUMORS,Rumors about you,Чутки про вас,Слухи о вас
+RIVAL_TUG_TIP,"Green is your power, red is his. Whoever is stronger takes the guests.","Зелене — ваша сила, червоне — його. Хто сильніший, той забирає гостей.","Зелёное — ваша сила, красное — его. Кто сильнее, тот забирает гостей."
+RIVAL_BOUGHT_TITLE,%s is yours now,«%s» тепер ваше,«%s» теперь ваше
+RIVAL_BOUGHT_STATUS,"His high rollers are yours: +%d to high rollers, +%d appeal.","Його хайролери тепер ваші: +%d до хайролерів, +%d до привабливості.","Его хайроллеры теперь ваши: +%d к хайроллерам, +%d к привлекательности."
+RIVAL_WINDOW_TITLE,Rivalry: %s,Протистояння: %s,Противостояние: %s
+RIVAL_RULES,"Whoever is stronger takes the guests. While he is stronger, your guests (up to %d%%) and high rollers (up to %d%%) cross the road to him. While you are stronger, his high rollers come to you. The week goes to whoever was stronger on average.","Хто сильніший, той і забирає гостей. Поки сильніший він, до нього переходять ваші гості (до %d%%) і хайролери (до %d%%). Коли сильніші ви, його хайролери приходять до вас. Тиждень виграє той, хто був сильнішим у середньому.","Кто сильнее, тот и забирает гостей. Пока сильнее он, к нему уходят ваши гости (до %d%%) и хайроллеры (до %d%%). Когда сильнее вы, его хайроллеры приходят к вам. Неделю выигрывает тот, кто был сильнее в среднем."
+RIVAL_PREPARE,Get ready: raise your power beforehand.,Готуйтеся: підніміть свою силу заздалегідь.,Готовьтесь: поднимите свою силу заранее.
+RIVAL_YOUR_POWER,Your power: %d,Ваша сила: %d,Ваша сила: %d
+RIVAL_HIS_POWER,His power: %d,Його сила: %d,Его сила: %d
+RIVAL_PART_REPUTATION,Reputation,Репутація,Репутация
+RIVAL_PART_REPUTATION_HOW,Happy guests; above 90 only with TV or global ads,Задоволені гості; вище 90 — лише з рекламою на ТБ чи світовою,Довольные гости; выше 90 — только с рекламой на ТВ или мировой
+RIVAL_PART_STARS,Stars (×10),Зірки (×10),Звёзды (×10)
+RIVAL_PART_STARS_HOW,The casino's rating,Рейтинг казино,Рейтинг казино
+RIVAL_PART_VIP_HALLS,VIP halls (×10),VIP-зали (×10),VIP-залы (×10)
+RIVAL_PART_VIP_HALLS_HOW,"Halls with the VIP theme and its decor, up to 3","Зали з оформленням VIP і його декором, до 3","Залы с оформлением VIP и его декором, до 3"
+RIVAL_PART_ADS,Advertising,Реклама,Реклама
+RIVAL_PART_ADS_HOW,"Flyers 5, radio 10, TV 20, global 35 (in the week report)","Листівки 5, радіо 10, ТБ 20, світова 35 (у звіті тижня)","Листовки 5, радио 10, ТВ 20, мировая 35 (в отчёте недели)"
+RIVAL_PART_LOTS,Resort across the road,Курорт через дорогу,Курорт через дорогу
+RIVAL_PART_LOTS_HOW,"Parking 5, restaurant 10, hotel 15","Парковка 5, ресторан 10, готель 15","Парковка 5, ресторан 10, отель 15"
+RIVAL_HIS_BASE,His casino,Його казино,Его казино
+RIVAL_HIS_BASE_HOW,"Grows by %d every week, up to %d","Росте на %d щотижня, до %d","Растёт на %d каждую неделю, до %d"
+RIVAL_HIS_BASE_TOP,Grows no more,Більше не росте,Больше не растёт
+RIVAL_PLAN_TITLE,His moves this week,Його ходи цього тижня,Его ходы на этой неделе
+RIVAL_PLAN_NONE,None yet,Поки жодних,Пока никаких
+RIVAL_PLAN_PROMO,Promotion,Акція,Акция
+RIVAL_PLAN_RUMORS,Rumors,Чутки,Слухи
+RIVAL_PLAN_EXPAND,New hall,Новий зал,Новый зал
+RIVAL_PLAN_DONE,(done),(уже було),(уже было)
+RIVAL_PLAN_LINE,"Rival: %s, %s","Конкурент: %s, %s","Конкурент: %s, %s"
+RIVAL_PLAN_PROMO_DESC,he is stronger for two days,два дні він сильніший,два дня он сильнее
+RIVAL_PLAN_RUMORS_DESC,your reputation and power drop,ваші репутація й сила падають,ваши репутация и сила падают
+RIVAL_PLAN_EXPAND_DESC,he gets stronger for good,він стає сильнішим назавжди,он становится сильнее навсегда
+RIVAL_ACTIONS_TITLE,Your answers,Ваші відповіді,Ваши ответы
+RIVAL_ACT_PROMO,Counter-promotion,Зустрічна акція,Ответная акция
+RIVAL_ACT_PROMO_DESC,+%d to your power for %d h,+%d до вашої сили на %d год,+%d к вашей силе на %d ч
+RIVAL_ACT_PROMO_TIP,Free chips and champagne. The best answer to his promotions and rumors.,Безкоштовні фішки й шампанське. Найкраща відповідь на його акції та чутки.,Бесплатные фишки и шампанское. Лучший ответ на его акции и слухи.
+RIVAL_ACT_POACH,Poach high rollers,Переманити хайролерів,Переманить хайроллеров
+RIVAL_ACT_POACH_DESC,"%d VIPs come to you, he loses %d until the week ends","%d VIP до вас, йому −%d до кінця тижня","%d VIP к вам, ему −%d до конца недели"
+RIVAL_ACT_POACH_TIP,His high rollers walk over to you right now.,Його хайролери переходять до вас просто зараз.,Его хайроллеры переходят к вам прямо сейчас.
+RIVAL_ACT_COMPLAINT,Complain to the board,Скарга до комісії,Жалоба в комиссию
+RIVAL_ACT_COMPLAINT_DESC,%d%%: he loses %d for %d h,%d%%: йому −%d на %d год,%d%%: ему −%d на %d ч
+RIVAL_ACT_COMPLAINT_TIP,"A risk: if the board finds nothing, you lose 3 reputation.","Ризик: якщо комісія нічого не знайде, ви втратите 3 репутації.","Риск: если комиссия ничего не найдёт, вы потеряете 3 репутации."
+RIVAL_ACT_COOLDOWN,again in %d h,знову за %d год,снова через %d ч
+RIVAL_ACT_NO_MONEY,not enough money,не вистачає грошей,не хватает денег
+RIVAL_WEEK_AHEAD,This week: you lead by %d on average,Цей тиждень: ви попереду в середньому на %d,Эта неделя: вы впереди в среднем на %d
+RIVAL_WEEK_BEHIND,This week: you trail by %d on average,Цей тиждень: ви відстаєте в середньому на %d,Эта неделя: вы отстаёте в среднем на %d
+RIVAL_WEEK_EVEN,This week: even so far,Цей тиждень: поки нарівні,Эта неделя: пока на равных
+RIVAL_STREAK,Weeks won in a row: %d / %d,Перемог поспіль: %d / %d,Побед подряд: %d / %d
+RIVAL_BUY,Buy out %s: %s,Викупити «%s»: %s,Выкупить «%s»: %s
+RIVAL_BUY_LICENSE,Buyout: needs license %d and %d weeks won in a row,Викуп: потрібні ліцензія %d і %d перемоги тижня поспіль,Выкуп: нужны лицензия %d и %d победы недели подряд
+RIVAL_BUY_WINS,Buyout: needs %d weeks won in a row (now %d),Викуп: потрібно %d перемоги тижня поспіль (зараз %d),Выкуп: нужно %d победы недели подряд (сейчас %d)
+RIVAL_BUY_MONEY,Buyout: not enough money,Викуп: не вистачає грошей,Выкуп: не хватает денег
+RIVAL_BUY_READY,He can be bought out!,Його можна викупити!,Его можно выкупить!
+RIVAL_BUY_GIVES,"He closes, and his high rollers become yours: +%d to high rollers, +%d appeal.","Він закриється, а його хайролери стануть вашими: +%d до хайролерів, +%d до привабливості.","Он закроется, а его хайроллеры станут вашими: +%d к хайроллерам, +%d к привлекательности."
+RIVAL_REPORT_WON,The week is yours: +%d on average,Тиждень ваш: у середньому +%d,Неделя за вами: в среднем +%d
+RIVAL_REPORT_LOST,The week is his: −%d on average,Тиждень його: у середньому −%d,Неделя за ним: в среднем −%d
+RIVAL_REPORT_TAKEN,"Went to him: %d guests, %d VIPs","Пішли до нього: %d гостей, %d VIP","Ушли к нему: %d гостей, %d VIP"
+RIVAL_REPORT_GAINED,Came to you: %d VIPs,Перейшли до вас: %d VIP,Перешли к вам: %d VIP
+EVT_RIVAL_OPEN,A rival casino opened across the road,Через дорогу відкрилося казино-конкурент,Через дорогу открылось казино-конкурент
+EVT_RIVAL_OPEN_1,"Whoever is stronger takes the guests. While he is stronger, up to %d%% of your guests and %d%% of high rollers go to him.","Хто сильніший, той забирає гостей. Поки сильніший він, до нього йде до %d%% ваших гостей і %d%% хайролерів.","Кто сильнее, тот забирает гостей. Пока сильнее он, к нему уходит до %d%% ваших гостей и %d%% хайроллеров."
+EVT_RIVAL_OPEN_2,"Your power is reputation, stars, VIP halls, ads and the resort. His grows every week.","Ваша сила — репутація, зірки, VIP-зали, реклама й курорт. Його росте щотижня.","Ваша сила — репутация, звёзды, VIP-залы, реклама и курорт. Его растёт каждую неделю."
+EVT_RIVAL_OPEN_3,"Answer him with a counter-promotion, poaching his VIPs or a complaint. It is all in the Rivalry window: the button in the panel on the right, or click his casino.","Відповідайте йому зустрічною акцією, переманюванням VIP чи скаргою. Усе це у вікні «Протистояння»: кнопка в панелі праворуч або клік по його казино.","Отвечайте ему ответной акцией, переманиванием VIP или жалобой. Всё это в окне «Противостояние»: кнопка в панели справа или клик по его казино."
+EVT_RIVAL_OPEN_4,"With license 6, win 3 weeks in a row and you can buy him out.","З ліцензією 6 виграйте 3 тижні поспіль, і його можна буде викупити.","С лицензией 6 выиграйте 3 недели подряд, и его можно будет выкупить."
+EVT_RIVAL_BOUGHT,The rival is bought out,Конкурента викуплено,Конкурент выкуплен
+EVT_RIVAL_BOUGHT_BODY,"His casino is closed, and his high rollers come to you now: +%d to high rollers, +%d appeal. The city is yours!","Його казино закрите, а його хайролери тепер ходять до вас: +%d до хайролерів, +%d до привабливості. Місто ваше!","Его казино закрыто, а его хайроллеры теперь ходят к вам: +%d к хайроллерам, +%d к привлекательности. Город ваш!"
+HELP_KEY_CLICK_RIVAL,Click the rival casino,Клік по казино-конкуренту,Клик по казино-конкуренту
+HELP_RIVAL,"rivalry: power, his moves, your answers","протистояння: сила, його ходи, ваші відповіді","противостояние: сила, его ходы, ваши ответы"
+REPORT_RIVAL,"Rivalry: promotions, poaching, complaints","Протистояння: акції, переманювання, скарги","Противостояние: акции, переманивание, жалобы"
+REPORT_RIVAL_S,Rivalry,Протистояння,Противостояние
+RIVAL_STATUS_EVEN,"You are even: nobody takes anyone's guests. Get ahead, and his high rollers come to you.","Сили рівні: ніхто нічиїх гостей не забирає. Вирвіться вперед, і його хайролери прийдуть до вас.","Силы равны: никто ничьих гостей не забирает. Вырвитесь вперёд, и его хайроллеры придут к вам."

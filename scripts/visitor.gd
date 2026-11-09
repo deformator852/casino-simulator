@@ -385,6 +385,19 @@ func come_back(s: Dictionary, way: PackedVector3Array) -> void:
 	_set_path(way + PackedVector3Array([main.cell_center(main.exit_cell())]))
 
 
+## Goes to the rival instead (see Main._send_to_rival()): along `way`, then gone.
+func walk_away(way: PackedVector3Array) -> void:
+	leaving = true
+	_dest_cell = Vector2i(-1, -1)
+	_set_path(way)
+	_arrive_cb = _despawn
+
+
+## Comes over from the rival (see Main._poach_from_rival()): along `way`, then in by the door.
+func walk_in(way: PackedVector3Array) -> void:
+	_set_path(way + PackedVector3Array([main.cell_center(main.exit_cell())]))
+
+
 func _despawn() -> void:
 	main.visitor_left(self)
 	queue_free()

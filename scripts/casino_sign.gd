@@ -27,6 +27,7 @@ const STAR_OFF := Color(0.2, 0.15, 0.13)
 var _bulbs: Array[StandardMaterial3D] = []  # one material per chase group
 var _lit_group := -1
 var _stars: Array[Sprite3D] = []
+var _title: Label3D
 
 
 func _init() -> void:
@@ -51,6 +52,15 @@ func _init() -> void:
 	glow.omni_range = 5.0
 	glow.position = Vector3(0, ROOF - 0.6, 1.0)
 	add_child(glow)
+
+
+## Another name in another neon (the rival's sign, see RivalCasino); a long one is
+## written smaller to fit the board.
+func set_title(text: String, color: Color) -> void:
+	_title.text = text
+	_title.font_size = mini(170, roundi(170.0 * 7.0 / maxf(text.length(), 1.0)))
+	_title.modulate = Color(color.r * 1.8, color.g * 1.8, color.b * 1.8)
+	_title.outline_modulate = Color(color.r * 0.5, color.g * 0.1, color.b * 0.4)
 
 
 ## Lights `count` stars of the row.
@@ -133,6 +143,7 @@ func _border(face: Node3D) -> void:
 
 func _name(face: Node3D) -> void:
 	var l := Label3D.new()
+	_title = l
 	l.text = "CASINO"
 	l.font = UiSkin.show_font()
 	l.font_size = 170

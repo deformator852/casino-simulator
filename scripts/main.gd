@@ -66,6 +66,7 @@ const SPORTS_STYLE := {"wall": Color(0.04, 0.09, 0.16), "floor": Color(0.8, 1.05
 	"lights": [Color(0.4, 1.0, 0.6), Color(0.9, 0.95, 1.0), Color(0.4, 0.8, 1.0), Color(0.9, 0.95, 1.0), Color(0.4, 1.0, 0.6), Color(1.0, 0.9, 0.6)]}
 const STAFF_UNDER := -2  # _hall_under_mouse(): a staff room or its plot (see _staff_under)
 const LOT_UNDER := -3  # _hall_under_mouse(): a lot across the road (see _lot_under)
+const RIVAL_UNDER := -4  # _hall_under_mouse(): the rival's casino
 ## Hall themes: price to redecorate and tagged items needed for the bonus.
 const THEME_PRICE := Halls.THEME_PRICE
 const THEME_MIN_ITEMS := 3
@@ -161,6 +162,8 @@ var _sports_screen := {}  # the video wall's labels: score, board
 var _staff_selected := ""  # the staff room whose panel is open
 var _staff_under := ""  # the staff room _hall_under_mouse() last found
 var resort := Resort.new()  # the lots across the road
+var rival := Rival.new()  # the casino across the road, from license Rival.BUILD_LICENSE
+var _rival_lead := 0.0  # your power minus the rival's, as of the last UI tick
 var _lot_selected := ""  # the lot whose panel is open
 var _lot_under := ""  # the lot _hall_under_mouse() last found
 var _vault_loot: Node3D  # the piles of cash and gold in the vault
@@ -348,6 +351,8 @@ func _ready() -> void:
 			upgrade_group())
 	_hud.graphics_chosen.connect(_set_graphics)
 	_hud.ad_chosen.connect(func(id: String) -> void: marketing = id)
+	_hud.rival_action.connect(rival_act)
+	_hud.rival_buy_requested.connect(buy_rival)
 	challenges.completed.connect(_on_task_done)
 	_hud.save_requested.connect(func(slot: int) -> void:
 		SaveGame.active_slot = slot
@@ -684,6 +689,10 @@ func _camera_bounds() -> Rect2i:
 		var lots := Resort.area(_door_middle(), H)
 		lots.size.y = 1
 		b = b.merge(lots)
+	if rival.stage != Rival.Stage.NONE:
+		var r := Rival.rect(_door_middle(), H)
+		r.size.y = 1
+		b = b.merge(r)
 	return b.merge(_plot_rect()) if halls.size() < MAX_HALLS else b
 
 
@@ -1115,6 +1124,13 @@ func _hall_under_mouse() -> int:
 		best_dist = lot.dist
 		best = LOT_UNDER
 		_lot_under = lot.lot
+	if rival.stage != Rival.Stage.NONE:
+		var r := Rival.rect(_door_middle(), H)
+		var box := AABB(Vector3(r.position.x, 0, r.position.y), Vector3(r.size.x, Rival.HEIGHT, r.size.y))
+		var hit: Variant = box.intersects_ray(from, dir)
+		if hit != null and from.distance_to(hit) < best_dist:
+			best_dist = from.distance_to(hit)
+			best = RIVAL_UNDER
 	for w in _wall_meshes:
 		var mi: MeshInstance3D = w.mi
 		var hit: Variant = (mi.global_transform * mi.get_aabb()).intersects_ray(from, dir)
@@ -2105,7 +2121,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif _selected:
 					_rotate_selected(1)
 			KEY_ESCAPE:
-				if _any_mode():
+				if _hud.is_rival_open():
+					_hud.close_rival()
+				elif _any_mode():
 					_cancel_modes()
 				elif _selected or not _group.is_empty():
 					_select(null)
@@ -2253,6 +2271,9 @@ func _on_button_up(mb: InputEventMouseButton) -> void:
 			_select_staff(_staff_under)
 		elif under == LOT_UNDER:
 			_select_lot(_lot_under)
+		elif under == RIVAL_UNDER:
+			_select_hall(-1)
+			_hud.open_rival()
 		else:
 			_select_hall(under)
 
@@ -2405,6 +2426,7 @@ func _process(delta: float) -> void:
 	_count_play_time()
 	_update_crowd(delta)
 	_update_day(delta)
+	rival.sample(_rival_lead, delta / DAY_LENGTH * 24.0)
 	_update_tournament(delta)
 	_update_matches()
 	_update_specials(delta)
@@ -2417,6 +2439,7 @@ func _process(delta: float) -> void:
 		_check_license()
 		_show_pending_star()
 		_announce_lots()
+		_check_rival()
 		_warn_low_cash()
 		challenges.update(_task_stats())
 		_show_jackpot_pool()
@@ -2508,6 +2531,8 @@ func _end_day() -> void:
 	week_events = DayEvents.plan_week(report.week + 1)
 	_plan_inspections(report.week + 1)
 	report.forecast = week_events
+	report.rival = rival.end_week(_resort_clock())
+	report.rival_plan = rival.plan.duplicate(true)
 	_rep_at_week_start = reputation
 	week = _empty_stats()
 	# Autosave to the game's slot; at the end of a week the report says where it went.
@@ -2518,13 +2543,13 @@ func _end_day() -> void:
 static func _empty_stats() -> Dictionary:
 	return {"counter_loss": 0, "bets": 0, "payouts": 0, "fees": 0, "bar": 0, "mood_sum": 0, "mood_n": 0, "lost": 0, "guests": 0, "expenses": 0,
 		"fines": 0, "confiscated": 0, "caught": 0, "cheat_loss": 0, "rig_noticed": 0,
-		"high_rollers": 0, "sports_bets": 0, "tournaments": 0, "rewards": 0, "ads": 0, "resort": 0}
+		"high_rollers": 0, "sports_bets": 0, "tournaments": 0, "rewards": 0, "ads": 0, "resort": 0, "rival_spent": 0}
 
 
 ## Casino profit from the given stats; expenses are rent, upkeep (added at the
 ## end of the day) and advertising. Task rewards are not profit (see "rewards").
 static func _net(s: Dictionary) -> int:
-	return s.bets - s.payouts + s.fees + s.bar + s.resort + s.confiscated - s.fines - s.expenses - s.ads
+	return s.bets - s.payouts + s.fees + s.bar + s.resort + s.confiscated - s.fines - s.expenses - s.ads - s.get("rival_spent", 0)
 
 
 func _update_spawning(delta: float) -> void:
@@ -2556,7 +2581,11 @@ func _update_spawning(delta: float) -> void:
 		flow *= CELEBRITY_FLOW
 	_spawn_timer = GuestFlow.interval(hour(), attraction(), flow, visitors.size(), seat_count())
 	if GuestFlow.room_for_one_more(visitors.size(), capacity()):
-		_arrive(_roll_guest_kind())
+		var kind := _roll_guest_kind()
+		if rival.takes(kind, _rival_lead):
+			_send_to_rival(kind)
+		else:
+			_arrive(kind)
 
 
 ## A guest of `kind` comes: VIPs (VIP_CAR_KINDS) by car to the door when the curb is
@@ -2610,7 +2639,7 @@ func _roll_guest_kind() -> String:
 			vip_halls += 1
 	var event := day_event()
 	var rollers := float(Rating.HIGH_ROLLERS[stars - 1]) + Marketing.rollers(marketing) + resort.rollers() \
-		+ Rating.fame_rollers(reputation)
+		+ Rating.fame_rollers(reputation) + rival.rollers(_rival_lead)
 	if specials.show_running:
 		rollers += Specials.SHOW_ROLLERS
 	var weights := GuestFlow.kind_weights(reputation, vip_halls, rollers, day,
@@ -2792,7 +2821,7 @@ func attraction() -> int:
 	var items := 0
 	for o in objects:
 		items += Upgrades.attract(o.def, o.level)
-	items += Marketing.attract(marketing)
+	items += Marketing.attract(marketing) + rival.attract()
 	if objects.any(func(o: Placeable) -> bool: return o.def.has("game") and o.def.game.get("progressive", false)):
 		items += specials.jackpot_attract()
 	return GuestFlow.attraction(reputation, int(Rating.ATTRACTION[stars - 1]), items, live_match() != null,
@@ -3358,6 +3387,7 @@ func _refresh_stats() -> void:
 		"stars_tip": _stars_tip(),
 		"tasks": challenges.rows(_task_stats()),
 		"casinos": _casinos_data(),
+		"rival": _rival_data(),
 	})
 
 
@@ -3473,7 +3503,7 @@ func _save_data() -> Dictionary:
 		"history": history, "records": records,
 		"staff_rooms": staff_rooms, "door_x": door_x[0], "objects": objs,
 		"challenges": challenges.to_save(), "specials": specials.to_save(), "marketing": marketing, "empire": empire.to_save(),
-		"resort": resort.to_save()}
+		"resort": resort.to_save(), "rival": rival.to_save()}
 	d.merge(hall_data.to_save())
 	return d
 
@@ -3528,6 +3558,7 @@ func _load_game(d: Dictionary) -> void:
 	best_stars = int(d.get("best_stars", stars))
 	top_days = int(d.get("top_days", 0))
 	resort.from_save(d.get("resort", {}))
+	rival.from_save(d.get("rival", {}))
 	_lot_selected = ""
 	millionaire_week = int(d.get("millionaire_week", 0))
 	_pending_star = 0
@@ -4393,6 +4424,9 @@ func _city_lots() -> Array[Dictionary]:
 		var d: Dictionary = Resort.LOTS[lot]
 		out.append({"id": lot, "rect": _lot_rect(lot), "built": resort.has(lot),
 			"text": "%s\n%s" % [tr(d.name), Hud.money_str(d.price)]})
+	if rival.stage != Rival.Stage.NONE:
+		out.append({"id": "rival", "rect": Rival.rect(_door_middle(), H), "built": rival.stage != Rival.Stage.BUILDING,
+			"text": tr("RIVAL_SITE") % rival.name, "name": rival.name, "bought": rival.stage == Rival.Stage.BOUGHT})
 	return out
 
 
@@ -4445,6 +4479,192 @@ func _announce_lots() -> void:
 		return
 	resort.announced = true
 	_hud.notify("lots", Hud.GOLD, "hall", tr("EVT_LOTS_TITLE"), tr("EVT_LOTS"), tr("EVT_LOTS_HINT"), 9.0)
+
+
+# --- the rival across the road -----------------------------------------------------
+
+## What your power against the rival is made of now (see Rival.your_parts()).
+func rival_parts() -> Array[Dictionary]:
+	var vip_halls := 0
+	for i in halls.size():
+		if hall_bonus(i) == "vip":
+			vip_halls += 1
+	return Rival.your_parts(reputation, stars, marketing, vip_halls, resort.built)
+
+
+## Your power minus his, now.
+func rival_lead() -> float:
+	var clock := _resort_clock()
+	return rival.your_power(rival_parts(), clock) - rival.his_power(clock)
+
+
+## The clock (see _resort_clock()) when this week ends.
+func _week_end_clock() -> float:
+	var weekday := (day - 1) % WEEK_DAYS + 1
+	return float(day - weekday + WEEK_DAYS) * 24.0
+
+
+## Every UI tick: his building site and opening come with the license, his moves with
+## the days; the lead is counted again.
+func _check_rival() -> void:
+	_rival_lead = rival_lead()
+	if _loading or _day_break or _hud._banner_modal:
+		return
+	var changed := rival.update_stage(license_level, day)
+	if changed == Rival.Stage.OPEN:
+		rival.plan_week((day - 1) % WEEK_DAYS + 2)  # from tomorrow: no move the hour he opens
+	if changed >= 0:
+		_rebuild_city()
+		_cam.set_bounds(_camera_bounds())
+	if rival.told != rival.stage:
+		rival.told = rival.stage
+		match rival.stage:
+			Rival.Stage.BUILDING:
+				_hud.notify("rival_site", Hud.RED, "hall", tr("EVT_RIVAL_SITE_TITLE") % rival.name,
+					tr("EVT_RIVAL_SITE") % Rival.OPEN_LICENSE, tr("EVT_RIVAL_SITE_HINT"), 12.0)
+			Rival.Stage.OPEN:
+				audio.play("license_up")
+				_hud.notify_rival_open(rival.name, Rival.GUEST_SHARE_MAX, Rival.VIP_SHARE_MAX)
+	for id in rival.start_day((day - 1) % WEEK_DAYS + 1, _resort_clock()):
+		_rival_move_card(id)
+	_rival_lead = rival_lead()
+
+
+## One of his moves starts: what it does and what answers it.
+func _rival_move_card(id: String) -> void:
+	var move: Dictionary = Rival.MOVES[id]
+	var chips := []
+	match id:
+		"promo":
+			chips = [["trend", "+%d" % roundi(move.his), Hud.RED], ["clock", tr("RIVAL_HOURS") % roundi(move.hours)]]
+		"rumors":
+			change_reputation(float(move.rep))
+			chips = [["trend", "%d" % roundi(move.you), Hud.RED], ["medal", "%d" % roundi(move.rep), Hud.RED]]
+		"expand":
+			chips = [["trend", "+%d" % roundi(move.grow), Hud.RED]]
+	_hud.notify("rival_move", Hud.RED, "hall", tr("RIVAL_MOVE_" + id.to_upper()) % rival.name,
+		tr("RIVAL_MOVE_%s_DESC" % id.to_upper()), tr("RIVAL_MOVE_%s_ANSWER" % id.to_upper()), 9.0, chips)
+
+
+## From the casino's door, over the crossing, to his.
+func rival_way() -> PackedVector3Array:
+	var r := Rival.rect(_door_middle(), H)
+	var door := _door_middle()
+	var far := H + Resort.LOT_ROW - 1.2
+	return PackedVector3Array([Vector3(door + randf_range(-0.6, 0.6), 0, H + 2.8), Vector3(door, 0, far),
+		Vector3(r.get_center().x, 0, far), Vector3(r.get_center().x + randf_range(-1.5, 1.5), 0, r.position.y + 0.3)])
+
+
+## A guest who was coming here goes to him: walks up the sidewalk and over the road.
+func _send_to_rival(kind: String) -> void:
+	var v := Visitor.new()
+	add_child(v)
+	v.setup(self, sidewalk_point(_door_middle()), kind)
+	visitors.append(v)
+	v.walk_away(rival_way())
+
+
+## The player's answer to the rival (see Rival.ACTIONS).
+func rival_act(id: String) -> void:
+	var clock := _resort_clock()
+	var a: Dictionary = Rival.ACTIONS[id]
+	match rival.action_problem(id, clock, money):
+		"money":
+			_notify_no_money("hall", int(a.price))
+			return
+		"":
+			pass
+		_:
+			return
+	money -= int(a.price)
+	today.rival_spent += int(a.price)
+	var res := rival.act(id, clock, _week_end_clock())
+	audio.play("buy")
+	match id:
+		"promo":
+			_hud.notify("rival_act", Hud.GREEN, "hall", tr("RIVAL_DONE_PROMO_TITLE"), tr("RIVAL_DONE_PROMO") % rival.name, "", 6.0,
+				[["trend", "+%d" % roundi(a.you), Hud.GREEN], ["clock", tr("RIVAL_HOURS") % roundi(a.hours)]])
+		"poach":
+			_poach_from_rival(int(a.guests))
+			_hud.notify("rival_act", Hud.GREEN, "guest:75:happy", tr("RIVAL_DONE_POACH_TITLE"), tr("RIVAL_DONE_POACH") % [int(a.guests), rival.name],
+				"", 6.0, [["crown", "+%d VIP" % int(a.guests), Hud.GOLD], ["trend", "%d" % roundi(a.his), Hud.GREEN]])
+		"complaint":
+			if res.ok:
+				_hud.notify("rival_act", Hud.GREEN, "guest:inspector:happy", tr("RIVAL_DONE_COMPLAINT_TITLE"),
+					tr("RIVAL_DONE_COMPLAINT") % rival.name, "", 7.0,
+					[["trend", "%d" % roundi(a.his), Hud.GREEN], ["clock", tr("RIVAL_HOURS") % roundi(a.hours)]])
+			else:
+				change_reputation(float(a.rep))
+				_hud.notify("rival_act", Hud.RED, "guest:inspector:angry", tr("RIVAL_FAILED_COMPLAINT_TITLE"),
+					tr("RIVAL_FAILED_COMPLAINT") % rival.name, "", 7.0, [["medal", "%d" % roundi(a.rep), Hud.RED]])
+	_rival_lead = rival_lead()
+	_refresh_stats()
+
+
+## High rollers walk out of his door, over the road and into the casino, one after another.
+func _poach_from_rival(n: int) -> void:
+	for i in n:
+		get_tree().create_timer(0.1 + i * 1.5).timeout.connect(func() -> void:
+			var way := rival_way()
+			way.reverse()
+			var v := _spawn_visitor("high_roller", way[0])
+			v.walk_in(way.slice(1)))
+
+
+## Buys the rival out: his casino closes and his high rollers are yours.
+func buy_rival() -> void:
+	match rival.buy_problem(license_level, money):
+		"money":
+			_notify_no_money("hall", Rival.BUYOUT_PRICE)
+			return
+		"":
+			pass
+		_:
+			return
+	money -= Rival.BUYOUT_PRICE  # bought like a building: not the day's expenses
+	rival.buy()
+	rival.told = rival.stage
+	audio.play("license_up")
+	_rebuild_city()
+	var r := Rival.rect(_door_middle(), H)
+	Confetti.burst(self, Vector3(r.get_center().x, 6.0, r.get_center().y), Vector2(r.size), 200)
+	_hud.close_rival()
+	_hud.notify_rival_bought(rival.name, Rival.BOUGHT_ROLLERS, Rival.BOUGHT_ATTRACT)
+	_rival_lead = rival_lead()
+	_refresh_stats()
+
+
+## What the HUD shows about the rival: the license panel's lines and his window.
+func _rival_data() -> Dictionary:
+	if rival.stage == Rival.Stage.NONE:
+		return {}
+	var clock := _resort_clock()
+	var parts := rival_parts()
+	var you := rival.your_power(parts, clock)
+	var his := rival.his_power(clock)
+	var lead := you - his
+	var actions: Array[Dictionary] = []
+	for id: String in Rival.ACTION_ORDER:
+		var a: Dictionary = Rival.ACTIONS[id]
+		actions.append({"id": id, "price": int(a.price), "problem": rival.action_problem(id, clock, money),
+			"hours": ceili(rival.cooldown_left(id, clock))})
+	var round_effects := func(list: Array[Dictionary]) -> Array:
+		return list.map(func(e: Dictionary) -> Dictionary:
+			return {"from": e.from, "value": roundi(e.value), "hours": ceili(e.hours)})
+	return {"stage": rival.stage, "name": rival.name, "days_to_open": rival.days_to_open(day),
+		"open_license": Rival.OPEN_LICENSE, "license": license_level,
+		"you": roundi(you), "his": roundi(his), "lead": roundi(lead),
+		"guest_share": roundi(Rival.guest_share(lead) * 100.0), "vip_share": roundi(Rival.vip_share(lead) * 100.0),
+		"vip_gain": snappedf(rival.rollers(lead), 0.1),
+		"parts": parts.map(func(p: Dictionary) -> Dictionary: return {"key": p.key, "value": roundi(p.value), "max": roundi(p.max)}),
+		"you_effects": round_effects.call(rival.effects_of("you", clock)),
+		"his_base": roundi(rival.base_power()), "his_max": roundi(Rival.MAX_POWER), "growth": roundi(Rival.GROWTH),
+		"his_effects": round_effects.call(rival.effects_of("his", clock)),
+		"plan": rival.plan.duplicate(true), "weekday": (day - 1) % WEEK_DAYS + 1,
+		"actions": actions, "week_lead": roundi(rival.week_lead()), "streak": rival.streak,
+		"wins_needed": Rival.BUYOUT_WINS, "buy_problem": rival.buy_problem(license_level, money),
+		"buy_price": Rival.BUYOUT_PRICE, "buy_license": Rival.BUYOUT_LICENSE,
+		"bought_rollers": roundi(Rival.BOUGHT_ROLLERS), "bought_attract": Rival.BOUGHT_ATTRACT}
 
 
 ## Hours since the game began: when guests away at the lots come back.

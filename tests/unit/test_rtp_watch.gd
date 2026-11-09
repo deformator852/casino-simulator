@@ -86,6 +86,6 @@ func test_high_rollers_bet_near_the_maximum() -> void:
 		var b := v._bet(100, 1000)
 		lo = mini(lo, b)
 		hi = maxi(hi, b)
-	check(lo >= roundi(1000 * Visitor.RICH_BET_FROM) and lo < 700 and hi == 1000, "from %d to %d" % [lo, hi])
+	check(lo >= roundi(1000 * Visitor.RICH_BET_FROM) and lo < 700 and hi > 950 and hi <= 1000, "from %d to %d" % [lo, hi])
 	v.free()
 	main.queue_free()

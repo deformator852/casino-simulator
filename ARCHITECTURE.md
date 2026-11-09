@@ -21,10 +21,12 @@ How the code is split, who may talk to whom, and how to check a change.
 | `staff_rooms.gd` (`StaffRooms`) | Staff rooms' data and layout (pure functions of the first hall's rectangle), vault piles. | `Props.VAULT_SPOTS` |
 | `props.gd` (`Props`) | Builders for scenery: CCTV cameras, the video wall, plots for sale, staff doors, the vault. Take a parent node and values. | catalog paths, `GameModels` |
 | `game_models.gd` (`GameModels`) | Models drawn from boxes and cylinders (roulette, dice, bar, restroom, vault door, …). | nothing |
-| `city.gd` (`City`) | The street and the city around the casino, what stands on the lots across the road, the tour bus, passing cars. | `Props` |
+| `city.gd` (`City`) | The street and the city around the casino, what stands on the lots across the road (the rival's casino through `RivalCasino`), the tour bus, passing cars. | `Props`, `RivalCasino` |
 | `resort.gd` (`Resort`) | The lots across the road, from 4 stars: parking, restaurant, hotel. Prices, where they stand, the high rollers they draw, who stops by and when he comes back. **No money, guests or UI.** | nothing |
+| `rival.gd` (`Rival`) | The rival casino across the road, from license 4 (a building site) and 5 (open): both sides' power, who crosses the road to whom, his weekly moves, the player's answers, the week's winner, the buyout. **No money, guests or UI.** | `Resort` lot row |
 | `catalog.gd` (`Catalog`) | Every item: price, size, seats, game, parts. Data only. | nothing |
 | `rating.gd`, `license.gd`, `day_events.gd` | Star rating and what each star brings, license goals, events of the day. Data and pure functions. | catalog |
+| `rival_casino.gd` (`RivalCasino`) | The rival's casino as scenery, built like the player's: carpet, walls that drop towards the camera, games with players and dealers, the sign with his name. | `Placeable`, `CasinoSign`, `Props` |
 | `casino_sign.gd` (`CasinoSign`) | The sign over the street door: neon name, the rating's stars, chasing bulbs. | `Rating.MAX_STARS`, `Props` |
 | `camera_rig.gd`, `confetti.gd`, `char_util.gd` | Camera, an effect, character animation helpers. | nothing |
 | `save_game.gd`, `settings.gd`, `lang.gd` | Save slots on disk, settings, language. | nothing |
@@ -86,7 +88,7 @@ godot --headless --path . --script tests/soak_test.gd
 Unit tests live in `tests/unit/test_*.gd`, extend `TestCase` and name their methods `test_*`. They
 run on the first frame, so a test may also start the real game scene (see `test_save.gd`).
 Pure modules (`Sportsbook`, `Tournament`, `Halls`, `GuestFlow`, `Security`, `StaffRooms`, `Upgrades`,
-`Challenges`, `Marketing`, catalog,
+`Challenges`, `Marketing`, `Rival`, catalog,
 footprints, translations) are tested there; the soak test covers how `Main` puts them together.
 
 Saves of the player are never touched by the tests (`SaveGame.enabled = false`); run them with
