@@ -89,7 +89,7 @@ const HELP := [
 	],
 	[
 		["HELP_HALLS", [["HELP_KEY_CLICK_HALL", "HELP_HALL_PANEL"], ["HELP_KEY_CLICK_PLOT", "HELP_HALL_BUY"]]],
-		["HELP_GAME", [["HELP_KEY_SPACE", "HELP_GAME_PAUSE"], ["1 / 2", "HELP_GAME_SPEED"], ["Esc", "HELP_GAME_MENU"],
+		["HELP_GAME", [["HELP_KEY_SPACE", "HELP_GAME_PAUSE"], ["1 / 2 / 3", "HELP_GAME_SPEED"], ["Esc", "HELP_GAME_MENU"],
 			["F11", "HELP_GAME_FULLSCREEN"]]],
 	],
 ]
@@ -124,6 +124,7 @@ var _rep: Label
 var _appeal: Label  # appeal has its own tooltip: what brings guests
 var _stars: StarRow
 var _today: Label
+var _week_net: Label  # beside today's: one bad day of a good week isn't a loss
 var _hint: Label
 var _bottom_bar: Control
 ## License panel above the shop, bottom right: level and goals for the next one.
@@ -377,7 +378,11 @@ func update_stats(s: Dictionary) -> void:
 		+ (tr("REP_TIP") % s.mood if s.mood >= 0 else tr("REP_TIP_NONE")) + "\n" + tr("REP_CAP_TIP") % roundi(s.rep_cap))
 	var net: int = s.today_net
 	_today.text = ("+" if net >= 0 else "") + money_str(net)
-	_tip(_today, tr("HUD_TODAY") % _today.text + "\n" + tr("TIP_TODAY"))
+	var week_net: int = s.week_net
+	var week_text := ("+" if week_net >= 0 else "") + money_str(week_net)
+	_week_net.text = tr("HUD_WEEK_SHORT") % week_text
+	_week_net.add_theme_color_override("font_color", GREEN.darkened(0.25) if week_net >= 0 else RED.darkened(0.25))
+	_tip(_today, tr("HUD_TODAY") % _today.text + "\n" + tr("TIP_TODAY") + "\n" + tr("HUD_WEEK_NET") % week_text)
 	_today.add_theme_color_override("font_color", GREEN if net >= 0 else RED)
 	_update_license_panel(s.license, s.goals)
 	for item_id: String in _item_buttons:
@@ -1798,6 +1803,7 @@ func _build_top_bar(root: Control) -> void:
 	_rep = _icon_label(hb, "medal", 16, TEXT)
 	_appeal = _icon_label(hb, "sparkle", 16, TEXT)
 	_today = _icon_label(hb, "trend", 16, GREEN)
+	_week_net = _label(_today.get_parent(), 13, TEXT)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1812,7 +1818,7 @@ func _build_top_bar(root: Control) -> void:
 	_start_day_button.visible = false
 	_start_day_button.pressed.connect(start_next_day)
 	buttons.add_child(_start_day_button)
-	for pair in [[0.0, "pause"], [1.0, "play"], [2.0, "fast"]]:
+	for pair in [[0.0, "pause"], [1.0, "play"], [2.0, "fast"], [3.0, "faster"]]:
 		var b := Button.new()
 		b.icon = UiSkin.icon(pair[1])
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2607,7 +2613,7 @@ func _fill_ads(data: Dictionary) -> void:
 		b.button_group = group
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 13)
-		var cost := tr("LICENSE_N") % o.locked if o.locked > 0 else (money_str(o.price) + tr("REPORT_ADS_WEEK") if o.price > 0 else "")
+		var cost := tr("LICENSE_N") % o.locked if o.locked > 0 else (money_str(o.price) + tr("REPORT_ADS_DAY") if o.price > 0 else "")
 		b.text = tr(o.name) + ("\n" + cost if cost != "" else "")
 		b.disabled = o.locked > 0
 		b.set_pressed_no_signal(o.id == data.current)
@@ -2814,9 +2820,19 @@ func _fill_slots() -> void:
 			var date := tr("HUD_DAY") % [(day - 1) / Main.WEEK_DAYS + 1, tr("WEEKDAY_FULL_%d" % ((day - 1) % Main.WEEK_DAYS + 1)),
 				"%02d:%02d" % [minutes / 60, minutes % 60]]
 			var at: Dictionary = Time.get_datetime_dict_from_unix_time(int(d.get("saved_at", 0)) + Time.get_time_zone_from_system().bias * 60)
-			b.text = "%s · %s%s\n%s" % [tr("SLOT_N") % slot, money_str(int(d.money)), current,
+			var played := float(d.get("play_time", 0.0))
+			b.text = "%s · %s%s%s\n%s" % [tr("SLOT_N") % slot, money_str(int(d.money)), current,
+				"  ·  " + tr("SLOT_PLAYED") % play_time_str(played) if played > 0.0 else "",
 				date + "  ·  " + tr("SLOT_SAVED_AT") % "%02d.%02d %02d:%02d" % [at.day, at.month, at.hour, at.minute]]
 		b.disabled = _slots_mode == "load" and d.is_empty()
+
+
+## "2 h 15 min", "40 min" (under a minute counts as one).
+static func play_time_str(seconds: float) -> String:
+	var minutes := maxi(1, floori(seconds / 60.0))
+	if minutes < 60:
+		return TranslationServer.translate("TIME_MIN") % minutes
+	return TranslationServer.translate("TIME_H_MIN") % [minutes / 60, minutes % 60]
 
 
 ## Saving over another game or starting a new one in an occupied slot asks for a second click.

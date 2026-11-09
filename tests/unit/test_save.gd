@@ -113,3 +113,63 @@ func test_every_day_is_saved_to_the_games_slot() -> void:
 	SaveGame.enabled = false
 	SaveGame.active_slot = 1
 	Engine.time_scale = 1.0
+
+
+func test_guests_stay_after_a_load() -> void:
+	var a := _new_game()
+	a._spawn_visitor("high_roller")
+	a._spawn_visitor("tourist")
+	var gone := a._spawn_visitor("regular")
+	gone.leaving = true
+	var v: Visitor = a.visitors[0]
+	v.position = Vector3(2.0, 0.0, 3.0)
+	v.wallet = 1234
+	v.spent_total = 500
+	v.won_total = 100
+	v.rounds_left = 7
+	v.mood = 77.0
+	v.needs.drink = 42.0
+	var data: Variant = JSON.parse_string(JSON.stringify(a._save_data()))
+	a.queue_free()
+	var b := _new_game()
+	b._load_game(data)
+	check_eq(b.visitors.size(), 2, "both guests back, the one on his way out not")
+	var r: Visitor = b.visitors[0]
+	check_eq(r.kind, "high_roller", "his kind")
+	check_near(r.position.x, 2.0, 0.01, "where he stood")
+	check_eq([r.wallet, r.spent_total, r.won_total, r.rounds_left], [1234, 500, 100, 7], "how his visit has gone")
+	check_near(r.mood, 77.0, 0.01, "his mood")
+	check_near(r.needs.drink, 42.0, 0.01, "his thirst")
+	for i in 60:
+		r.tick(0.1)
+	check(r.state != Visitor.State.IDLE or r.get_target() != null, "and he carries on")
+	check_eq(b.today.high_rollers, 1, "not counted as a new high roller")
+	b.queue_free()
+
+
+func test_a_save_from_before_has_no_guests() -> void:
+	var a := _new_game()
+	var data: Dictionary = JSON.parse_string(JSON.stringify(a._save_data()))
+	data.erase("guests")
+	a.queue_free()
+	var b := _new_game()
+	b._load_game(data)
+	check_eq(b.visitors.size(), 0, "loads with an empty casino")
+	b.queue_free()
+
+
+func test_play_time_is_kept_and_shown() -> void:
+	var main := _new_game()
+	main.play_time = 3725.0
+	var d: Dictionary = JSON.parse_string(JSON.stringify(main._save_data()))
+	main.queue_free()
+	var other := _new_game()
+	other._load_game(d)
+	check_near(other.play_time, 3725.0, 0.1, "back from the save")
+	d.erase("play_time")
+	other._load_game(d)
+	check_eq(other.play_time, 0.0, "an old save starts from nothing")
+	other.queue_free()
+	TranslationServer.set_locale("en")
+	check_eq(Hud.play_time_str(3725.0), "1 h 2 min", "hours and minutes")
+	check_eq(Hud.play_time_str(10.0), "1 min", "under a minute")

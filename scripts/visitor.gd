@@ -43,6 +43,12 @@ const NEED_LEAVE := 100.0
 ## Mood (0..100) is how the guest feels about the casino; when he leaves it pulls
 ## the reputation towards it (see Main.visitor_left()).
 const NEEDS_STEP := 0.25
+## Who a save keeps (guards and inspectors come with their own plans).
+const SAVED_KINDS := ["tourist", "student", "regular", "high_roller", "celebrity", "millionaire", "cheater", "counter", "fan"]
+const RESTORE_WAIT := 2.0
+## High rollers bet from this share of the table maximum up to it: big bets, but not
+## every round the same all-in, so one lucky guest swings the day less.
+const RICH_BET_FROM := 0.6
 const PUSH_SPEED := 6.0  # m/s, stepping out of the way of something just placed
 const MOOD_START := 65.0
 const MOOD_NEED_MET := 12.0
@@ -143,6 +149,37 @@ func setup(m: Main, start: Vector3, guest_kind := "tourist") -> void:
 			_add_tag(tr("TAG_MILLIONAIRE"), Hud.GOLD)
 		"inspector":
 			_add_tag(tr("TAG_INSPECTOR"), Color(0.55, 0.8, 1.0))
+
+
+## What a save keeps of this guest; empty when he isn't worth keeping (on his way out, or
+## in the middle of a scene with the guards or the player).
+func to_save() -> Dictionary:
+	if leaving or escorted or decision_id > 0 or kind not in SAVED_KINDS:
+		return {}
+	return {"kind": kind, "x": snappedf(position.x, 0.01), "z": snappedf(position.z, 0.01), "wallet": wallet,
+		"spent": spent_total, "won": won_total, "rounds": rounds_left, "played": rounds_played, "mood": snappedf(mood, 0.1),
+		"drink": snappedf(needs.drink, 0.1), "toilet": snappedf(needs.toilet, 0.1), "atm": _used_atm, "wished": wished,
+		"returning": returning, "spotted": spotted, "kept": kept_net}
+
+
+## Back from a save: where he was and how his visit has gone, about to choose what to do next
+## (not all in the same frame).
+func restore(s: Dictionary) -> void:
+	wallet = int(s.wallet)
+	spent_total = int(s.spent)
+	won_total = int(s.won)
+	rounds_left = int(s.rounds)
+	rounds_played = int(s.played)
+	mood = float(s.mood)
+	needs.drink = float(s.drink)
+	needs.toilet = float(s.toilet)
+	_used_atm = bool(s.atm)
+	wished = bool(s.wished)
+	returning = bool(s.returning)
+	kept_net = int(s.kept)
+	if bool(s.spotted):
+		mark_counter()
+	_idle(randf_range(0.1, RESTORE_WAIT), _decide)
 
 
 ## The HUD portrait for cards about this guest (Hud.PORTRAITS has the casino models).
@@ -478,9 +515,9 @@ func _play_tick() -> void:
 		_lose_streak = 0
 
 
-## High rollers always bet the table maximum; VIP halls double every bet.
+## High rollers bet near the table maximum (RICH_BET_FROM); VIP halls double every bet.
 func _bet(bet_min: int, bet_max: int) -> int:
-	var bet := bet_max if is_rich() else randi_range(bet_min, bet_max)
+	var bet := randi_range(maxi(bet_min, roundi(bet_max * RICH_BET_FROM)), bet_max) if is_rich() else randi_range(bet_min, bet_max)
 	if kind == "student":
 		bet = bet_min
 	if kind == "millionaire":

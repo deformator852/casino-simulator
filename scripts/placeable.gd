@@ -44,8 +44,9 @@ const CHEAT_RTP := 1.3
 const COUNTER_RTP := 1.08
 ## Dealer models by level (see set_dealer()).
 const DEALER_MODELS := ["", "20_Showgirl", "1_Cashier"]
-## Slot pay table: [[chance, mult], ...] returning 92%; rescaled to the machine's RTP.
-const SLOT_PAYS := [[0.3125, 2], [0.05, 4], [0.007, 10], [0.001, 25]]
+## Slot pay table: [[chance, mult], ...] returning 99.5%; rescaled to the machine's RTP.
+## Mostly small prizes: a VIP's max bet times x25 is rare enough not to sink a day.
+const SLOT_PAYS := [[0.34, 2], [0.06, 4], [0.006, 10], [0.0006, 25]]
 ## Prizes from this multiplier up are "big": rigging cuts them harder than small ones.
 const BIG_WIN := 5
 

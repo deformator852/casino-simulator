@@ -112,7 +112,9 @@ var empire := Empire.new()  # the player's casinos: this one and those left to r
 var specials := Specials.new()  # the jackpot's pool, the evening show
 var _special_timer := 1.0  # counts down to the next second of the special items
 var _jackpot_hit := false  # this round won the progressive jackpot: it has its own card
-var marketing := ""  # the running ad campaign (Marketing.CAMPAIGNS key), paid at the start of each week
+var marketing := ""  # the running ad campaign (Marketing.CAMPAIGNS key), paid a day at a time
+var play_time := 0.0  # real seconds this save has been played, shown on its slot
+var _play_tick := 0  # Time.get_ticks_msec() of the last frame counted
 var guest_flow := GuestFlow.new()  # how often and which guests come  # the odds of catching cheaters, when to ask about winners  # the weekly poker tournament (see the tournament section)
 ## One entry per finished week: {week, net, reputation, guests}.
 var history: Array[Dictionary] = []
@@ -1666,6 +1668,18 @@ static func _save_record(m: Dictionary) -> Dictionary:
 		"rtp": m.rtp, "profit": m.profit, "rounds": m.rounds, "dealer": m.dealer, "level": m.level}
 
 
+## The catalog's payout rates are of this version (saved as "pay_rates").
+const PAY_RATES := 2
+
+
+## A game from a save before the rates were lowered: still at the old rate, it moves
+## to the new one; a rate the player set himself stays.
+static func new_pay_rate(id: String, rtp: float) -> float:
+	if absf(rtp - float(Catalog.RTP_BEFORE.get(id, -1.0))) < 0.001:
+		return Catalog.ITEMS[id].game.rtp
+	return rtp
+
+
 ## Back from the save; keys missing in older saves get their defaults.
 static func _from_record(o: Dictionary) -> Dictionary:
 	var rtp: float = Catalog.ITEMS[o.id].get("game", {}).get("rtp", 1.0)
@@ -1972,7 +1986,7 @@ func _start_next_day() -> void:
 	_day_break = false
 	Engine.time_scale = _speed_before_report
 	_hud.set_speed(Engine.time_scale)
-	_run_ads()
+	_announce_ads()
 	_begin_day()
 
 
@@ -2115,6 +2129,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_set_speed(1.0)
 			KEY_2:
 				_set_speed(2.0)
+			KEY_3:
+				_set_speed(3.0)
 			KEY_F11:
 				var fullscreen := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if fullscreen else DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -2386,6 +2402,7 @@ func _view_on_floor() -> Rect2:
 
 
 func _process(delta: float) -> void:
+	_count_play_time()
 	_update_crowd(delta)
 	_update_day(delta)
 	_update_tournament(delta)
@@ -2434,7 +2451,7 @@ static func low_on_cash(cash: int, upkeep: int) -> bool:
 func _warn_low_cash() -> void:
 	if _low_cash_day == day:
 		return
-	var upkeep := day_upkeep()
+	var upkeep := day_upkeep() + Marketing.day_price(marketing)
 	if low_on_cash(money, upkeep):
 		_low_cash_day = day
 		_hud.notify("low_cash", Hud.RED, "coin", tr("EVT_LOW_CASH_TITLE"),
@@ -2445,6 +2462,7 @@ func _end_day() -> void:
 	var upkeep := day_upkeep()
 	money -= upkeep
 	today.expenses += upkeep
+	_pay_ads()
 	for k: String in today:
 		week[k] += today[k]
 	var net := _net(today)
@@ -3265,10 +3283,11 @@ func _count_mood(mood: float, moves_rep: bool) -> void:
 	today.mood_sum += roundi(mood)
 	today.mood_n += 1
 	if moves_rep:
-		var share := REP_FOLLOW if mood > reputation else REP_FOLLOW_DOWN
+		var goal := mood + Marketing.rep_lift(marketing)
+		var share := REP_FOLLOW if goal > reputation else REP_FOLLOW_DOWN
 		if reputation >= REP_SLOW_FROM:
 			share = REP_SLOW_SHARE
-		var delta := (mood - reputation) * share
+		var delta := (goal - reputation) * share
 		# Above the ceiling even a delighted guest doesn't hold it up.
 		var cap := Marketing.rep_cap(marketing)
 		if reputation > cap:
@@ -3331,6 +3350,7 @@ func _refresh_stats() -> void:
 		"rep_cap": Marketing.rep_cap(marketing),
 		"attraction": attraction(),
 		"today_net": _net(today),
+		"week_net": _net(week) + _net(today),
 		"mood": today.mood_sum / today.mood_n if today.mood_n > 0 else -1,
 		"license": license_level,
 		"goals": license_goals(),
@@ -3438,12 +3458,17 @@ func _save_data() -> Dictionary:
 		objs.append(_save_record(e.m))
 	if not _moving.is_empty():
 		objs.append(_save_record(_moving))
-	var d := {"money": money, "reputation": reputation, "rep_cap_told": _rep_cap_told, "fame_told": _fame_told, "day": day, "day_time": day_time,
+	var guests: Array[Dictionary] = []
+	for v in visitors:
+		var g := v.to_save()
+		if not g.is_empty():
+			guests.append(g)
+	var d := {"guests": guests, "play_time": snappedf(play_time, 0.1), "money": money, "reputation": reputation, "rep_cap_told": _rep_cap_told, "fame_told": _fame_told, "day": day, "day_time": day_time,
 		"today": today, "week": week, "rep_at_week_start": _rep_at_week_start,
 		"week_events": week_events, "inspection_days": inspection_days, "inspector_at": _inspector_at,
 		# A tournament that is on starts over after loading.
 		"tournament_week": tournament.week, "tournament_at": hour() if tournament.running() else tournament.at,
-		"license": license_level, "day_profits": _day_profits, "clean_days": _clean_days, "tournaments_held": tournament.held, "stars": stars,
+		"license": license_level, "pay_rates": PAY_RATES, "day_profits": _day_profits, "clean_days": _clean_days, "tournaments_held": tournament.held, "stars": stars,
 		"best_stars": best_stars, "top_days": top_days, "millionaire_week": millionaire_week,
 		"history": history, "records": records,
 		"staff_rooms": staff_rooms, "door_x": door_x[0], "objects": objs,
@@ -3455,8 +3480,18 @@ func _save_data() -> Dictionary:
 
 ## Replaces the game with a save. It starts from an empty casino: whatever stands or
 ## walks in it now goes first, so loading never doubles anything.
+## Real time, whatever the game speed; a frame longer than a second (a hitch, the
+## window in the background) counts as one.
+func _count_play_time() -> void:
+	var now := Time.get_ticks_msec()
+	if _play_tick > 0:
+		play_time += minf((now - _play_tick) / 1000.0, 1.0)
+	_play_tick = now
+
+
 func _load_game(d: Dictionary) -> void:
 	_cancel_modes()
+	play_time = float(d.get("play_time", 0.0))
 	for v in _walkers():
 		v.queue_free()
 	visitors.clear()
@@ -3522,11 +3557,14 @@ func _load_game(d: Dictionary) -> void:
 	_build_halls()
 	_cam.set_bounds(_camera_bounds())
 	_loading = true
+	var old_rates := int(d.get("pay_rates", 1)) < PAY_RATES
 	for o: Dictionary in d.objects:
 		if not Catalog.ITEMS.has(o.id):
 			money += int(Catalog.REMOVED_ITEMS.get(o.id, 0))
 			continue
 		var m := _from_record(o)
+		if old_rates:
+			m.rtp = new_pay_rate(m.id, m.rtp)
 		_restore(m, m.anchor, m.rot)
 	_loading = false
 	# Saves from before staff rooms get the vault too (see _clear_staff_door()).
@@ -3553,6 +3591,19 @@ func _load_game(d: Dictionary) -> void:
 	if not Marketing.CAMPAIGNS.has(marketing):
 		marketing = ""
 	_build_plot()
+	_restore_guests(d.get("guests", []))
+
+
+## Guests are still there after a load: an empty casino takes about two days to fill up again.
+func _restore_guests(saved: Array) -> void:
+	for s: Dictionary in saved:
+		if not Visitor.KINDS.has(s.get("kind", "")):
+			continue
+		var v := Visitor.new()
+		add_child(v)
+		v.setup(self, Vector3(float(s.x), 0.0, float(s.z)), s.kind)
+		v.restore(s)
+		visitors.append(v)
 
 
 # --- star rating ---------------------------------------------------------------
@@ -3829,20 +3880,27 @@ func _task_target_text(t: Dictionary) -> String:
 	return Hud.money_str(int(t.target)) if t.kind in ["profit", "bar"] else str(t.target)
 
 
-## Pays for this week's advertising, or stops it when there is no money for it.
-func _run_ads() -> void:
+## The week starts with a campaign running: what it costs a day.
+func _announce_ads() -> void:
 	if marketing == "":
 		return
-	var price := Marketing.price(marketing)
-	var name := tr(Marketing.CAMPAIGNS[marketing].name)
+	_hud.notify("ads", Hud.GOLD, "hall", tr("EVT_ADS_TITLE"), "", "", 4.0,
+		[["megaphone", tr(Marketing.CAMPAIGNS[marketing].name)],
+		["coin", "-" + Hud.money_str(Marketing.day_price(marketing)) + tr("REPORT_ADS_DAY"), Hud.RED]])
+
+
+## At midnight: pays for the day's advertising, or stops it when there is no money for it.
+func _pay_ads() -> void:
+	if marketing == "":
+		return
+	var price := Marketing.day_price(marketing)
 	if money < price:
-		_hud.notify("ads", Hud.RED, "coin", tr("EVT_ADS_STOPPED_TITLE"), tr("EVT_ADS_STOPPED") % [name, Hud.money_str(price)], "", 5.0)
+		_hud.notify("ads", Hud.RED, "coin", tr("EVT_ADS_STOPPED_TITLE"),
+			tr("EVT_ADS_STOPPED") % [tr(Marketing.CAMPAIGNS[marketing].name), Hud.money_str(price) + tr("REPORT_ADS_DAY")], "", 5.0)
 		marketing = ""
 		return
 	money -= price
 	today.ads += price
-	_hud.notify("ads", Hud.GOLD, "hall", tr("EVT_ADS_TITLE"), "", "", 4.0,
-		[["megaphone", name], ["coin", "-" + Hud.money_str(price), Hud.RED]])
 
 
 # --- license -------------------------------------------------------------------
@@ -4279,6 +4337,7 @@ func switch_casino(to: int) -> void:
 		data.inspection_days = []
 		data.inspector_at = -1.0
 	data.money = money
+	data.play_time = play_time
 	data.day = day
 	data.day_time = day_time
 	data.empire = empire.to_save()
@@ -4291,6 +4350,7 @@ func switch_casino(to: int) -> void:
 ## other casinos carried over from `d` (see switch_casino()).
 func _start_new_casino(d: Dictionary) -> void:
 	empire.from_save(d.get("empire", {}))
+	play_time = float(d.get("play_time", 0.0))
 	money = int(d.money)
 	day = int(d.day)
 	day_time = float(d.day_time)

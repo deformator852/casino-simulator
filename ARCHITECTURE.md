@@ -31,7 +31,7 @@ How the code is split, who may talk to whom, and how to check a change.
 | `graphics.gd` (`Graphics`) | Graphics presets of the settings page: 3D resolution, sun shadows, glow, detail. | `Settings` |
 | `upgrades.gd` (`Upgrades`) | Game upgrade levels (bronze, silver, gold): prices, licenses, what each level adds. The look is `Props.upgrade_mark`. | catalog data |
 | `challenges.gd` (`Challenges`) | Weekly tasks: picking them, targets, progress from the week's stats, rewards (signal `completed`), saving. | nothing |
-| `marketing.gd` (`Marketing`) | Ad campaigns: price, appeal, high rollers, the license each needs, and the ceiling of reputation (only TV and the global campaign lift it above 90). | nothing |
+| `marketing.gd` (`Marketing`) | Ad campaigns: price (paid a day at a time, at midnight), appeal, high rollers, the license each needs, and the ceiling of reputation (only TV and the global campaign lift it above 90). | nothing |
 | `specials.gd` (`Specials`) | Rules of the top licenses' special items: the progressive jackpot's pool, the piano, the wishing fountain, the evening show. | nothing |
 | `creative_guest.gd` (`CreativeGuest`) | Guests put together from Creative Characters parts (face, hair, clothes, extras by kind) playing the casino characters' animations (same skeleton); faces for wins and losses. | `Outfits`, `CharUtil` |
 | `outfits.gd` (`Outfits`) | Guests' clothes: model parts recolored from palettes by guest kind, hats on or off. | nothing |

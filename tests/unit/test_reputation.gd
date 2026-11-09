@@ -149,3 +149,35 @@ func test_fame_is_told_once_and_only_with_a_campaign() -> void:
 	check(main._fame_told, "told on reaching it")
 	check(main._save_data().fame_told, "and remembered")
 	main.queue_free()
+
+
+func test_expensive_campaigns_lift_it_above_the_guests_mood() -> void:
+	var main := _new_game()
+	main.marketing = "global"
+	main.reputation = 90.0
+	for i in 5000:
+		main._count_mood(90.0, true)
+	check_near(main.reputation, 90.0 + Marketing.rep_lift("global"), 100.0 - 90.0, "towards mood plus the lift")
+	check(main.reputation > 99.0, "at the top with guests at 90, got %.1f" % main.reputation)
+	main.marketing = "radio"
+	main.reputation = 80.0
+	for i in 5000:
+		main._count_mood(85.0, true)
+	check_near(main.reputation, 85.0, 0.1, "a cheap one lifts nothing")
+	main.queue_free()
+
+
+func test_ads_are_paid_a_day_at_a_time() -> void:
+	check_eq(Marketing.day_price("tv"), ceili(Marketing.price("tv") / 7.0), "a seventh of the week")
+	check_eq(Marketing.day_price(""), 0, "no ads, nothing")
+	var main := _new_game()
+	main.marketing = "tv"
+	main.money = 100000
+	main._pay_ads()
+	check_eq(main.money, 100000 - Marketing.day_price("tv"), "a day's worth at midnight")
+	check_eq(main.today.ads, Marketing.day_price("tv"), "counted as advertising")
+	main.money = Marketing.day_price("tv") - 1
+	main._pay_ads()
+	check_eq(main.marketing, "", "stopped when there is no money for it")
+	check_eq(main.money, Marketing.day_price("tv") - 1, "and nothing taken")
+	main.queue_free()

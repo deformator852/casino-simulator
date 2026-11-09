@@ -58,6 +58,8 @@ HUD_DAY,Week %d · %s   %s,Тиждень %d · %s   %s,Неделя %d · %s   
 HUD_GUESTS,Guests: %d / %d,Гості: %d / %d,Гости: %d / %d
 HUD_REP,Reputation: %d,Репутація: %d,Репутация: %d
 HUD_TODAY,Today: %s,Сьогодні: %s,Сегодня: %s
+HUD_WEEK_SHORT,(week %s),(тиждень %s),(неделя %s)
+HUD_WEEK_NET,"This week so far: %s","За цей тиждень: %s","За эту неделю: %s"
 HUD_SELL_FOR,Sell for %s,Продати за %s,Продать за %s
 HUD_PAUSE_TIP,Pause (Space),Пауза (Пробіл),Пауза (Пробел)
 HUD_SPEED_TIP,Normal speed (key 1),Звичайна швидкість (клавіша 1),Обычная скорость (клавиша 1)
@@ -336,6 +338,9 @@ SLOT_N,Slot %d,Комірка %d,Ячейка %d
 SLOT_EMPTY,Slot %d: empty,Комірка %d: порожня,Ячейка %d: пусто
 SLOT_CURRENT,  (current),  (поточна),  (текущая)
 SLOT_SAVED_AT,saved %s,збережено %s,сохранено %s
+SLOT_PLAYED,played %s,зіграно %s,наиграно %s
+TIME_MIN,%d min,%d хв,%d мин
+TIME_H_MIN,%d h %d min,%d год %d хв,%d ч %d мин
 SLOT_CONFIRM_SAVE,Overwrite slot %d? Click again,Перезаписати комірку %d? Натисніть ще раз,Перезаписать ячейку %d? Нажмите ещё раз
 SLOT_CONFIRM_NEW,Start over in slot %d? Its save will be lost. Click again,Почати заново в комірці %d? Її збереження зникне. Натисніть ще раз,Начать заново в ячейке %d? Её сохранение пропадёт. Нажмите ещё раз
 MSG_HELP_WHERE,Controls and tips: Esc → How to play,Керування та підказки: Esc → Як грати,Управление и подсказки: Esc → Как играть
@@ -364,7 +369,7 @@ HELP_OBJ_SELL,sell (50% back),продати (повернення 50%),прод
 HELP_HALL_PANEL,"hall menu: theme, expansion","меню залу: оформлення, розширення","меню зала: оформление, расширение"
 HELP_HALL_BUY,buy a new hall,купити новий зал,купить новый зал
 HELP_GAME_PAUSE,pause,пауза,пауза
-HELP_GAME_SPEED,speed x1 / x2,швидкість x1 / x2,скорость x1 / x2
+HELP_GAME_SPEED,speed x1 / x2 / x3,швидкість x1 / x2 / x3,скорость x1 / x2 / x3
 HELP_GAME_MENU,menu,меню,меню
 HELP_GAME_FULLSCREEN,fullscreen,повний екран,полный экран
 WEEKDAY_1,Mon,Пн,Пн
@@ -539,8 +544,8 @@ EVT_TASK_REWARD,"+%s, reputation +%d","+%s, репутація +%d","+%s, реп
 REPORT_ADS,Advertising,Реклама,Реклама
 REPORT_REWARDS,Task rewards,Нагороди за завдання,Награды за задания
 REPORT_ADS_TITLE,Advertising,Реклама,Реклама
-REPORT_ADS_HINT,Paid at the start of every week until you change it. Brings more guests.,"Оплачується на початку кожного тижня, доки не зміните. Приводить більше гостей.","Оплачивается в начале каждой недели, пока не смените. Приводит больше гостей."
-REPORT_ADS_WEEK,/wk,/тиж,/нед
+REPORT_ADS_HINT,"Paid every day at midnight, with the upkeep, until you change it; stops when there is no money for it. Brings more guests.","Оплачується щодня опівночі разом з утриманням, доки не зміните; зупиняється, коли на неї немає грошей. Приводить більше гостей.","Оплачивается каждый день в полночь вместе с содержанием, пока не смените; останавливается, когда на неё нет денег. Приводит больше гостей."
+REPORT_ADS_DAY,/day,/день,/день
 AD_NONE,No ads,Без реклами,Без рекламы
 AD_FLYERS,Flyers,Листівки,Листовки
 AD_RADIO,Radio,Радіо,Радио
@@ -556,7 +561,6 @@ AD_LOYALTY,Loyalty program,Програма лояльності,Програм�
 AD_LOYALTY_TIP,"Guests come in a better mood (+%d), and reputation follows their mood; brings no extra guests","Гості приходять у кращому настрої (+%d), а репутація тягнеться до настрою; нових гостей не приводить","Гости приходят в лучшем настроении (+%d), а репутация тянется к настроению; новых гостей не приводит"
 AD_TIP,Appeal +%d; bigger campaigns also bring high rollers,Привабливість +%d; великі кампанії приводять і хайролерів,Привлекательность +%d; большие кампании приводят и хайроллеров
 EVT_ADS_TITLE,Advertising,Реклама,Реклама
-EVT_ADS,%s this week: %s,%s цього тижня: %s,%s на этой неделе: %s
 EVT_ADS_STOPPED_TITLE,Advertising stopped,Рекламу зупинено,Реклама остановлена
 EVT_ADS_STOPPED,Not enough money for %s (%s),Не вистачає грошей на «%s» (%s),Не хватает денег на «%s» (%s)
 EVT_LICENSE_OPENS,Now open to you:,Тепер вам доступно:,Теперь вам доступно:
