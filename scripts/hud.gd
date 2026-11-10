@@ -386,7 +386,10 @@ func update_stats(s: Dictionary) -> void:
 		_event_label.add_theme_color_override("font_color", accent)
 		_event_chip.tooltip_text = tr("EVENT_%s_DESC" % String(s.event).to_upper())
 	_visitors.text = "%d / %d" % [s.visitors, s.capacity]
-	_tip(_visitors, tr("HUD_GUESTS") % [s.visitors, s.capacity] + "\n" + tr("TIP_GUESTS"))
+	var guests_tip := tr("HUD_GUESTS") % [s.visitors, s.capacity] + "\n" + tr("TIP_GUESTS")
+	if int(s.get("rival_room", 0)) > 0:
+		guests_tip += "\n" + tr("TIP_GUESTS_RIVAL") % int(s.rival_room)
+	_tip(_visitors, guests_tip)
 	_rep.text = str(roundi(s.reputation))
 	_appeal.text = str(s.attraction)
 	_tip(_appeal, tr("HUD_APPEAL_TOP") % s.attraction + "\n" + tr("APPEAL_TIP"))
@@ -2065,6 +2068,8 @@ func _rival_week(d: Dictionary) -> void:
 	match String(d.buy_problem):
 		"license":
 			why.text = tr("RIVAL_BUY_LICENSE") % [d.buy_license, d.wins_needed]
+		"weeks":
+			why.text = tr("RIVAL_BUY_WEEKS") % [d.buy_weeks, d.weeks_open, d.wins_needed]
 		"wins":
 			why.text = tr("RIVAL_BUY_WINS") % [d.wins_needed, d.streak]
 		"money":
@@ -2109,7 +2114,13 @@ func notify_rival_open(rival_name: String, guest_max: float, vip_max: float) -> 
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for key: String in ["EVT_RIVAL_OPEN_1", "EVT_RIVAL_OPEN_2", "EVT_RIVAL_OPEN_3", "EVT_RIVAL_OPEN_4"]:
 		var line := _label(box, 16, TEXT)
-		line.text = tr(key) % [roundi(guest_max * 100), roundi(vip_max * 100)] if key == "EVT_RIVAL_OPEN_1" else tr(key)
+		match key:
+			"EVT_RIVAL_OPEN_1":
+				line.text = tr(key) % [roundi(guest_max * 100), roundi(vip_max * 100)]
+			"EVT_RIVAL_OPEN_4":
+				line.text = tr(key) % [Rival.BUYOUT_WEEKS, Rival.BUYOUT_LICENSE, Rival.BUYOUT_WINS]
+			_:
+				line.text = tr(key)
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		line.custom_minimum_size.x = 620

@@ -12,7 +12,8 @@ extends RefCounted
 ##
 ## Every week he makes moves (planned ahead, shown in the week report's forecast) and
 ## the player has answers at any time (ACTIONS). The week goes to who led on average;
-## BUYOUT_WINS weeks in a row with the last license and he can be bought out.
+## BUYOUT_WINS weeks in a row with the last license, once he has been open BUYOUT_WEEKS,
+## and he can be bought out.
 ##
 ## Time is counted in game hours since the game began (Main._resort_clock()).
 ## Plain values in, plain values out; Main moves the money and the guests, City draws.
@@ -24,6 +25,9 @@ const OPEN_LICENSE := 5
 const BUILD_DAYS := 7
 const BUYOUT_LICENSE := 6
 const BUYOUT_WINS := 3
+## He sells only after this many weeks open, when he is near his strongest: without it a
+## rich casino buys him in his third week, before he was ever a threat.
+const BUYOUT_WEEKS := 6
 const BUYOUT_PRICE := 5000000
 ## His lot across the road, by the casino's street door (to the right of the Resort lots),
 ## in cells; `HEIGHT`: of his building, for clicking on it.
@@ -322,12 +326,15 @@ func act(id: String, clock: float, week_end: float) -> Dictionary:
 	return {"ok": true}
 
 
-## What buying him out needs ("" when it can be done): "closed", "license", "wins" or "money".
+## What buying him out needs ("" when it can be done): "closed", "license", "weeks", "wins"
+## or "money".
 func buy_problem(license: int, money: int) -> String:
 	if stage != Stage.OPEN:
 		return "closed"
 	if license < BUYOUT_LICENSE:
 		return "license"
+	if weeks_open < BUYOUT_WEEKS:
+		return "weeks"
 	if streak < BUYOUT_WINS:
 		return "wins"
 	if money < BUYOUT_PRICE:

@@ -2580,7 +2580,7 @@ func _update_spawning(delta: float) -> void:
 	if visitors.any(func(g: Visitor) -> bool: return g.kind == "celebrity"):
 		flow *= CELEBRITY_FLOW
 	_spawn_timer = GuestFlow.interval(hour(), attraction(), flow, visitors.size(), seat_count())
-	if GuestFlow.room_for_one_more(visitors.size(), capacity()):
+	if GuestFlow.room_for_one_more(visitors.size(), guest_room()):
 		var kind := _roll_guest_kind()
 		if rival.takes(kind, _rival_lead):
 			_send_to_rival(kind)
@@ -2847,6 +2847,20 @@ func capacity() -> int:
 			if o.def.has("game") and o.def.game.type == "watch":
 				fans += o.seats.size()
 	return GuestFlow.capacity(seat_count(), fans)
+
+
+## How many guests the casino takes now: its capacity, less the share of it the rival
+## draws while he is stronger. Taking guests at the door alone does nothing to a full
+## casino: the next ones in line fill their places at once.
+func guest_room() -> int:
+	return capacity() - rival_room()
+
+
+## The places the rival draws away now (see guest_room()).
+func rival_room() -> int:
+	if not rival.is_open():
+		return 0
+	return roundi(capacity() * Rival.guest_share(_rival_lead))
 
 
 func min_bet() -> int:
@@ -3374,7 +3388,8 @@ func _refresh_stats() -> void:
 		"event": day_event(),
 		"clock": "%02d:%02d" % [minutes / 60, minutes % 60],
 		"visitors": visitors.size(),
-		"capacity": capacity(),
+		"capacity": guest_room(),
+		"rival_room": rival_room(),
 		"reputation": reputation,
 		"rep_cap": Marketing.rep_cap(marketing),
 		"attraction": attraction(),
@@ -4664,6 +4679,7 @@ func _rival_data() -> Dictionary:
 		"actions": actions, "week_lead": roundi(rival.week_lead()), "streak": rival.streak,
 		"wins_needed": Rival.BUYOUT_WINS, "buy_problem": rival.buy_problem(license_level, money),
 		"buy_price": Rival.BUYOUT_PRICE, "buy_license": Rival.BUYOUT_LICENSE,
+		"buy_weeks": Rival.BUYOUT_WEEKS, "weeks_open": rival.weeks_open,
 		"bought_rollers": roundi(Rival.BOUGHT_ROLLERS), "bought_attract": Rival.BOUGHT_ATTRACT}
 
 
@@ -4696,7 +4712,7 @@ func visitor_checked_in(v: Visitor, s: Dictionary) -> void:
 
 ## Those whose meal or night is over walk back in, one at a time, if there is room.
 func _guests_back_from_resort() -> void:
-	if not GuestFlow.room_for_one_more(visitors.size(), capacity()):
+	if not GuestFlow.room_for_one_more(visitors.size(), guest_room()):
 		return
 	var s := resort.next_back(_resort_clock())
 	if s.is_empty():

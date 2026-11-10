@@ -129,6 +129,10 @@ func _exit_tree() -> void:
 
 ## Plays sound `name`, at `where` in the world (a Vector3) or flat (null).
 func play(name: String, where: Variant = null) -> void:
+	# A button's click comes after its own handler, which may have just closed the game
+	# (a load, the main menu): there is nothing left to play it in.
+	if not is_inside_tree():
+		return
 	var s: Dictionary = SOUNDS[name]
 	var list: Array = _playing.get(name, [])
 	list = list.filter(func(p: Variant) -> bool: return is_instance_valid(p))

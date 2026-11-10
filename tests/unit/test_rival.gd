@@ -160,6 +160,8 @@ func test_the_week_goes_to_who_led() -> void:
 func test_buying_him_out() -> void:
 	var r := _open()
 	check_eq(r.buy_problem(Rival.BUYOUT_LICENSE - 1, 10000000), "license", "the last license")
+	check_eq(r.buy_problem(Rival.BUYOUT_LICENSE, 10000000), "weeks", "he sells only after some weeks open")
+	r.weeks_open = Rival.BUYOUT_WEEKS
 	check_eq(r.buy_problem(Rival.BUYOUT_LICENSE, 10000000), "wins", "weeks won in a row")
 	r.streak = Rival.BUYOUT_WINS
 	check_eq(r.buy_problem(Rival.BUYOUT_LICENSE, Rival.BUYOUT_PRICE - 1), "money", "the price")
@@ -211,6 +213,22 @@ func test_the_game_brings_him_and_answers_him() -> void:
 	check(built[0].find_children("*", "Placeable", false, false).size() > 10, "with its games")
 	main._hud._close_banner_now()
 
+	# Stronger, he draws a share of the casino's room too, or a full casino would refill
+	# at once with the guests he didn't take.
+	main.rival.grown = Rival.MAX_POWER - Rival.OPEN_POWER
+	main._rival_lead = main.rival_lead()
+	check(main._rival_lead < -60.0, "far behind")
+	check_eq(main.rival_room(), roundi(main.capacity() * Rival.GUEST_SHARE_MAX), "his share of the room")
+	check_eq(main.guest_room(), main.capacity() - main.rival_room(), "less room for guests")
+	main._refresh_stats()
+	check_eq(main._hud._visitors.text, "%d / %d" % [main.visitors.size(), main.guest_room()], "the counter shows the room left")
+	main.rival.effects.append({"side": "you", "value": 500.0, "until": 1e9, "from": "test"})
+	main._rival_lead = main.rival_lead()
+	check_eq(main.guest_room(), main.capacity(), "ahead of him, the room is all yours")
+	main.rival.effects.clear()
+	main.rival.grown = 0.0
+	main._rival_lead = main.rival_lead()
+
 	main.money = 100000
 	main.rival_act("promo")
 	check_eq(main.money, 100000 - Rival.ACTIONS.promo.price, "an answer costs money")
@@ -245,6 +263,7 @@ func test_the_game_brings_him_and_answers_him() -> void:
 	check(other.rival.is_open(), "the rival is saved")
 	check_eq(other.rival.name, d.rival.name, "with his name")
 	other.license_level = Rival.BUYOUT_LICENSE
+	other.rival.weeks_open = Rival.BUYOUT_WEEKS
 	other.rival.streak = Rival.BUYOUT_WINS
 	other.money = Rival.BUYOUT_PRICE
 	var spent: int = other.today.rival_spent
