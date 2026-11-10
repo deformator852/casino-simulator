@@ -251,7 +251,6 @@ EVT_LOW_CASH_TITLE,Running low on money,Закінчуються гроші,За
 EVT_LOW_CASH,"%s in the bank, and the day's upkeep is %s at midnight. A bad day can put you in the red: hold off on big purchases.","На рахунку %s, а опівночі витрати на утримання %s. Поганий день може завести в мінус: не поспішайте з великими покупками.","На счету %s, а в полночь расходы на содержание %s. Плохой день может увести в минус: не спешите с большими покупками."
 EVT_DEBT_TITLE,You're in debt,Ви в боргах,Вы в долгах
 EVT_DEBT,Balance %s. Sell something or wait for guests.,Баланс %s. Продайте щось або дочекайтеся гостей.,Баланс %s. Продайте что-нибудь или дождитесь гостей.
-EVT_CHEAT_TITLE,Dev mode,Режим розробника,Режим разработчика
 EVT_THEME_SET_TITLE,Hall %d: new look,Зал %d: новий вигляд,Зал %d: новый облик
 EVT_THEME_SET,Place %d themed items in the hall to unlock its bonus,"Поставте в зал %d предмети теми, щоб увімкнути бонус","Поставьте в зал %d предмета темы, чтобы включить бонус"
 EVT_THEME_ON_TITLE,Hall %d: theme bonus is on,Зал %d: бонус теми діє,Зал %d: бонус темы работает

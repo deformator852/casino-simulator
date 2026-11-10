@@ -97,9 +97,6 @@ const HELP := [
 			["F11", "HELP_GAME_FULLSCREEN"]]],
 	],
 ]
-## The dev speed field's range.
-const DEV_SPEED_MIN := 1.0
-const DEV_SPEED_MAX := 10.0
 ## Icons of license goals and weekly tasks (UiSkin.LINE_ICONS), by kind.
 const GOAL_ICONS := {"profit": "trend", "halls": "building", "reputation": "medal", "theme": "palette",
 	"tournament": "cards", "stars": "star", "tasks": "check", "clean": "shield"}
@@ -147,7 +144,6 @@ var _speed_buttons := {}
 var _radio: Button  # the casino radio: station name; a click switches it
 var _radio_meter: RadioMeter  # what the radio button shows
 var _radio_switched := false  # the player just switched: the next track gets a card
-var _dev_speed: SpinBox  # dev mode only: any speed from DEV_SPEED_MIN to DEV_SPEED_MAX
 var _shop_row: HBoxContainer
 var _hall_row: HBoxContainer
 var _hall_title: Label
@@ -504,8 +500,6 @@ func set_mode(mode: String, item_id: String, count := 0) -> void:
 func set_speed(scale: float) -> void:
 	for k: float in _speed_buttons:
 		(_speed_buttons[k] as Button).set_pressed_no_signal(is_equal_approx(k, scale))
-	if _dev_speed and scale > 0.0:
-		_dev_speed.set_value_no_signal(clampf(scale, DEV_SPEED_MIN, DEV_SPEED_MAX))
 
 
 ## sell_price < 0 hides the sell button; can_move=false hides the move button.
@@ -2241,8 +2235,6 @@ func _build_top_bar(root: Control) -> void:
 		b.pressed.connect(func() -> void: speed_requested.emit(scale))
 		buttons.add_child(b)
 		_speed_buttons[scale] = b
-	if Settings.dev_mode():
-		_build_dev_speed(buttons)
 	_rtp_button = Button.new()
 	_rtp_button.custom_minimum_size = Vector2(44, 44)
 	_rtp_button.pressed.connect(func() -> void: _rtp_panel.visible = not _rtp_panel.visible)
@@ -2329,20 +2321,6 @@ func _pop_center(node: Control) -> void:
 
 
 ## Dev mode: type a speed (1-10) and press Enter; the game runs that many times faster.
-func _build_dev_speed(parent: Control) -> void:
-	_dev_speed = SpinBox.new()
-	_dev_speed.min_value = DEV_SPEED_MIN
-	_dev_speed.max_value = DEV_SPEED_MAX
-	_dev_speed.step = 0.5
-	_dev_speed.value = 1.0
-	_dev_speed.custom_minimum_size = Vector2(70, 44)
-	_dev_speed.tooltip_text = "Dev: game speed %d-%d" % [DEV_SPEED_MIN, DEV_SPEED_MAX]
-	_dev_speed.value_changed.connect(func(v: float) -> void: speed_requested.emit(v))
-	# Enter applies the typed number and gives the keys back to the game.
-	_dev_speed.get_line_edit().text_submitted.connect(func(_t: String) -> void: _dev_speed.get_line_edit().release_focus())
-	parent.add_child(_dev_speed)
-
-
 func _build_bottom_bar(root: Control) -> void:
 	var bar := PanelContainer.new()
 	_bottom_bar = bar

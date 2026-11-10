@@ -5,12 +5,6 @@ const PATH := "user://settings.cfg"
 const SECTION := "general"
 
 
-## Developer tools (the free speed field in the top bar) are on in debug builds only:
-## the editor and `godot --path .`, never the release export.
-static func dev_mode() -> bool:
-	return OS.is_debug_build()
-
-
 static func get_value(key: String, default: Variant = null) -> Variant:
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) != OK:

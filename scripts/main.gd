@@ -90,10 +90,6 @@ const WEEK_DAYS := 7
 const RENT := 100
 const START_MONEY := 6000
 const WALL_HEIGHT := 3.0
-## Temporary: logs object drags to the console/log while the controls are being tuned.
-const DEBUG_DRAG := true
-## Dev cheat (debug builds only): hold Ctrl, press M, then K.
-const CHEAT_MONEY := 1_000_000_000
 
 const COLOR_OK := Color(0.3, 1.0, 0.45, 0.45)
 const COLOR_BAD := Color(1.0, 0.25, 0.25, 0.45)
@@ -276,7 +272,6 @@ var _loading := false  # restoring a save: no announcements while objects come b
 var _covered_signs := {}  # wall signs hidden behind wall items
 var _signs_dirty := true
 var _cctv := false  # there is a security room: the cameras on the walls are shown
-var _cheat_m_ms := -100000  # when Ctrl+M was pressed, for the Ctrl+M+K cheat
 
 
 func _ready() -> void:
@@ -2107,11 +2102,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_hud.set_mode("group_drag", "", _group_moving.size())
 			else:
 				_hud.set_mode("drag", _build_id)
-			if DEBUG_DRAG:
-				print("[drag] start %s btn=%d cam=%s" % [obj.id, _drag_button, _cam.position])
-	elif event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).ctrl_pressed:
-		_on_ctrl_key(event as InputEventKey)
-	elif event is InputEventKey and event.pressed and not event.echo:
+	elif event is InputEventKey and event.pressed and not event.echo and not (event as InputEventKey).ctrl_pressed:
 		match (event as InputEventKey).physical_keycode:
 			KEY_R:
 				if not _group_moving.is_empty():
@@ -2152,28 +2143,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F11:
 				var fullscreen := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if fullscreen else DisplayServer.WINDOW_MODE_FULLSCREEN)
-
-
-## Ctrl shortcuts. In debug builds Ctrl+M then K (within a second) adds CHEAT_MONEY.
-## Dev cheats (debug builds only): Ctrl+M then K gives money, Ctrl+M then D the next license.
-func _on_ctrl_key(e: InputEventKey) -> void:
-	if not Settings.dev_mode():
-		return
-	match e.physical_keycode:
-		KEY_M:
-			_cheat_m_ms = Time.get_ticks_msec()
-		KEY_K:
-			if Time.get_ticks_msec() - _cheat_m_ms < 1000:
-				_cheat_m_ms = -100000
-				money += CHEAT_MONEY
-				_hud.notify("cheat", Hud.GOLD, "coin", tr("EVT_CHEAT_TITLE"), "+" + Hud.money_str(CHEAT_MONEY))
-				_refresh_stats()
-		KEY_D:
-			if Time.get_ticks_msec() - _cheat_m_ms < 1000:
-				_cheat_m_ms = -100000
-				if license_level < License.MAX_LEVEL:
-					_raise_license()
-					_refresh_stats()
 
 
 ## Pressing LMB on an object and moving the mouse drags it (see the motion handler);
@@ -2250,8 +2219,6 @@ func _on_button_up(mb: InputEventMouseButton) -> void:
 	if _drag_move:
 		if mb.button_index == _drag_button:
 			var placed := _drop_group() if not _group_moving.is_empty() else _drop_moving()
-			if DEBUG_DRAG:
-				print("[drag] drop placed=%s cam=%s" % [placed, _cam.position])
 			if not placed:
 				_cancel_modes()  # invalid spot: put it back
 		return
