@@ -21,5 +21,5 @@ including the text of the SIL OFL and Godot's license with its third-party notic
 | Rubik, Yeseva One, Lobster fonts | The Rubik Project Authors; The Yeseva One Project Authors (Jovanny Lemonad); The Lobster Project Authors (Pablo Impallari) | SIL OFL 1.1 (license text exported with the game) | `assets/ui/fonts` |
 | Godot Engine | Godot contributors | MIT, plus third-party notices (shown in game) | — |
 
-Everything else (the game icon, roulette, dice and wheel tables, restroom, staff
+The game icon is drawn by `tools/make_icon.py` with the Lobster font. Everything else (roulette, dice and wheel tables, restroom, staff
 rooms, vault door, video wall, CCTV cameras) is drawn by the game's own code.
